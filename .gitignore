@@ -18,3 +18,6 @@ dist/
 .coverage
 coverage.xml
 *.pdf
+
+# Intermediate benchmark plots; only the n=12 ones are shown in the README
+*_2d_error_n[468].png

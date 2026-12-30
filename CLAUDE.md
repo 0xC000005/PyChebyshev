@@ -29,7 +29,6 @@ uv run mkdocs build --strict # Verify docs build
 uv run mkdocs gh-deploy --force
 
 # Run benchmark scripts (not part of library)
-uv run python chebyshev_barycentric.py
 uv run python compare_methods_time_accuracy.py
 ```
 
@@ -95,7 +94,6 @@ The installable package. Public classes: `ChebyshevApproximation`, `ChebyshevSpl
 
 Not part of the library. Compare Chebyshev barycentric against alternative methods:
 
-- `chebyshev_barycentric.py` — Standalone version with embedded test suite
 - `chebyshev_baseline.py` — NumPy polynomial coefficient approach
 - `fdm_baseline.py` — Finite difference PDE solver
 - `mocax_baseline.py`, `mocax_tt.py`, `mocax_sliding.py` — MoCaX C++ library tests (require `mocaxextend_lib/`)
@@ -108,10 +106,7 @@ Not part of the library. Compare Chebyshev barycentric against alternative metho
 - `compare_from_values.py` — PyChebyshev nodes()/from_values() vs MoCaX Extend comparison (requires `mocaxextend_lib/`)
 - `compare_special_points.py` — PyChebyshev special_points vs MoCaX MocaxSpecialPoints + MocaxNs comparison (requires `mocax_lib/`)
 - `compare_v016_polish.py` — PyChebyshev v0.16 polish surface vs MoCaX 4.3.1 cosmetic API (requires `mocaxpy`; gracefully skips MoCaX side if not installed)
-- `compare_calculus_completion.py` — PyChebyshev v0.17 Slider/TT integrate vs MoCaX 4.3.1 (no equivalent — beyond-MoCaX feature)
 - `compare_v018_tt_parity.py` — PyChebyshev v0.18 TT surface (extrude/slice/algebra/from_values/to_dense) vs MoCaX 4.3.1
-- `compare_v019_build_diagnostics.py` — PyChebyshev v0.19 build optimization (parallel eval, progress bars, visualization) — no MoCaX equivalent
-- `compare_v0211_dim_cluster.py` — PyChebyshev v0.21.1 TT `_dim_order` cluster fixes demo (no MoCaX equivalent — internal-correctness fixes)
 
 ### Tests (`tests/`)
 

@@ -415,7 +415,7 @@ def test_black_scholes_3d():
     K, r, q = 100.0, 0.05, 0.02
     M, N = 200, 2000  # Grid resolution
 
-    # Test cases (matching chebyshev_barycentric.py)
+    # Test cases
     cases = [
         ([100, 1.0, 0.25], "ATM"),
         ([120, 1.0, 0.25], "ITM"),
@@ -478,7 +478,7 @@ def test_5d_black_scholes():
     q = 0.02
     M, N = 200, 2000  # Grid resolution
 
-    # Test cases (matching chebyshev_barycentric.py)
+    # Test cases
     cases = [
         ([100, 100, 1.0, 0.25, 0.05], "ATM"),
         ([110, 100, 1.0, 0.25, 0.05], "ITM"),
