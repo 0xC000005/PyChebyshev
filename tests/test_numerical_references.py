@@ -195,3 +195,12 @@ def test_cross_recovers_missing_direction_in_additive_tensor(seed):
     model.build(seed=seed, verbose=False)
     point = [0.5, -0.3, 0.1, 0.7, -0.9, 0.2, -0.4]
     assert model.eval(point) == pytest.approx(sum(point), abs=1e-11)
+
+
+@pytest.mark.parametrize("width", [1e6, 1e-6])
+def test_affine_rescaling_preserves_quadratic_and_slope(width):
+    a = ChebyshevApproximation(lambda x, _: (x[0] / width)**2, 1, [[0, width]], [64])
+    a.build(verbose=False)
+    point = [0.3 * width]
+    assert a.eval(point, [0]) == pytest.approx(0.09, abs=1e-12)
+    assert width * a.eval(point, [1]) == pytest.approx(0.6, abs=1e-9)
