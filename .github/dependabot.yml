@@ -19,10 +19,6 @@ updates:
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
       - dependency-name: "scipy"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: "matplotlib"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
-      - dependency-name: "mkdocs-material"
-        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     groups:
       python-dependencies:
         update-types: ["minor", "patch"]

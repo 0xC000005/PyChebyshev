@@ -214,7 +214,7 @@ extensions from v0.16–v0.21. No new code — this release is:
 Every release on this roadmap follows the same template:
 
 - **Python correctness tests** in `tests/test_<feature>.py` — runs in CI on
-  Python 3.10–3.13
+  Python 3.11–3.15
 - **MoCaX value-match benchmark**, where MoCaX has an equivalent, in
   `compare_<feature>.py` at the repo root — local-only, not in CI (MoCaX libraries are proprietary and gitignored)
 - **User guide page** at `docs/user-guide/<feature>.md` — motivation,

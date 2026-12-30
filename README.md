@@ -86,6 +86,8 @@ The plots track price and theta errors as the interpolation grid grows from 4×4
 
 ### Installation
 
+The development branch requires Python 3.11 or newer. Python 3.10 users can still install PyChebyshev 0.21.1 from PyPI.
+
 ```bash
 pip install pychebyshev
 ```
