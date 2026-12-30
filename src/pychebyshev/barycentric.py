@@ -610,13 +610,11 @@ class ChebyshevApproximation:
             capped = n >= self.max_n
             axes = self.nodes.copy()
             if capped:
-                # Extrema interlace the build roots and include both endpoints.
-                axes[dim] = np.clip(
-                    lo + (hi - lo) * (0.5 - 0.5 * np.cos(np.pi * np.arange(n + 1) / n)),
-                    lo,
-                    hi,
-                )
-                axes[dim][0], axes[dim][-1] = lo, hi
+                # Interlace the roots without sampling either boundary.
+                axis = lo + (hi - lo) * (0.5 - 0.5 * np.cos(np.pi * np.arange(n + 1) / n))
+                axis[0] = lo + (self.nodes[dim][0] - lo) / 2
+                axis[-1] = hi - (hi - self.nodes[dim][-1]) / 2
+                axes[dim] = axis
             else:
                 nodes = chebpts1(min(2 * n, self.max_n))
                 axes[dim] = 0.5 * (lo + hi) + 0.5 * (hi - lo) * nodes
@@ -637,8 +635,8 @@ class ChebyshevApproximation:
 
         # A product of hidden modes can vanish on every single-axis probe.
         if len(auto_dims) > 1 and max(errors) <= self.error_threshold:
-            corner = [hi for lo, hi in self.domain]
-            diff = residual(corner, self.function(corner, self.additional_data))
+            probe = [0.25 * lo + 0.75 * hi for lo, hi in self.domain]
+            diff = residual(probe, self.function(probe, self.additional_data))
             calls += 1
             if diff > self.error_threshold:
                 errors[min(auto_dims, key=self.n_nodes.__getitem__)] = diff

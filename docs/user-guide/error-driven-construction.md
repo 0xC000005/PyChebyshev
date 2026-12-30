@@ -86,8 +86,9 @@ The doubling loop is simple:
 A small coefficient tail can hide a mode such as T₃(x) = 4x³ − 3x,
 which vanishes at all three initial roots. Before accepting a grid, the
 builder varies one automatic axis at a time over its next set of roots.
-At the cap it uses n + 1 extrema, including both endpoints. If multiple
-automatic axes pass, the builder also checks the upper corner to catch
+At the cap it checks the interior extrema and the midpoints between each
+outermost root and its boundary. If multiple automatic axes pass, the
+builder also checks a point three quarters along every interval to catch
 products such as T₃(x)T₃(y). The function must be finite at these points.
 
 The cached estimate after construction includes the larger of the tail sum

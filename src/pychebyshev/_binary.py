@@ -18,9 +18,10 @@ dtype and C-contiguity.
 from __future__ import annotations
 
 import os
+import secrets
 import stat
 import struct
-import tempfile
+from pathlib import Path
 from typing import BinaryIO
 
 import numpy as np
@@ -211,16 +212,20 @@ def detect_format(path) -> str:
 
 def write_atomically(path, writer, model):
     """Close a complete sibling file before replacing the destination."""
-    target = os.path.abspath(path)
-    fd, temp = tempfile.mkstemp(dir=os.path.dirname(target))
+    target = Path(path).resolve()
+    if target.is_symlink():
+        raise OSError(f"Unresolved symbolic link: {path}")
+    temp = target.with_name(f".{secrets.token_hex(12)}.tmp")
+    # Exclusive creation applies the process umask just like an ordinary save.
+    stream = temp.open("xb")
     try:
-        with os.fdopen(fd, "wb") as stream:
+        with stream:
+            if target.is_file():
+                temp.chmod(stat.S_IMODE(target.stat().st_mode))
             writer(stream, model)
-        if os.path.isfile(target) and not os.path.islink(target):
-            os.chmod(temp, stat.S_IMODE(os.stat(target).st_mode))
-        os.replace(temp, target)
+        temp.replace(target)
     except BaseException:
-        os.unlink(temp)
+        temp.unlink(missing_ok=True)
         raise
 
 
