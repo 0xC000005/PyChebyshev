@@ -49,6 +49,16 @@ def compute_barycentric_weights(nodes: np.ndarray) -> np.ndarray:
     return weights
 
 
+def _root_weights(n: int) -> np.ndarray:
+    """Weights for ascending first-kind roots on any affine interval."""
+    # 1/T_n'(cos(theta_j)) is proportional to (-1)^j sin(theta_j).
+    # The interval scale and a common sign cancel in all weight ratios.
+    j = np.arange(n)
+    weights = np.sin(np.pi * (np.minimum(j, n - 1 - j) + 0.5) / n)
+    weights[1::2] *= -1
+    return weights
+
+
 def compute_differentiation_matrix(nodes: np.ndarray, weights: np.ndarray) -> np.ndarray:
     """Compute spectral differentiation matrix for barycentric interpolation.
 
@@ -469,7 +479,7 @@ class ChebyshevApproximation:
 
         self.weights = []
         for d in range(self.num_dimensions):
-            self.weights.append(compute_barycentric_weights(self.nodes[d]))
+            self.weights.append(_root_weights(len(self.nodes[d])))
 
         self.diff_matrices = []
         for d in range(self.num_dimensions):
@@ -695,7 +705,7 @@ class ChebyshevApproximation:
         # Step 2: Pre-compute barycentric weights
         self.weights = []
         for d in range(self.num_dimensions):
-            self.weights.append(compute_barycentric_weights(self.nodes[d]))
+            self.weights.append(_root_weights(len(self.nodes[d])))
 
         # Step 3: Pre-compute differentiation matrices
         self.diff_matrices = []
@@ -1908,7 +1918,7 @@ class ChebyshevApproximation:
         # Barycentric weights
         obj.weights = []
         for d in range(num_dimensions):
-            obj.weights.append(compute_barycentric_weights(obj.nodes[d]))
+            obj.weights.append(_root_weights(len(obj.nodes[d])))
 
         # Differentiation matrices
         obj.diff_matrices = []
@@ -2029,7 +2039,7 @@ class ChebyshevApproximation:
         for dim_idx, (lo, hi), n in sorted_params:
             tensor = _extrude_tensor(tensor, dim_idx, n)
             new_nodes = _make_nodes_for_dim(lo, hi, n)
-            new_weights = compute_barycentric_weights(new_nodes)
+            new_weights = _root_weights(len(new_nodes))
             new_diff_mat = compute_differentiation_matrix(new_nodes, new_weights)
             nodes.insert(dim_idx, new_nodes)
             weights.insert(dim_idx, new_weights)

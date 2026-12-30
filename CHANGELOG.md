@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Barycentric interpolation on first-kind roots uses scale-independent
+  weights, avoiding non-finite values on wide and narrow intervals.
 - TT-Cross compares candidates on a fixed set, keeps small improvements
   and checks every entry on grids of up to 64 points. Larger grids use a
   second sample for verification. Inspect `tt.cross_diagnostics` for residuals and stop reason.

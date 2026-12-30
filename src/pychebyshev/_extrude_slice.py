@@ -123,7 +123,7 @@ def _slice_tt_core(coeff_cores, dim_idx, value, lo, hi, nodes):
         New cores list with the sliced core removed and its contribution
         absorbed into a neighbor.
     """
-    from pychebyshev.barycentric import compute_barycentric_weights
+    from pychebyshev.barycentric import _root_weights
     from pychebyshev.tensor_train import _coeff_core_to_value_core
 
     coeff_core = coeff_cores[dim_idx]
@@ -135,7 +135,7 @@ def _slice_tt_core(coeff_cores, dim_idx, value, lo, hi, nodes):
         # Fast path: value coincides with a node — exact pick
         M = value_core[:, exact_idx, :]  # shape (r_left, r_right)
     else:
-        bary_w = compute_barycentric_weights(nodes)
+        bary_w = _root_weights(len(nodes))
         w_over_diff = bary_w / diff
         w_norm = w_over_diff / np.sum(w_over_diff)
         # Contract along node dimension: M[r,s] = sum_j w_norm[j] * value_core[r,j,s]
