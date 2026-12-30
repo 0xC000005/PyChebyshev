@@ -154,7 +154,7 @@ Not part of the library. Compare Chebyshev barycentric against alternative metho
 
 ### CI/CD (`.github/workflows/`)
 
-- `test.yml` — pytest on Python 3.10-3.13 (triggers on push/PR to main)
+- `test.yml` — pytest on Python 3.11-3.15 (triggers on push/PR to main)
 - `publish.yml` — `uv build && uv publish` via OIDC trusted publishing (triggers on GitHub release creation)
 - `dependabot-automerge.yml` — auto-merges Dependabot patch/minor version bumps
 
@@ -165,7 +165,7 @@ MkDocs + Material theme, deployed to GitHub Pages. KaTeX for math rendering, mkd
 ## Key Technical Constraints
 
 - **Numba/JIT is deprecated**: `fast_eval()` and `_jit.py` are deprecated. `vectorized_eval()` via BLAS GEMV is ~150x faster and needs no optional deps.
-- **Python >=3.10**: Uses `from __future__ import annotations` for modern type hints.
+- **Python >=3.11**: Uses `from __future__ import annotations` for modern type hints.
 - **Core deps are only numpy and scipy**: pytest, matplotlib, blackscholes etc. belong in dev/optional groups only.
 - **README images must use absolute GitHub URLs**: PyPI renders README but can't serve local files. Use `https://raw.githubusercontent.com/0xC000005/PyChebyshev/main/...` for all `<img src>`.
 - **Version in one place**: `src/pychebyshev/_version.py`; `pyproject.toml` reads it at build time.

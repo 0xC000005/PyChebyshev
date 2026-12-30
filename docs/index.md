@@ -51,6 +51,8 @@ dfdx = cheb.vectorized_eval([0.5, 1.0], [1, 0])
 
 ## Installation
 
+The development branch requires Python 3.11 or newer. Python 3.10 users can still install PyChebyshev 0.21.1 from PyPI.
+
 ```bash
 pip install pychebyshev
 ```
