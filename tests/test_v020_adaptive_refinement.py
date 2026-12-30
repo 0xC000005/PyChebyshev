@@ -342,7 +342,7 @@ class TestDimOrderGuards:
     orders. The tests below now assert the lifted behavior; in-depth
     correctness is verified by ``tests/test_v0201_dim_threading.py``."""
 
-    def _build_non_identity_tt(self):
+    def _build_non_identity_tt(self, seed=0):
         """Build a 2-D TT with deterministic non-identity _dim_order.
 
         Constructs f(x0, x1) = sin(x0) + cos(x1) internally as perm_f
@@ -355,7 +355,7 @@ class TestDimOrderGuards:
             return math.sin(point[1]) + math.cos(point[0])
 
         tt = ChebyshevTT(perm_f, 2, [[-1, 1], [-1, 1]], [6, 6], max_rank=4)
-        tt.build(verbose=False)
+        tt.build(verbose=False, seed=seed)
         tt._dim_order = [1, 0]  # orig dim 1 stored at TT position 0
         return tt
 
@@ -380,11 +380,12 @@ class TestDimOrderGuards:
         tests/test_v0201_dim_threading.py::TestBinaryAlgebraStrict.
         """
         tt1 = self._build_non_identity_tt()
-        tt2 = self._build_non_identity_tt()
+        # Seed 96 reproduces the CI case where the two fits differ.
+        tt2 = self._build_non_identity_tt(seed=96)
         s = tt1 + tt2
         assert s.dim_order == tt1.dim_order
         pt = [0.3, -0.4]
-        assert abs(s.eval(pt) - 2 * tt1.eval(pt)) < 1e-6
+        assert abs(s.eval(pt) - (tt1.eval(pt) + tt2.eval(pt))) < 1e-6
 
     def test_iadd_with_matching_non_identity_dim_order_works(self):
         """v0.20.1 lifted the binary-algebra dim_order guard for in-place add."""
