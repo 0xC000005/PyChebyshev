@@ -2,7 +2,7 @@
 
 ## Installation
 
-The development branch requires Python 3.11 or newer. Python 3.10 users can still install PyChebyshev 0.21.1 from PyPI.
+PyChebyshev requires **Python 3.11 or newer**.
 
 ### From PyPI
 

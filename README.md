@@ -1,7 +1,7 @@
 # PyChebyshev
 
 [![PyPI version](https://img.shields.io/pypi/v/pychebyshev)](https://pypi.org/project/pychebyshev/)
-[![Python versions](https://img.shields.io/pypi/pyversions/pychebyshev)](https://pypi.org/project/pychebyshev/)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)](https://0xc000005.github.io/PyChebyshev/getting-started/#installation)
 [![Tests](https://github.com/0xC000005/PyChebyshev/actions/workflows/test.yml/badge.svg)](https://github.com/0xC000005/PyChebyshev/actions/workflows/test.yml)
 [![codecov](https://codecov.io/gh/0xC000005/PyChebyshev/graph/badge.svg)](https://codecov.io/gh/0xC000005/PyChebyshev)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -86,7 +86,7 @@ The plots track price and theta errors as the interpolation grid grows from 4×4
 
 ### Installation
 
-The development branch requires Python 3.11 or newer. Python 3.10 users can still install PyChebyshev 0.21.1 from PyPI.
+PyChebyshev requires **Python 3.11 or newer**.
 
 ```bash
 pip install pychebyshev
