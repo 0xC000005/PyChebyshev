@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="https://unpkg.com/katex@0/dist/katex.min.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -3286,7 +3286,7 @@ Black-Scholes -- at a fraction of the full tensor cost.</p>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pychebyshev</span><span class="w"> </span><span class="kn">import</span> <span class="n">ChebyshevTT</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="k">def</span><span class="w"> </span><span class="nf">black_scholes_5d</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">_</span><span class="p">):</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;European call price: V(S, K, T, sigma, r).&quot;&quot;&quot;</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">    </span><span class="sd">"""European call price: V(S, K, T, sigma, r)."""</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">S</span><span class="p">,</span> <span class="n">K</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="n">sigma</span><span class="p">,</span> <span class="n">r</span> <span class="o">=</span> <span class="n">x</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">d1</span> <span class="o">=</span> <span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">log</span><span class="p">(</span><span class="n">S</span> <span class="o">/</span> <span class="n">K</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">r</span> <span class="o">+</span> <span class="mf">0.5</span> <span class="o">*</span> <span class="n">sigma</span><span class="o">**</span><span class="mi">2</span><span class="p">)</span> <span class="o">*</span> <span class="n">T</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">sigma</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">T</span><span class="p">))</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">d2</span> <span class="o">=</span> <span class="n">d1</span> <span class="o">-</span> <span class="n">sigma</span> <span class="o">*</span> <span class="n">math</span><span class="o">.</span><span class="n">sqrt</span><span class="p">(</span><span class="n">T</span><span class="p">)</span>
@@ -3300,7 +3300,7 @@ Black-Scholes -- at a fraction of the full tensor cost.</p>
 <a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="p">)</span>
 <a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="n">tt</span><span class="o">.</span><span class="n">build</span><span class="p">()</span>
 <a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="n">price</span> <span class="o">=</span> <span class="n">tt</span><span class="o">.</span><span class="n">eval</span><span class="p">([</span><span class="mi">100</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">,</span> <span class="mf">0.05</span><span class="p">])</span>
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;TT price: </span><span class="si">{</span><span class="n">price</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"TT price: </span><span class="si">{</span><span class="n">price</span><span class="si">:</span><span class="s2">.6f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>
 <p>After building, <code>print(tt)</code> shows a summary including TT ranks and compression ratio:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>ChebyshevTT (5D, built)
@@ -3446,7 +3446,7 @@ at the scaled query coordinate <span class="arithmatex">\(\tilde{x}_k\)</span> i
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">result</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">ones</span><span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">num_dims</span><span class="p">):</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="n">q</span> <span class="o">=</span> <span class="n">chebyshev_polynomials</span><span class="p">(</span><span class="n">scaled_x</span><span class="p">[</span><span class="n">k</span><span class="p">],</span> <span class="n">n_nodes</span><span class="p">[</span><span class="n">k</span><span class="p">])</span>   <span class="c1"># (n_k,)</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">v</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s1">&#39;j,ijk-&gt;ik&#39;</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">coeff_cores</span><span class="p">[</span><span class="n">k</span><span class="p">])</span>        <span class="c1"># (r_{k-1}, r_k)</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    <span class="n">v</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s1">'j,ijk-&gt;ik'</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">coeff_cores</span><span class="p">[</span><span class="n">k</span><span class="p">])</span>        <span class="c1"># (r_{k-1}, r_k)</span>
 <a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">result</span> <span class="o">=</span> <span class="n">result</span> <span class="o">@</span> <span class="n">v</span>
 <a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">value</span> <span class="o">=</span> <span class="n">result</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]</span>
 </code></pre></div>
@@ -3502,7 +3502,7 @@ full tensor and decomposes it via sequential truncated SVD. This produces
   is acceptable.</li>
 </ul>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c1"># TT-SVD — for validation or moderate dimensions</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">tt</span><span class="o">.</span><span class="n">build</span><span class="p">(</span><span class="n">method</span><span class="o">=</span><span class="s2">&quot;svd&quot;</span><span class="p">)</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="n">tt</span><span class="o">.</span><span class="n">build</span><span class="p">(</span><span class="n">method</span><span class="o">=</span><span class="s2">"svd"</span><span class="p">)</span>
 </code></pre></div>
 <p>In TT-SVD, singular values below <code>tolerance * sigma_max</code> are discarded at each
 unfolding. For a separable function like <span class="arithmatex">\(\sin(x) + \sin(y) + \sin(z)\)</span>, TT-SVD
@@ -3598,16 +3598,16 @@ and stale-check stopping mean the algorithm often finishes in 2--3 sweeps.</p>
   ranks and is useful for validation.</li>
 </ul>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># TT-Cross (default) — efficient for high dimensions</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">tt</span><span class="o">.</span><span class="n">build</span><span class="p">(</span><span class="n">method</span><span class="o">=</span><span class="s2">&quot;cross&quot;</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">tt</span><span class="o">.</span><span class="n">build</span><span class="p">(</span><span class="n">method</span><span class="o">=</span><span class="s2">"cross"</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">42</span><span class="p">)</span>
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
 <a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="c1"># TT-SVD — for validation or moderate dimensions</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="n">tt</span><span class="o">.</span><span class="n">build</span><span class="p">(</span><span class="n">method</span><span class="o">=</span><span class="s2">&quot;svd&quot;</span><span class="p">)</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="n">tt</span><span class="o">.</span><span class="n">build</span><span class="p">(</span><span class="n">method</span><span class="o">=</span><span class="s2">"svd"</span><span class="p">)</span>
 </code></pre></div>
 <h3 id="error-estimation">Error estimation<a class="headerlink" href="#error-estimation" title="Permanent link">&para;</a></h3>
 <p>Like <code>ChebyshevApproximation</code>, the TT class supports ex ante error estimation from
 its coefficient cores:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">tt</span><span class="o">.</span><span class="n">build</span><span class="p">()</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Estimated error: </span><span class="si">{</span><span class="n">tt</span><span class="o">.</span><span class="n">error_estimate</span><span class="p">()</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Estimated error: </span><span class="si">{</span><span class="n">tt</span><span class="o">.</span><span class="n">error_estimate</span><span class="p">()</span><span class="si">:</span><span class="s2">.2e</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>
 <div class="admonition warning">
 <p class="admonition-title">Approximate for TT</p>
@@ -3868,11 +3868,11 @@ varies between runs. The numbers above are representative of typical runs.</p>
 <p><code>ChebyshevTT</code> supports saving and loading via pickle, following the same pattern
 as the other PyChebyshev classes:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="c1"># Save after building</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="n">tt</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&quot;bs_5d_tt.pkl&quot;</span><span class="p">)</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="n">tt</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"bs_5d_tt.pkl"</span><span class="p">)</span>
 <a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>
 <a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="c1"># Load later (no rebuild needed)</span>
 <a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">pychebyshev</span><span class="w"> </span><span class="kn">import</span> <span class="n">ChebyshevTT</span>
-<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="n">tt_loaded</span> <span class="o">=</span> <span class="n">ChebyshevTT</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">&quot;bs_5d_tt.pkl&quot;</span><span class="p">)</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="n">tt_loaded</span> <span class="o">=</span> <span class="n">ChebyshevTT</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"bs_5d_tt.pkl"</span><span class="p">)</span>
 <a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="n">price</span> <span class="o">=</span> <span class="n">tt_loaded</span><span class="o">.</span><span class="n">eval</span><span class="p">([</span><span class="mi">100</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">,</span> <span class="mf">0.05</span><span class="p">])</span>
 </code></pre></div>
 <div class="admonition note">
@@ -3903,7 +3903,7 @@ function.</p>
 <h3 id="static-nodes-and-classmethod-from_values">Static <code>nodes()</code> and classmethod <code>from_values()</code><a class="headerlink" href="#static-nodes-and-classmethod-from_values" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="c1"># Generate the Chebyshev grid without evaluating any function</span>
 <a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="n">grid</span> <span class="o">=</span> <span class="n">ChebyshevTT</span><span class="o">.</span><span class="n">nodes</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="p">[[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]],</span> <span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">])</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="c1"># grid[&quot;nodes_per_dim&quot;] is a list of per-dim arrays</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="c1"># grid["nodes_per_dim"] is a list of per-dim arrays</span>
 <a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>
 <a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="c1"># Build directly from a precomputed full tensor (skip TT-Cross)</span>
 <a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="n">tt</span> <span class="o">=</span> <span class="n">ChebyshevTT</span><span class="o">.</span><span class="n">from_values</span><span class="p">(</span><span class="n">dense</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="p">[[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]],</span> <span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">])</span>
@@ -4373,7 +4373,7 @@ coordinates into the internal storage order.</p>
 
 
 <h2 id="pychebyshev.tensor_train.ChebyshevTT.build" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">build</span><span class="p">(</span><span class="n">verbose</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s1">&#39;cross&#39;</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">build</span><span class="p">(</span><span class="n">verbose</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s1">'cross'</span><span class="p">)</span></code>
 
 <a href="#pychebyshev.tensor_train.ChebyshevTT.build" class="headerlink" title="Permanent link">&para;</a></h2>
 
@@ -5102,7 +5102,7 @@ User-frame indices.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6608,7 +6608,7 @@ dense version of the same function.</p>
 
 
 <h2 id="pychebyshev.tensor_train.ChebyshevTT.from_values" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">from_values</span><span class="p">(</span><span class="n">tensor_values</span><span class="p">,</span> <span class="n">num_dimensions</span><span class="p">,</span> <span class="n">domain</span><span class="p">,</span> <span class="n">n_nodes</span><span class="p">,</span> <span class="n">max_rank</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">1e-06</span><span class="p">,</span> <span class="n">max_derivative_order</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">additional_data</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">descriptor</span><span class="o">=</span><span class="s1">&#39;&#39;</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">from_values</span><span class="p">(</span><span class="n">tensor_values</span><span class="p">,</span> <span class="n">num_dimensions</span><span class="p">,</span> <span class="n">domain</span><span class="p">,</span> <span class="n">n_nodes</span><span class="p">,</span> <span class="n">max_rank</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">1e-06</span><span class="p">,</span> <span class="n">max_derivative_order</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">additional_data</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">descriptor</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span></code>
 
   <span class="doc doc-labels">
       <small class="doc doc-label doc-label-classmethod"><code>classmethod</code></small>
@@ -6640,7 +6640,7 @@ tensor of function values at the Chebyshev grid.</p>
                 <code>tensor_values</code>
             </td>
             <td>
-                  <code><span title="array">array</span> - <span title="like">like</span></code>
+                  <code>array - like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6841,7 +6841,7 @@ values.</p>
 
 
 <h2 id="pychebyshev.tensor_train.ChebyshevTT.with_auto_order" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">with_auto_order</span><span class="p">(</span><span class="n">function</span><span class="p">,</span> <span class="n">num_dimensions</span><span class="p">,</span> <span class="n">domain</span><span class="p">,</span> <span class="n">n_nodes</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">max_rank</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">1e-06</span><span class="p">,</span> <span class="n">max_sweeps</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">additional_data</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">n_trials</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s1">&#39;greedy_swap&#39;</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">with_auto_order</span><span class="p">(</span><span class="n">function</span><span class="p">,</span> <span class="n">num_dimensions</span><span class="p">,</span> <span class="n">domain</span><span class="p">,</span> <span class="n">n_nodes</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">max_rank</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">1e-06</span><span class="p">,</span> <span class="n">max_sweeps</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">additional_data</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">n_trials</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s1">'greedy_swap'</span><span class="p">)</span></code>
 
   <span class="doc doc-labels">
       <small class="doc doc-label doc-label-classmethod"><code>classmethod</code></small>
@@ -7274,7 +7274,7 @@ data needed for evaluation. The saved file can be loaded with
                 <code>path</code>
             </td>
             <td>
-                  <code><span title="str">str</span> or <span title="path">path</span> - <span title="like">like</span></code>
+                  <code><span title="str">str</span> or path - like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -7353,7 +7353,7 @@ before calling <code>build()</code> again if a rebuild is desired.</p>
                 <code>path</code>
             </td>
             <td>
-                  <code><span title="str">str</span> or <span title="path">path</span> - <span title="like">like</span></code>
+                  <code><span title="str">str</span> or path - like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -7645,7 +7645,7 @@ using <code>self.tolerance</code> as the relative singular-value cutoff.</p>
                 <code>ax</code>
             </td>
             <td>
-                  <code><span title="matplotlib.axes.Axes">Axes</span> | None</code>
+                  <code>Axes | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -7703,7 +7703,7 @@ using <code>self.tolerance</code> as the relative singular-value cutoff.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="matplotlib.axes.Axes">Axes</span></code>
+                  <code>Axes</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -7817,10 +7817,10 @@ using <code>self.tolerance</code> as the relative singular-value cutoff.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.sections", "navigation.top", "search.highlight"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.sections", "navigation.top", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../javascripts/katex.js"></script>
       

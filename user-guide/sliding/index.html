@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="https://unpkg.com/katex@0/dist/katex.min.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -2119,7 +2119,7 @@ differences for derivatives instead of analytical spectral differentiation.</p>
 <h3 id="build-cost-comparison">Build cost comparison<a class="headerlink" href="#build-cost-comparison" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Full tensor: 12 * 12 * 8 * 8 = 9,216 evaluations</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="c1"># Sliding:     12*12 + 8 + 8   = 160 evaluations  (57x fewer)</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Slider build evaluations: </span><span class="si">{</span><span class="n">slider</span><span class="o">.</span><span class="n">total_build_evals</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Slider build evaluations: </span><span class="si">{</span><span class="n">slider</span><span class="o">.</span><span class="n">total_build_evals</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="derivatives">Derivatives<a class="headerlink" href="#derivatives" title="Permanent link">&para;</a></h2>
 <p>The slider supports analytical derivatives through its slides. Only the slide containing the differentiated dimension contributes:</p>
@@ -2168,7 +2168,7 @@ differences for derivatives instead of analytical spectral differentiation.</p>
         <p>Chebyshev Sliding approximation for high-dimensional functions.</p>
 <p>Decomposes f(x_1, ..., x_n) into a sum of low-dimensional Chebyshev
 interpolants (slides) around a pivot point z:</p>
-<div class="highlight"><pre><span></span><code>f(x) ≈ f(z) + Σ_i [s_i(x_group_i) - f(z)]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>f(x) ≈ f(z) + Σ_i [s_i(x_group_i) - f(z)]
 </code></pre></div>
 <p>where each slide s_i is a ChebyshevApproximation built on a subset
 of dimensions with the remaining dimensions fixed at z.</p>
@@ -3102,7 +3102,7 @@ needed for evaluation. The saved file can be loaded with
                 <code>path</code>
             </td>
             <td>
-                  <code><span title="str">str</span> or <span title="path">path</span> - <span title="like">like</span></code>
+                  <code><span title="str">str</span> or path - like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3181,7 +3181,7 @@ before calling <code>build()</code> again if a rebuild is desired.</p>
                 <code>path</code>
             </td>
             <td>
-                  <code><span title="str">str</span> or <span title="path">path</span> - <span title="like">like</span></code>
+                  <code><span title="str">str</span> or path - like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3731,7 +3731,7 @@ dimensions except <em>dim</em>.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -3963,7 +3963,7 @@ fixed.</p>
                 <code>ax</code>
             </td>
             <td>
-                  <code><span title="matplotlib.axes.Axes">Axes</span> | None</code>
+                  <code>Axes | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4021,7 +4021,7 @@ fixed.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="matplotlib.axes.Axes">Axes</span></code>
+                  <code>Axes</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -4135,10 +4135,10 @@ fixed.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.sections", "navigation.top", "search.highlight"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.sections", "navigation.top", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../javascripts/katex.js"></script>
       

@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -27,10 +27,10 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -53,7 +53,7 @@
     
       <link rel="stylesheet" href="https://unpkg.com/katex@0/dist/katex.min.css">
     
-    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -1477,7 +1477,7 @@ node counts for fine-grained control.</p>
 <p>Alternating Least Squares as a new build method alongside TT-Cross and
 TT-SVD, plus TT-level algebra primitives.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">tt</span> <span class="o">=</span> <span class="n">ChebyshevTT</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="n">domain</span><span class="p">,</span> <span class="n">n_nodes</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">1e-6</span><span class="p">,</span> <span class="n">max_rank</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tt</span><span class="o">.</span><span class="n">build</span><span class="p">(</span><span class="n">method</span><span class="o">=</span><span class="s1">&#39;als&#39;</span><span class="p">)</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">tt</span><span class="o">.</span><span class="n">build</span><span class="p">(</span><span class="n">method</span><span class="o">=</span><span class="s1">'als'</span><span class="p">)</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
 <a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="c1"># Refine an existing TT at fixed rank</span>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">tt</span><span class="o">.</span><span class="n">run_completion</span><span class="p">(</span><span class="n">tolerance</span><span class="o">=</span><span class="mf">1e-8</span><span class="p">)</span>
@@ -1493,9 +1493,9 @@ product, TT orthogonalization.</p>
 <p>A language-agnostic <code>.pcb</code> binary format alongside the existing pickle-based
 save/load. Consumers in C, Rust, or Julia can read PyChebyshev interpolants
 without Python.</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">cheb</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&quot;model.pcb&quot;</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s1">&#39;binary&#39;</span><span class="p">)</span>      <span class="c1"># portable</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">cheb</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">&quot;model.pkl&quot;</span><span class="p">)</span>                       <span class="c1"># existing pickle, default</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">ChebyshevApproximation</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">&quot;model.pcb&quot;</span><span class="p">)</span>     <span class="c1"># auto-detects format</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">cheb</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"model.pcb"</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s1">'binary'</span><span class="p">)</span>      <span class="c1"># portable</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">cheb</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"model.pkl"</span><span class="p">)</span>                       <span class="c1"># existing pickle, default</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">ChebyshevApproximation</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"model.pcb"</span><span class="p">)</span>     <span class="c1"># auto-detects format</span>
 </code></pre></div>
 <p>Format spec documented at <code>docs/user-guide/binary-format.md</code> — stdlib <code>struct</code>
 only, no new dependencies.</p>
@@ -1602,7 +1602,7 @@ extensions from v0.16–v0.21. No new code — this release is:</p>
 <p>Every release on this roadmap follows the same template:</p>
 <ul>
 <li><strong>Python correctness tests</strong> in <code>tests/test_&lt;feature&gt;.py</code> — runs in CI on
-  Python 3.10–3.13</li>
+  Python 3.11–3.15</li>
 <li><strong>MoCaX value-match benchmark</strong>, where MoCaX has an equivalent, in
   <code>compare_&lt;feature&gt;.py</code> at the repo root — local-only, not in CI (MoCaX libraries are proprietary and gitignored)</li>
 <li><strong>User guide page</strong> at <code>docs/user-guide/&lt;feature&gt;.md</code> — motivation,
@@ -1691,10 +1691,10 @@ there's a feature you need.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy", "navigation.sections", "navigation.top", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy", "navigation.sections", "navigation.top", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../javascripts/katex.js"></script>
       

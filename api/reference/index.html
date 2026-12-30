@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="https://unpkg.com/katex@0/dist/katex.min.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -5254,9 +5254,9 @@ each dimension, sorted ascending.</p>
 
 <p><span class="doc-section-title">Examples:</span></p>
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">info</span> <span class="o">=</span> <span class="n">ChebyshevApproximation</span><span class="o">.</span><span class="n">nodes</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="p">[[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]],</span> <span class="p">[</span><span class="mi">5</span><span class="p">])</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">info</span><span class="p">[</span><span class="s1">&#39;shape&#39;</span><span class="p">]</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">info</span><span class="p">[</span><span class="s1">'shape'</span><span class="p">]</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="go">(5,)</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">info</span><span class="p">[</span><span class="s1">&#39;full_grid&#39;</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">info</span><span class="p">[</span><span class="s1">'full_grid'</span><span class="p">]</span><span class="o">.</span><span class="n">shape</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="go">(5, 1)</span>
 </code></pre></div>
 
@@ -5299,7 +5299,7 @@ object, then fill its tensor here — an in-place alternative to the
                 <code>values</code>
             </td>
             <td>
-                  <code><span title="array_like">array_like</span></code>
+                  <code>array_like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5888,7 +5888,7 @@ are provided.</p>
                 <code>points</code>
             </td>
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -5948,7 +5948,7 @@ Provide exactly one of <code>derivative_order</code> or <code>derivative_id</cod
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6408,8 +6408,8 @@ negative, or any entry exceeds <code>max_derivative_order</code>.</p>
 1-D slice of the tensor, and returns the sum of per-dimension
 maximum last-coefficient magnitudes:</p>
 <p>.. math::</p>
-<div class="highlight"><pre><span></span><code>\hat{E} = \sum_{d=1}^{D}
-    \max_{\text{slices along } d} |c_{n_d - 1}|
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>\hat{E} = \sum_{d=1}^{D}
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    \max_{\text{slices along } d} |c_{n_d - 1}|
 </code></pre></div>
 <p>This follows the ex ante error estimation from Ruiz &amp; Zeron
 (2021), Section 3.4, adapted for Type I Chebyshev nodes.</p>
@@ -6776,7 +6776,7 @@ only :meth:<code>build</code> (which requires a function) does not.</p>
                 <code>ax</code>
             </td>
             <td>
-                  <code><span title="matplotlib.axes.Axes">Axes</span> | None</code>
+                  <code>Axes | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6802,7 +6802,7 @@ only :meth:<code>build</code> (which requires a function) does not.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="matplotlib.axes.Axes">Axes</span></code>
+                  <code>Axes</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6849,7 +6849,7 @@ only :meth:<code>build</code> (which requires a function) does not.</p>
                 <code>ax</code>
             </td>
             <td>
-                  <code><span title="matplotlib.axes.Axes">Axes</span> | None</code>
+                  <code>Axes | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6907,7 +6907,7 @@ only :meth:<code>build</code> (which requires a function) does not.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="matplotlib.axes.Axes">Axes</span></code>
+                  <code>Axes</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -6999,7 +6999,7 @@ only :meth:<code>build</code> (which requires a function) does not.</p>
 
 
 <h2 id="pychebyshev.ChebyshevApproximation.save" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">save</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s1">&#39;pickle&#39;</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">save</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s1">'pickle'</span><span class="p">)</span></code>
 
 <a href="#pychebyshev.ChebyshevApproximation.save" class="headerlink" title="Permanent link">&para;</a></h2>
 
@@ -7028,7 +7028,7 @@ needed for evaluation. The saved file can be loaded with
                 <code>path</code>
             </td>
             <td>
-                  <code><span title="str">str</span> or <span title="path">path</span> - <span title="like">like</span></code>
+                  <code><span title="str">str</span> or path - like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -7144,7 +7144,7 @@ Python pickle stream.</p>
                 <code>path</code>
             </td>
             <td>
-                  <code><span title="str">str</span> or <span title="path">path</span> - <span title="like">like</span></code>
+                  <code><span title="str">str</span> or path - like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -7483,7 +7483,7 @@ serialization all work exactly as if <code>build()</code> had been called.</p>
                 <code>tensor_values</code>
             </td>
             <td>
-                  <code><span title="numpy.ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -7616,7 +7616,7 @@ NaN or Inf, or if dimension parameters are inconsistent.</p>
 <p><span class="doc-section-title">Examples:</span></p>
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">info</span> <span class="o">=</span> <span class="n">ChebyshevApproximation</span><span class="o">.</span><span class="n">nodes</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="mf">3.15</span><span class="p">]],</span> <span class="p">[</span><span class="mi">20</span><span class="p">])</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">vals</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s1">&#39;full_grid&#39;</span><span class="p">][:,</span> <span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s1">&#39;shape&#39;</span><span class="p">])</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">vals</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s1">'full_grid'</span><span class="p">][:,</span> <span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">info</span><span class="p">[</span><span class="s1">'shape'</span><span class="p">])</span>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">cheb</span> <span class="o">=</span> <span class="n">ChebyshevApproximation</span><span class="o">.</span><span class="n">from_values</span><span class="p">(</span><span class="n">vals</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="mf">3.15</span><span class="p">]],</span> <span class="p">[</span><span class="mi">20</span><span class="p">])</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="gp">&gt;&gt;&gt; </span><span class="nb">abs</span><span class="p">(</span><span class="n">cheb</span><span class="o">.</span><span class="n">vectorized_eval</span><span class="p">([</span><span class="mf">1.0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">-</span> <span class="n">math</span><span class="o">.</span><span class="n">sin</span><span class="p">(</span><span class="mf">1.0</span><span class="p">))</span> <span class="o">&lt;</span> <span class="mf">1e-10</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="go">True</span>
@@ -8090,7 +8090,7 @@ defaults to 0.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -8427,7 +8427,7 @@ SIAM, Chapter 18.</p>
         <p>Chebyshev Sliding approximation for high-dimensional functions.</p>
 <p>Decomposes f(x_1, ..., x_n) into a sum of low-dimensional Chebyshev
 interpolants (slides) around a pivot point z:</p>
-<div class="highlight"><pre><span></span><code>f(x) ≈ f(z) + Σ_i [s_i(x_group_i) - f(z)]
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>f(x) ≈ f(z) + Σ_i [s_i(x_group_i) - f(z)]
 </code></pre></div>
 <p>where each slide s_i is a ChebyshevApproximation built on a subset
 of dimensions with the remaining dimensions fixed at z.</p>
@@ -9361,7 +9361,7 @@ needed for evaluation. The saved file can be loaded with
                 <code>path</code>
             </td>
             <td>
-                  <code><span title="str">str</span> or <span title="path">path</span> - <span title="like">like</span></code>
+                  <code><span title="str">str</span> or path - like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -9440,7 +9440,7 @@ before calling <code>build()</code> again if a rebuild is desired.</p>
                 <code>path</code>
             </td>
             <td>
-                  <code><span title="str">str</span> or <span title="path">path</span> - <span title="like">like</span></code>
+                  <code><span title="str">str</span> or path - like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -9990,7 +9990,7 @@ dimensions except <em>dim</em>.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -10222,7 +10222,7 @@ fixed.</p>
                 <code>ax</code>
             </td>
             <td>
-                  <code><span title="matplotlib.axes.Axes">Axes</span> | None</code>
+                  <code>Axes | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -10280,7 +10280,7 @@ fixed.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="matplotlib.axes.Axes">Axes</span></code>
+                  <code>Axes</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -11823,7 +11823,7 @@ as a list of per-dimension knot lists.</p>
 
 
 <h2 id="pychebyshev.ChebyshevSpline.save" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">save</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s1">&#39;pickle&#39;</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">save</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s1">'pickle'</span><span class="p">)</span></code>
 
 <a href="#pychebyshev.ChebyshevSpline.save" class="headerlink" title="Permanent link">&para;</a></h2>
 
@@ -11849,7 +11849,7 @@ as a list of per-dimension knot lists.</p>
                 <code>path</code>
             </td>
             <td>
-                  <code><span title="str">str</span> or <span title="path">path</span> - <span title="like">like</span></code>
+                  <code><span title="str">str</span> or path - like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -11966,7 +11966,7 @@ binary; otherwise pickle).</p>
                 <code>path</code>
             </td>
             <td>
-                  <code><span title="str">str</span> or <span title="path">path</span> - <span title="like">like</span></code>
+                  <code><span title="str">str</span> or path - like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -12149,9 +12149,9 @@ externally, then pass the results to :meth:<code>from_values</code>.</p>
 
 <p><span class="doc-section-title">Examples:</span></p>
     <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">info</span> <span class="o">=</span> <span class="n">ChebyshevSpline</span><span class="o">.</span><span class="n">nodes</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="p">[[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]],</span> <span class="p">[</span><span class="mi">10</span><span class="p">],</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">]])</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">info</span><span class="p">[</span><span class="s1">&#39;num_pieces&#39;</span><span class="p">]</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">info</span><span class="p">[</span><span class="s1">'num_pieces'</span><span class="p">]</span>
 <a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="go">2</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">info</span><span class="p">[</span><span class="s1">&#39;pieces&#39;</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="s1">&#39;sub_domain&#39;</span><span class="p">]</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="gp">&gt;&gt;&gt; </span><span class="n">info</span><span class="p">[</span><span class="s1">'pieces'</span><span class="p">][</span><span class="mi">0</span><span class="p">][</span><span class="s1">'sub_domain'</span><span class="p">]</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="go">[(-1, 0.0)]</span>
 </code></pre></div>
 
@@ -12802,7 +12802,7 @@ merges the results.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -13124,7 +13124,7 @@ merges the results.</p>
                 <code>ax</code>
             </td>
             <td>
-                  <code><span title="matplotlib.axes.Axes">Axes</span> | None</code>
+                  <code>Axes | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -13182,7 +13182,7 @@ merges the results.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="matplotlib.axes.Axes">Axes</span></code>
+                  <code>Axes</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -13852,7 +13852,7 @@ coordinates into the internal storage order.</p>
 
 
 <h2 id="pychebyshev.ChebyshevTT.build" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">build</span><span class="p">(</span><span class="n">verbose</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s1">&#39;cross&#39;</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">build</span><span class="p">(</span><span class="n">verbose</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s1">'cross'</span><span class="p">)</span></code>
 
 <a href="#pychebyshev.ChebyshevTT.build" class="headerlink" title="Permanent link">&para;</a></h2>
 
@@ -14581,7 +14581,7 @@ User-frame indices.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -16087,7 +16087,7 @@ dense version of the same function.</p>
 
 
 <h2 id="pychebyshev.ChebyshevTT.from_values" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">from_values</span><span class="p">(</span><span class="n">tensor_values</span><span class="p">,</span> <span class="n">num_dimensions</span><span class="p">,</span> <span class="n">domain</span><span class="p">,</span> <span class="n">n_nodes</span><span class="p">,</span> <span class="n">max_rank</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">1e-06</span><span class="p">,</span> <span class="n">max_derivative_order</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">additional_data</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">descriptor</span><span class="o">=</span><span class="s1">&#39;&#39;</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">from_values</span><span class="p">(</span><span class="n">tensor_values</span><span class="p">,</span> <span class="n">num_dimensions</span><span class="p">,</span> <span class="n">domain</span><span class="p">,</span> <span class="n">n_nodes</span><span class="p">,</span> <span class="n">max_rank</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">1e-06</span><span class="p">,</span> <span class="n">max_derivative_order</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">additional_data</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">descriptor</span><span class="o">=</span><span class="s1">''</span><span class="p">)</span></code>
 
   <span class="doc doc-labels">
       <small class="doc doc-label doc-label-classmethod"><code>classmethod</code></small>
@@ -16119,7 +16119,7 @@ tensor of function values at the Chebyshev grid.</p>
                 <code>tensor_values</code>
             </td>
             <td>
-                  <code><span title="array">array</span> - <span title="like">like</span></code>
+                  <code>array - like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -16320,7 +16320,7 @@ values.</p>
 
 
 <h2 id="pychebyshev.ChebyshevTT.with_auto_order" class="doc doc-heading">
-            <code class="highlight language-python"><span class="n">with_auto_order</span><span class="p">(</span><span class="n">function</span><span class="p">,</span> <span class="n">num_dimensions</span><span class="p">,</span> <span class="n">domain</span><span class="p">,</span> <span class="n">n_nodes</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">max_rank</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">1e-06</span><span class="p">,</span> <span class="n">max_sweeps</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">additional_data</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">n_trials</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s1">&#39;greedy_swap&#39;</span><span class="p">)</span></code>
+            <code class="highlight language-python"><span class="n">with_auto_order</span><span class="p">(</span><span class="n">function</span><span class="p">,</span> <span class="n">num_dimensions</span><span class="p">,</span> <span class="n">domain</span><span class="p">,</span> <span class="n">n_nodes</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">max_rank</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">1e-06</span><span class="p">,</span> <span class="n">max_sweeps</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">additional_data</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">n_trials</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s1">'greedy_swap'</span><span class="p">)</span></code>
 
   <span class="doc doc-labels">
       <small class="doc doc-label doc-label-classmethod"><code>classmethod</code></small>
@@ -16753,7 +16753,7 @@ data needed for evaluation. The saved file can be loaded with
                 <code>path</code>
             </td>
             <td>
-                  <code><span title="str">str</span> or <span title="path">path</span> - <span title="like">like</span></code>
+                  <code><span title="str">str</span> or path - like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -16832,7 +16832,7 @@ before calling <code>build()</code> again if a rebuild is desired.</p>
                 <code>path</code>
             </td>
             <td>
-                  <code><span title="str">str</span> or <span title="path">path</span> - <span title="like">like</span></code>
+                  <code><span title="str">str</span> or path - like</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -17124,7 +17124,7 @@ using <code>self.tolerance</code> as the relative singular-value cutoff.</p>
                 <code>ax</code>
             </td>
             <td>
-                  <code><span title="matplotlib.axes.Axes">Axes</span> | None</code>
+                  <code>Axes | None</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -17182,7 +17182,7 @@ using <code>self.tolerance</code> as the relative singular-value cutoff.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="matplotlib.axes.Axes">Axes</span></code>
+                  <code>Axes</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -17269,7 +17269,7 @@ using <code>self.tolerance</code> as the relative singular-value cutoff.</p>
                 <code>nodes</code>
             </td>
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -17295,7 +17295,7 @@ using <code>self.tolerance</code> as the relative singular-value cutoff.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -17338,7 +17338,7 @@ using <code>self.tolerance</code> as the relative singular-value cutoff.</p>
                 <code>nodes</code>
             </td>
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -17354,7 +17354,7 @@ using <code>self.tolerance</code> as the relative singular-value cutoff.</p>
                 <code>weights</code>
             </td>
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -17380,7 +17380,7 @@ using <code>self.tolerance</code> as the relative singular-value cutoff.</p>
       <tbody>
           <tr class="doc-section-item">
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -17439,7 +17439,7 @@ derivative values at nodes.</p>
                 <code>nodes</code>
             </td>
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -17455,7 +17455,7 @@ derivative values at nodes.</p>
                 <code>values</code>
             </td>
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -17471,7 +17471,7 @@ derivative values at nodes.</p>
                 <code>weights</code>
             </td>
             <td>
-                  <code><span title="ndarray">ndarray</span></code>
+                  <code>ndarray</code>
             </td>
             <td>
               <div class="doc-md-description">
@@ -17583,10 +17583,10 @@ derivative values at nodes.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.sections", "navigation.top", "search.highlight"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.sections", "navigation.top", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../javascripts/katex.js"></script>
       

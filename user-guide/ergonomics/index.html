@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -55,7 +55,7 @@
     
       <link rel="stylesheet" href="https://unpkg.com/katex@0/dist/katex.min.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -1408,13 +1408,13 @@ conveniences; none change numerical behavior.</p>
 <p>Thread context into the user function during build without writing a closure:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">black_scholes</span><span class="p">(</span><span class="n">point</span><span class="p">,</span> <span class="n">data</span><span class="p">):</span>
 <a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">S</span><span class="p">,</span> <span class="n">K</span><span class="p">,</span> <span class="n">T</span> <span class="o">=</span> <span class="n">point</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">r</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">&quot;rate&quot;</span><span class="p">]</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">sigma</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">&quot;sigma&quot;</span><span class="p">]</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">r</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"rate"</span><span class="p">]</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">sigma</span> <span class="o">=</span> <span class="n">data</span><span class="p">[</span><span class="s2">"sigma"</span><span class="p">]</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="c1"># ... pricing logic that uses r, sigma ...</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">cheb</span> <span class="o">=</span> <span class="n">ChebyshevApproximation</span><span class="p">(</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">black_scholes</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="n">domain</span><span class="p">,</span> <span class="p">[</span><span class="mi">11</span><span class="p">,</span> <span class="mi">11</span><span class="p">,</span> <span class="mi">11</span><span class="p">],</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">additional_data</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;rate&quot;</span><span class="p">:</span> <span class="mf">0.05</span><span class="p">,</span> <span class="s2">&quot;sigma&quot;</span><span class="p">:</span> <span class="mf">0.2</span><span class="p">},</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">additional_data</span><span class="o">=</span><span class="p">{</span><span class="s2">"rate"</span><span class="p">:</span> <span class="mf">0.05</span><span class="p">,</span> <span class="s2">"sigma"</span><span class="p">:</span> <span class="mf">0.2</span><span class="p">},</span>
 <a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">)</span>
 <a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="n">cheb</span><span class="o">.</span><span class="n">build</span><span class="p">()</span>
 </code></pre></div>
@@ -1447,8 +1447,8 @@ already-baked tensor values.</p>
 </table>
 <h2 id="set_descriptor-get_descriptor"><code>set_descriptor</code> / <code>get_descriptor</code><a class="headerlink" href="#set_descriptor-get_descriptor" title="Permanent link">&para;</a></h2>
 <p>Label your interpolants:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">cheb</span><span class="o">.</span><span class="n">set_descriptor</span><span class="p">(</span><span class="s2">&quot;vega-rates-curve-A&quot;</span><span class="p">)</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">cheb</span><span class="o">.</span><span class="n">get_descriptor</span><span class="p">())</span>  <span class="c1"># &quot;vega-rates-curve-A&quot;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">cheb</span><span class="o">.</span><span class="n">set_descriptor</span><span class="p">(</span><span class="s2">"vega-rates-curve-A"</span><span class="p">)</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">cheb</span><span class="o">.</span><span class="n">get_descriptor</span><span class="p">())</span>  <span class="c1"># "vega-rates-curve-A"</span>
 </code></pre></div>
 <p>Default is <code>""</code>. Mutable any time. Pickle preserves; binary <code>.pcb</code> resets to
 <code>""</code> on load.</p>
@@ -1469,7 +1469,7 @@ the two; both → <code>ValueError</code>, neither → <code>ValueError</code>, 
 <p>IDs are session-local. Pickle preserves the registry; binary <code>.pcb</code> does not.</p>
 <h2 id="introspection-trio">Introspection trio<a class="headerlink" href="#introspection-trio" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">cheb</span><span class="o">.</span><span class="n">is_construction_finished</span><span class="p">()</span>    <span class="c1"># bool — True after build / from_values / load / algebra</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">cheb</span><span class="o">.</span><span class="n">get_constructor_type</span><span class="p">()</span>        <span class="c1"># &quot;ChebyshevApproximation&quot; (class name string)</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">cheb</span><span class="o">.</span><span class="n">get_constructor_type</span><span class="p">()</span>        <span class="c1"># "ChebyshevApproximation" (class name string)</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">cheb</span><span class="o">.</span><span class="n">get_used_ns</span><span class="p">()</span>                 <span class="c1"># [11, 11, 11]  (post-build resolved n_nodes)</span>
 </code></pre></div>
 <p>Available on all four classes.</p>
@@ -1488,8 +1488,8 @@ the two; both → <code>ValueError</code>, neither → <code>ValueError</code>, 
 = None</code>, and an empty derivative-id registry. The source's metadata is not
 inherited. Re-attach metadata on the result if needed.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">extruded</span> <span class="o">=</span> <span class="n">cheb</span><span class="o">.</span><span class="n">extrude</span><span class="p">((</span><span class="mi">3</span><span class="p">,</span> <span class="p">(</span><span class="o">-</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">),</span> <span class="mi">5</span><span class="p">))</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="k">assert</span> <span class="n">extruded</span><span class="o">.</span><span class="n">get_descriptor</span><span class="p">()</span> <span class="o">==</span> <span class="s2">&quot;&quot;</span>           <span class="c1"># not inherited</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">extruded</span><span class="o">.</span><span class="n">set_descriptor</span><span class="p">(</span><span class="s2">&quot;derivative-of-source&quot;</span><span class="p">)</span>  <span class="c1"># re-attach if useful</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="k">assert</span> <span class="n">extruded</span><span class="o">.</span><span class="n">get_descriptor</span><span class="p">()</span> <span class="o">==</span> <span class="s2">""</span>           <span class="c1"># not inherited</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">extruded</span><span class="o">.</span><span class="n">set_descriptor</span><span class="p">(</span><span class="s2">"derivative-of-source"</span><span class="p">)</span>  <span class="c1"># re-attach if useful</span>
 </code></pre></div>
 <p>Pickle <code>load()</code> is the exception — it preserves the saved object's metadata
 (descriptor, additional_data, registry) faithfully.</p>
@@ -1539,7 +1539,7 @@ All additions are strictly additive.</p>
 <h3 id="clone"><code>clone()</code><a class="headerlink" href="#clone" title="Permanent link">&para;</a></h3>
 <p>Return an independent deep copy of any interpolant:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">cheb2</span> <span class="o">=</span> <span class="n">cheb1</span><span class="o">.</span><span class="n">clone</span><span class="p">()</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">cheb2</span><span class="o">.</span><span class="n">set_descriptor</span><span class="p">(</span><span class="s2">&quot;variant&quot;</span><span class="p">)</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">cheb2</span><span class="o">.</span><span class="n">set_descriptor</span><span class="p">(</span><span class="s2">"variant"</span><span class="p">)</span>
 <a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="c1"># cheb1 is untouched</span>
 </code></pre></div>
 <p>Available on <code>ChebyshevApproximation</code>, <code>ChebyshevSpline</code>, <code>ChebyshevSlider</code>,
@@ -1585,7 +1585,7 @@ duplicated — the clone has <code>function = None</code>.</p>
 <p><code>get_evaluation_points()</code> returns the flat <code>(N, num_dim)</code> grid (MoCaX style,
 matches <code>len(get_evaluation_points()) == get_num_evaluation_points()</code>).</p>
 <h3 id="static-helpers">Static helpers<a class="headerlink" href="#static-helpers" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">ChebyshevApproximation</span><span class="o">.</span><span class="n">peek_format_version</span><span class="p">(</span><span class="s2">&quot;model.pcb&quot;</span><span class="p">)</span>  <span class="c1"># → 1</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">ChebyshevApproximation</span><span class="o">.</span><span class="n">peek_format_version</span><span class="p">(</span><span class="s2">"model.pcb"</span><span class="p">)</span>  <span class="c1"># → 1</span>
 <a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
 <a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">ChebyshevTT</span><span class="o">.</span><span class="n">is_dimensionality_allowed</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span>  <span class="c1"># → True</span>
 </code></pre></div>
@@ -1670,10 +1670,10 @@ dataclasses.</p>
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.sections", "navigation.top", "search.highlight"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["content.code.copy", "navigation.sections", "navigation.top", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../javascripts/katex.js"></script>
       
