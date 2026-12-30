@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
@@ -27,7 +27,7 @@
       
     
     
-      <link rel="stylesheet" href="../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
       
         
         <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
@@ -1143,10 +1143,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#v021-advanced-calculus-material-clock-outline" class="md-nav__link">
+  <a href="#v021-slider-and-tt-calculus-material-check" class="md-nav__link">
     <span class="md-ellipsis">
       
-        v0.21 — Advanced Calculus :material-clock-outline:
+        v0.21 — Slider and TT Calculus :material-check:
       
     </span>
   </a>
@@ -1342,10 +1342,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#v021-advanced-calculus-material-clock-outline" class="md-nav__link">
+  <a href="#v021-slider-and-tt-calculus-material-check" class="md-nav__link">
     <span class="md-ellipsis">
       
-        v0.21 — Advanced Calculus :material-clock-outline:
+        v0.21 — Slider and TT Calculus :material-check:
       
     </span>
   </a>
@@ -1418,8 +1418,7 @@
 
 <h1 id="roadmap">Roadmap<a class="headerlink" href="#roadmap" title="Permanent link">&para;</a></h1>
 <p>PyChebyshev is on a path to <strong>MoCaX Intelligence 4.3.1 feature parity</strong> at <strong>v1.0.0</strong>.</p>
-<p>The sequence below lands that parity across five focused minor releases. Each
-release ships a coherent set of features, comprehensive tests, and full
+<p>Each release ships a coherent set of features, comprehensive tests, and full
 documentation. Target: production-stable v1.0.0.</p>
 <table>
 <thead>
@@ -1541,8 +1540,8 @@ breaking changes.</p>
 <li><code>ChebyshevTT.integrate(dims=None, bounds=None)</code> — full and partial
   integration via Fejér-1 weight contraction into TT cores</li>
 </ul>
-<p>After v0.17, <code>integrate()</code> is available on all four classes. Roots and
-min/max on Slider/TT remain deferred to v0.21.</p>
+<p>After v0.17, <code>integrate()</code> is available on all four classes. Version 0.21
+added roots and optimization on Slider and TT.</p>
 <p><strong>Beyond MoCaX:</strong> MoCaX has no <code>integrate()</code> API on any class.</p>
 <h2 id="v018-tt-feature-parity-material-check">v0.18 — TT Feature Parity :material-check:<a class="headerlink" href="#v018-tt-feature-parity-material-check" title="Permanent link">&para;</a></h2>
 <p>Bring <code>ChebyshevTT</code> up to parity with <code>ChebyshevApproximation</code> for the
@@ -1583,19 +1582,12 @@ helpers.</p>
 </ul>
 <p><strong>Beyond MoCaX:</strong> MoCaX is closed-source; <code>.pcb</code> ecosystem is
 PyChebyshev-unique.</p>
-<h2 id="v021-advanced-calculus-material-clock-outline">v0.21 — Advanced Calculus :material-clock-outline:<a class="headerlink" href="#v021-advanced-calculus-material-clock-outline" title="Permanent link">&para;</a></h2>
-<p>Research-grade extensions to close the remaining calculus surface.</p>
+<h2 id="v021-slider-and-tt-calculus-material-check">v0.21 — Slider and TT Calculus :material-check:<a class="headerlink" href="#v021-slider-and-tt-calculus-material-check" title="Permanent link">&para;</a></h2>
 <ul>
-<li>N-D rootfinding via Möller–Stetter colleague matrices
-  (Trefethen 2017 ch. 24) on <code>ChebyshevApproximation</code> and
-  <code>ChebyshevSpline</code></li>
 <li><code>roots()</code>, <code>minimize()</code>, <code>maximize()</code> on <code>ChebyshevSlider</code> and
   <code>ChebyshevTT</code> (1-D-at-a-time + Brent's method bracket where no closed
   form exists)</li>
-<li>Higher-order partial derivatives on demand (currently capped at
-  construction-time <code>max_derivative_order</code>)</li>
 </ul>
-<p><strong>Beyond MoCaX:</strong> spectral N-D rootfinding has no MoCaX analog.</p>
 <h2 id="v100-parity-announcement-material-clock-outline">v1.0.0 — Parity Announcement :material-clock-outline:<a class="headerlink" href="#v100-parity-announcement-material-clock-outline" title="Permanent link">&para;</a></h2>
 <p>Feature-complete against MoCaX Intelligence 4.3.1, plus the beyond-MoCaX
 extensions from v0.16–v0.21. No new code — this release is:</p>
@@ -1611,8 +1603,8 @@ extensions from v0.16–v0.21. No new code — this release is:</p>
 <ul>
 <li><strong>Python correctness tests</strong> in <code>tests/test_&lt;feature&gt;.py</code> — runs in CI on
   Python 3.10–3.13</li>
-<li><strong>MoCaX value-match benchmark</strong> in <code>compare_&lt;feature&gt;.py</code> at the repo root —
-  local-only, not in CI (MoCaX libraries are proprietary and gitignored)</li>
+<li><strong>MoCaX value-match benchmark</strong>, where MoCaX has an equivalent, in
+  <code>compare_&lt;feature&gt;.py</code> at the repo root — local-only, not in CI (MoCaX libraries are proprietary and gitignored)</li>
 <li><strong>User guide page</strong> at <code>docs/user-guide/&lt;feature&gt;.md</code> — motivation,
   mathematical justification with citations, API reference, usage examples</li>
 <li><strong>CHANGELOG.md</strong> entry under a new version heading</li>
@@ -1637,6 +1629,13 @@ CHANGELOG entry capture everything users need at release time.</p>
 <p>Open to community-driven additions. The roadmap above covers documented MoCaX
 capabilities. Post-parity priorities will be user-driven — file an issue if
 there's a feature you need.</p>
+<p>Planned for v0.21 but not built:</p>
+<ul>
+<li>N-D rootfinding via Möller–Stetter colleague matrices (Trefethen 2017 ch. 24)
+  on <code>ChebyshevApproximation</code> and <code>ChebyshevSpline</code></li>
+<li>Higher-order partial derivatives on demand (currently capped at
+  construction-time <code>max_derivative_order</code>)</li>
+</ul>
 
 
 
@@ -1695,7 +1694,7 @@ there's a feature you need.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["content.code.copy", "navigation.sections", "navigation.top", "search.highlight"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
       
         <script src="../javascripts/katex.js"></script>
       
