@@ -4,7 +4,7 @@ Complete guide to installing and using the MoCaX Intelligence library for multi-
 
 **Version**: MoCaX Suite 1.2.0 (Library version 4.3.1)
 **Platform**: Linux x86_64
-**Python**: 3.13+ (compatible with Python 2.7+)
+**Python**: 3.11 or newer for PyChebyshev (3.13 recommended)
 
 ---
 
@@ -54,7 +54,7 @@ Complete guide to installing and using the MoCaX Intelligence library for multi-
 ```bash
 # Check your system
 uname -m        # Should output: x86_64
-python3 --version  # Python 3.x (3.13+ recommended)
+python3 --version  # Python 3.11 or newer
 
 # Required Python packages (install via uv or pip)
 numpy >= 1.20
