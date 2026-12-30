@@ -89,3 +89,12 @@ def test_partial_integral_keeps_the_middle_coordinate():
     tt.build(verbose=False, method="svd")
     result = tt.integrate([2, 0], [(0, 0.5), None])
     assert result.eval([0.3]) == pytest.approx((0.5 + 0.3) / 2, abs=1e-12)
+
+
+def test_univariate_absolute_value_energy():
+    # On both half-intervals |X| has mean 1/2 and variance 1/8.
+    spline = ChebyshevSpline(lambda x, _: abs(x[0]), 1, [[-1, 1]], [[8, 8]], [[0]])
+    spline.build(verbose=False)
+    result = spline.sobol_indices()
+    assert result["variance"] == pytest.approx(math.pi / 4)
+    assert result["first_order"] == result["total_order"] == {0: 1}

@@ -8,6 +8,8 @@ References
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 
@@ -138,6 +140,63 @@ def _compute_sobol_from_coeffs(
         },
         "variance": variance,
     }
+
+
+def _piecewise_sobol(pieces, shape):
+    """Conditional energies for independent, length-weighted local Chebyshev laws."""
+    ndim = len(shape)
+    # Remove a common offset before the DCT. Subtracting a separate offset
+    # per piece would also remove genuine jumps in the conditional means.
+    offset = float(pieces[0].tensor_values.flat[0])
+    blocks = []
+    for index, piece in zip(np.ndindex(shape), pieces, strict=True):
+        volume = math.prod(hi - lo for lo, hi in piece.domain)
+        c = _compute_chebyshev_coefficients(piece.tensor_values - offset, ndim)
+        if not np.isfinite(c).all():
+            raise ValueError("sobol_indices() requires finite spectral coefficients")
+        # In the normalized local measure every nonconstant mode has norm² 1/2.
+        for axis in range(ndim):
+            np.moveaxis(c, axis, 0)[1:] /= math.sqrt(2)
+        blocks.append((index, volume, c))
+
+    mass = math.fsum(v for _, v, _ in blocks)
+    mean = math.fsum(v * c.flat[0] for _, v, c in blocks) / mass
+    for _, _, c in blocks:
+        c.flat[0] -= mean
+    # Centering only the constant mode retains both within- and between-piece energy.
+    energy = math.fsum(v * np.sum(c * c) for _, v, c in blocks)
+
+    def conditional_energy(keep):
+        # Integrating out an axis selects its constant mode. Average across
+        # the omitted intervals *before* squaring the projected coefficients.
+        groups = {}
+        selection = tuple(slice(None) if d in keep else 0 for d in range(ndim))
+        for index, volume, c in blocks:
+            key = tuple(index[d] for d in keep)
+            groups.setdefault(key, []).append((volume, c[selection]))
+
+        result = 0.0
+        for group in groups.values():
+            # Adaptive pieces can have different degrees on a shared interval.
+            size = tuple(max(p.shape[i] for _, p in group) for i in range(len(keep)))
+            projected = np.zeros(size)
+            for volume, p in group:
+                projected[tuple(slice(n) for n in p.shape)] += volume * p
+            result += np.sum(projected**2) / math.fsum(v for v, _ in group)
+        return float(result)
+
+    first = dict.fromkeys(range(ndim), 0.0)
+    total = first.copy()
+    if ndim == 1:
+        # Every nonconstant univariate function has a single main effect.
+        first[0] = total[0] = float(energy > 0)
+    elif energy > 0:
+        for d in range(ndim):
+            first[d] = conditional_energy((d,)) / energy
+            others = tuple(i for i in range(ndim) if i != d)
+            total[d] = max(0.0, 1 - conditional_energy(others) / energy)
+    # Preserve the public unnormalized Chebyshev energy convention.
+    return {"first_order": first, "total_order": total, "variance": energy * math.pi**ndim}
 
 
 def _compute_sobol_from_tt_cores(cores: list) -> dict:

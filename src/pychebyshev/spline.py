@@ -735,15 +735,10 @@ class ChebyshevSpline:
     def sobol_indices(self) -> dict:
         """Compute Sobol indices aggregated across spline pieces.
 
-        Indices are computed per-piece (under the Chebyshev measure
-        ω(x) = 1/sqrt(1-x²) on [-1, 1] mapped to each piece's local domain),
-        then aggregated by piece volume × piece variance.
-
-        Note
-        ----
-        Per-piece weighting uses uniform domain volume × Chebyshev-weighted
-        variance — a hybrid measure. For a single-piece (no-knot) spline,
-        this reduces to the Approximation case.
+        Each axis selects an interval in proportion to its length, then
+        uses the local Chebyshev measure within the interval. Conditional
+        means include differences between pieces. The returned variance
+        is the centered energy under the unnormalized measure.
 
         Returns
         -------
@@ -756,55 +751,12 @@ class ChebyshevSpline:
         RuntimeError
             If ``build()`` has not been called.
         """
-        from pychebyshev._sensitivity import (
-            _compute_chebyshev_coefficients,
-            _compute_sobol_from_coeffs,
-        )
+        from pychebyshev._sensitivity import _piecewise_sobol
 
         if not self._built:
             raise RuntimeError("Call build() first")
 
-        total_variance = 0.0
-        first_order_energy = {d: 0.0 for d in range(self.num_dimensions)}
-        total_order_energy = {d: 0.0 for d in range(self.num_dimensions)}
-
-        for piece in self._pieces:
-            if piece is None:
-                continue
-            vol = 1.0
-            for d in range(self.num_dimensions):
-                lo, hi = piece.domain[d]
-                vol *= (hi - lo)
-            coeffs = _compute_chebyshev_coefficients(
-                piece.tensor_values, self.num_dimensions
-            )
-            piece_result = _compute_sobol_from_coeffs(coeffs, self.num_dimensions)
-            total_variance += vol * piece_result["variance"]
-            for d in range(self.num_dimensions):
-                first_order_energy[d] += (
-                    vol * piece_result["first_order"][d] * piece_result["variance"]
-                )
-                total_order_energy[d] += (
-                    vol * piece_result["total_order"][d] * piece_result["variance"]
-                )
-
-        if total_variance == 0:
-            return {
-                "first_order": {d: 0.0 for d in range(self.num_dimensions)},
-                "total_order": {d: 0.0 for d in range(self.num_dimensions)},
-                "variance": 0.0,
-            }
-        return {
-            "first_order": {
-                d: first_order_energy[d] / total_variance
-                for d in range(self.num_dimensions)
-            },
-            "total_order": {
-                d: total_order_energy[d] / total_variance
-                for d in range(self.num_dimensions)
-            },
-            "variance": total_variance,
-        }
+        return _piecewise_sobol(self._pieces, self._shape)
 
     # ------------------------------------------------------------------
     # Properties
