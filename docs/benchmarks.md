@@ -1,28 +1,41 @@
 # Benchmarks
 
-## 5D Black-Scholes Performance
+## Dense 5D Black-Scholes comparison
 
-All benchmarks use 5D Black-Scholes: $V(S, K, T, \sigma, r)$ with 11 Chebyshev nodes per dimension ($11^5 = 161{,}051$ grid points).
+Both methods used 11 nodes along each of five dimensions (161,051 samples).
+The accuracy test sampled 200 points uniformly with NumPy seed 42. Spot ranged from 80 to 120, strike from 90 to 110, maturity from 0.25 to 1 year, volatility from 0.15 to 0.35 and the rate from 0.01 to 0.08. Dividend yield was fixed at 0.02.
 
-### Accuracy
+### Maximum relative error
 
-| Method | Price Error | Greek Error (max) |
-|--------|-------------|-------------------|
-| **Chebyshev Barycentric** | 0.000% | 1.980% |
-| **MoCaX Standard (C++)** | 0.000% | 1.980% |
-| **FDM (Crank-Nicolson)** | 0.803% | 2.234% |
+For each output, the table gives the maximum absolute difference divided by the absolute reference value at the same point, expressed as a percentage. The reference was `blackscholes` 0.2.2. Theta uses the negative maturity derivative. These are sample maxima, not bounds over the domain.
 
-Both Chebyshev methods achieve machine-precision price accuracy and identical Greek errors, as they compute the same unique interpolating polynomial.
+| Output | PyChebyshev 0.21.1 | MoCaX Standard 4.3.1 |
+|---|---:|---:|
+| Price | 0.0467% | 0.0315% |
+| Delta | 0.8139% | 0.0463% |
+| Gamma | 0.2905% | 0.3920% |
+| Vega | 0.1034% | 0.0101% |
+| Theta | 0.0527% | 0.0101% |
+| Rho | 0.0139% | 0.0469% |
 
 ### Timing
 
-| Method | Build Time | Price Query | Price + 5 Greeks |
-|--------|-----------|-------------|------------------|
-| **Chebyshev Barycentric** | 0.35s | 0.065 ms | 0.29 ms |
-| **MoCaX Standard (C++)** | 1.04s | 0.47 ms | 2.85 ms |
-| **Analytical (direct)** | N/A | 0.01 ms | 0.06 ms |
+One run on an Intel Core i7-12700K with Python 3.13, NumPy 2.3.4 and SciPy 1.16.2. Query times are means across 1,000 points (seed 99). PyChebyshev shares work across derivatives with `vectorized_eval_multi`. The MoCaX wrapper makes six calls per point for the combined query.
 
-### Evaluation Method Comparison
+| Method | Build | Price | Price and five Greeks |
+|---|---:|---:|---:|
+| PyChebyshev | 0.381 s | 0.0766 ms | 0.4642 ms |
+| MoCaX Standard | 1.065 s | 0.4898 ms | 2.9443 ms |
+
+Run from the repository root with the locked dependencies. The comparison requires a local MoCaX installation. Without it the script reports only PyChebyshev.
+
+```bash
+OPENBLAS_NUM_THREADS=1 N_SAMPLES=200 uv run --locked python compare_methods_time_accuracy.py
+```
+
+### Earlier evaluation method comparison
+
+The following timings are from a separate run.
 
 Within PyChebyshev, multiple evaluation paths exist:
 
@@ -45,6 +58,8 @@ Within PyChebyshev, multiple evaluation paths exist:
     `fast_eval()` is deprecated and will be removed in a future version.
 
 ## Tensor Train (TT) vs MoCaX Extend
+
+This earlier experiment uses its own sample sizes and error summaries.
 
 `ChebyshevTT` and MoCaX `MocaxExtend` both build Chebyshev interpolants in TT
 format for the same 5D Black-Scholes problem. PyChebyshev uses TT-Cross (maxvol
