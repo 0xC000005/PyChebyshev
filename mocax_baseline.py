@@ -189,7 +189,7 @@ def test_black_scholes_call():
     build_time = time.time() - start
     print(f"  Build time: {build_time*1000:.2f} ms")
 
-    # Test cases (matching chebyshev_barycentric.py)
+    # Test cases
     test_cases = [
         ([100.0, 1.0, 0.25], "ATM"),
         ([120.0, 1.0, 0.25], "ITM"),

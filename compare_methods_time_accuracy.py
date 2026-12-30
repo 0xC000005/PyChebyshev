@@ -22,7 +22,7 @@ from typing import Dict, List, Tuple, Optional
 from dataclasses import dataclass, field
 
 from blackscholes import BlackScholesCall
-from chebyshev_barycentric import ChebyshevApproximation as ChebyshevBarycentric
+from pychebyshev import ChebyshevApproximation as ChebyshevBarycentric
 
 
 # ============================================================================

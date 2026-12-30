@@ -20,7 +20,7 @@ Fixed:
 
 Optimizations:
 - Uses 10×10 evaluation grid (100 points) instead of 50×50 for speed
-- Uses fast_eval() method for 20-50× faster evaluation
+- Uses vectorized_eval(), the library's BLAS evaluation path
 - Combined: ~99% faster than MoCaX version while maintaining visual quality
 
 Outputs:
@@ -45,7 +45,7 @@ from tqdm import tqdm
 from blackscholes import BlackScholesCall
 
 # Import Chebyshev barycentric implementation
-from chebyshev_barycentric import ChebyshevApproximation
+from pychebyshev import ChebyshevApproximation
 
 
 def setup_2d_domain():
@@ -192,7 +192,7 @@ def compute_ground_truth_2d(samples, fixed_params):
 
 def evaluate_barycentric_2d(barycentric_obj, samples, ground_truth_prices, ground_truth_thetas):
     """
-    Evaluate Chebyshev barycentric 2D approximation on grid samples using fast_eval().
+    Evaluate Chebyshev barycentric 2D approximation on grid samples using vectorized_eval().
 
     Args:
         barycentric_obj: Chebyshev barycentric approximation object
@@ -214,7 +214,7 @@ def evaluate_barycentric_2d(barycentric_obj, samples, ground_truth_prices, groun
     deriv_theta = [0, 1]  # ∂V/∂T
 
     print("\n" + "="*70)
-    print("Evaluating Chebyshev Barycentric on Grid Samples (fast_eval)")
+    print("Evaluating Chebyshev Barycentric on Grid Samples (vectorized_eval)")
     print("="*70)
 
     start = time.time()
@@ -222,12 +222,12 @@ def evaluate_barycentric_2d(barycentric_obj, samples, ground_truth_prices, groun
     for i in tqdm(range(n_samples), desc="Evaluating Barycentric", ncols=80):
         point = samples[i].tolist()
 
-        # Price (using fast_eval for speed)
-        price_approx = barycentric_obj.fast_eval(point, deriv_price)
+        # Price (using vectorized_eval)
+        price_approx = barycentric_obj.vectorized_eval(point, deriv_price)
         price_errors[i] = abs(price_approx - ground_truth_prices[i]) / ground_truth_prices[i] * 100
 
-        # Theta = -∂V/∂T (using fast_eval for speed)
-        theta_deriv = barycentric_obj.fast_eval(point, deriv_theta)
+        # Theta = -∂V/∂T (using vectorized_eval)
+        theta_deriv = barycentric_obj.vectorized_eval(point, deriv_theta)
         theta_approx = -theta_deriv
         theta_errors[i] = abs(theta_approx - ground_truth_thetas[i]) / abs(ground_truth_thetas[i]) * 100
 
@@ -379,7 +379,7 @@ def main():
     print("\nExperiment Configuration:")
     print("  Method: Chebyshev Barycentric 2D approximation V(K, T)")
     print("  Sampling: Regular grid (10×10) - optimized for speed")
-    print("  Evaluation: fast_eval() for 20-50× speedup")
+    print("  Evaluation: vectorized_eval()")
     print("  Varying: Strike (K) and Time to Maturity (T)")
     print("  Node configurations: 4×4, 6×6, 8×8, 12×12")
     print("  Metrics: Price error and Theta error")
@@ -425,7 +425,7 @@ def main():
         # Build Chebyshev barycentric approximation
         barycentric_obj, build_time = build_barycentric_2d(domain, fixed_params, n_nodes=n_nodes)
 
-        # Evaluate Chebyshev barycentric (using fast_eval)
+        # Evaluate Chebyshev barycentric (using vectorized_eval)
         price_errors, theta_errors, eval_time = evaluate_barycentric_2d(
             barycentric_obj, samples, ground_truth_prices, ground_truth_thetas
         )
@@ -488,7 +488,7 @@ def main():
     print(f"\nGenerated convergence plot:")
     print(f"  • barycentric_2d_convergence.png (exponential error decay)")
     print("\nKey Observations:")
-    print("  • Using fast_eval() for 20-50× speedup per evaluation")
+    print("  • Using vectorized_eval()")
     print("  • 10×10 grid (100 points) provides smooth surfaces with fast computation")
     print("  • Spectral convergence visible as node count increases")
     print("  • Theta errors consistently higher than price errors (derivatives amplify noise)")

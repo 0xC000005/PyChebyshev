@@ -2,8 +2,7 @@
 
 PyChebyshev is on a path to **MoCaX Intelligence 4.3.1 feature parity** at **v1.0.0**.
 
-The sequence below lands that parity across five focused minor releases. Each
-release ships a coherent set of features, comprehensive tests, and full
+Each release ships a coherent set of features, comprehensive tests, and full
 documentation. Target: production-stable v1.0.0.
 
 | Status | Meaning |
@@ -192,20 +191,11 @@ Smart node placement plus delivery of the v0.14 `.pcb` portability promise.
 **Beyond MoCaX:** MoCaX is closed-source; `.pcb` ecosystem is
 PyChebyshev-unique.
 
-## v0.21 — Advanced Calculus :material-clock-outline:
+## v0.21 — Slider and TT Calculus :material-check:
 
-Research-grade extensions to close the remaining calculus surface.
-
-- N-D rootfinding via Möller–Stetter colleague matrices
-  (Trefethen 2017 ch. 24) on `ChebyshevApproximation` and
-  `ChebyshevSpline`
 - `roots()`, `minimize()`, `maximize()` on `ChebyshevSlider` and
   `ChebyshevTT` (1-D-at-a-time + Brent's method bracket where no closed
   form exists)
-- Higher-order partial derivatives on demand (currently capped at
-  construction-time `max_derivative_order`)
-
-**Beyond MoCaX:** spectral N-D rootfinding has no MoCaX analog.
 
 ## v1.0.0 — Parity Announcement :material-clock-outline:
 
@@ -225,8 +215,8 @@ Every release on this roadmap follows the same template:
 
 - **Python correctness tests** in `tests/test_<feature>.py` — runs in CI on
   Python 3.10–3.13
-- **MoCaX value-match benchmark** in `compare_<feature>.py` at the repo root —
-  local-only, not in CI (MoCaX libraries are proprietary and gitignored)
+- **MoCaX value-match benchmark**, where MoCaX has an equivalent, in
+  `compare_<feature>.py` at the repo root — local-only, not in CI (MoCaX libraries are proprietary and gitignored)
 - **User guide page** at `docs/user-guide/<feature>.md` — motivation,
   mathematical justification with citations, API reference, usage examples
 - **CHANGELOG.md** entry under a new version heading
@@ -255,3 +245,10 @@ CHANGELOG entry capture everything users need at release time.
 Open to community-driven additions. The roadmap above covers documented MoCaX
 capabilities. Post-parity priorities will be user-driven — file an issue if
 there's a feature you need.
+
+Planned for v0.21 but not built:
+
+- N-D rootfinding via Möller–Stetter colleague matrices (Trefethen 2017 ch. 24)
+  on `ChebyshevApproximation` and `ChebyshevSpline`
+- Higher-order partial derivatives on demand (currently capped at
+  construction-time `max_derivative_order`)
