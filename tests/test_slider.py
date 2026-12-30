@@ -5,10 +5,9 @@ import pathlib
 
 import numpy as np
 import pytest
+from conftest import _bs_call_price, sin_sum_3d
 
 from pychebyshev import ChebyshevSlider
-from conftest import sin_sum_3d, _bs_call_price
-
 
 # ---------------------------------------------------------------------------
 # Test functions

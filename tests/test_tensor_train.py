@@ -6,17 +6,15 @@ import tempfile
 
 import numpy as np
 import pytest
-
-from pychebyshev import ChebyshevTT
 from conftest import (
+    _TT_5D_BS_DOMAIN,
     _bs_5d_func,
     _bs_call_delta,
     _bs_call_gamma,
-    _bs_call_price,
-    _TT_5D_BS_DOMAIN,
     sin_sum_3d,
 )
 
+from pychebyshev import ChebyshevTT
 
 # ======================================================================
 # Accuracy tests
@@ -685,7 +683,8 @@ class TestALSInternals:
 
     def test_value_coeff_round_trip(self):
         from pychebyshev.tensor_train import (
-            _value_core_to_coeff_core, _coeff_core_to_value_core,
+            _coeff_core_to_value_core,
+            _value_core_to_coeff_core,
         )
         rng = np.random.default_rng(2)
         for shape in [(1, 8, 3), (2, 11, 4), (3, 5, 1)]:

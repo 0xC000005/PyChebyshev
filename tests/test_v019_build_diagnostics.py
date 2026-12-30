@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import math
-import warnings
 
 import numpy as np
 import pytest
@@ -14,7 +13,6 @@ from pychebyshev import (
     ChebyshevTT,
 )
 from pychebyshev._progress import _maybe_progress
-
 
 # ============================================================================
 # T2: _maybe_progress() helper

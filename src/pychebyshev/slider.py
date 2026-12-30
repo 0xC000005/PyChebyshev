@@ -17,12 +17,12 @@ import os
 import pickle
 import time
 import warnings
-from typing import Callable, List, Tuple
+from collections.abc import Callable
 
 import numpy as np
 
-from pychebyshev.barycentric import ChebyshevApproximation
 from pychebyshev._progress import _maybe_progress
+from pychebyshev.barycentric import ChebyshevApproximation
 
 
 class ChebyshevSlider:
@@ -81,10 +81,10 @@ class ChebyshevSlider:
         self,
         function: Callable,
         num_dimensions: int,
-        domain: List[Tuple[float, float]],
-        n_nodes: List[int],
-        partition: List[List[int]],
-        pivot_point: List[float],
+        domain: list[tuple[float, float]],
+        n_nodes: list[int],
+        partition: list[list[int]],
+        pivot_point: list[float],
         max_derivative_order: int = 2,
         additional_data: object = None,
     ):
@@ -118,7 +118,7 @@ class ChebyshevSlider:
             for d in group:
                 self._dim_to_slide[d] = slide_idx
 
-        self.slides: List[ChebyshevApproximation] = []
+        self.slides: list[ChebyshevApproximation] = []
         self.pivot_value: float = 0.0
         self._built = False
         self._cached_error_estimate: float | None = None
@@ -198,7 +198,7 @@ class ChebyshevSlider:
 
         self._built = True
 
-    def get_derivative_id(self, derivative_order: List[int]) -> int:
+    def get_derivative_id(self, derivative_order: list[int]) -> int:
         """Register a derivative-orders tuple and return a stable session-local int."""
         if len(derivative_order) != self.num_dimensions:
             raise ValueError(
@@ -225,9 +225,9 @@ class ChebyshevSlider:
 
     def _resolve_derivative_args(
         self,
-        derivative_order: List[int] | None,
+        derivative_order: list[int] | None,
         derivative_id: int | None,
-    ) -> List[int]:
+    ) -> list[int]:
         """Resolve the derivative spec from kwargs (orders xor id)."""
         if derivative_order is not None and derivative_id is not None:
             raise ValueError(
@@ -246,8 +246,8 @@ class ChebyshevSlider:
 
     def eval(
         self,
-        point: List[float],
-        derivative_order: List[int] | None = None,
+        point: list[float],
+        derivative_order: list[int] | None = None,
         *,
         derivative_id: int | None = None,
     ) -> float:
@@ -318,8 +318,8 @@ class ChebyshevSlider:
             return result
 
     def eval_multi(
-        self, point: List[float], derivative_orders: List[List[int]]
-    ) -> List[float]:
+        self, point: list[float], derivative_orders: list[list[int]]
+    ) -> list[float]:
         """Evaluate slider at multiple derivative orders for the same point.
 
         Parameters
@@ -499,7 +499,7 @@ class ChebyshevSlider:
             rows.append(full)
         return np.concatenate(rows, axis=0)
 
-    def clone(self) -> "ChebyshevSlider":
+    def clone(self) -> ChebyshevSlider:
         """Return an independent deep copy of this interpolant.
 
         All mutable state (slides, descriptor, additional_data) is duplicated.
@@ -552,7 +552,7 @@ class ChebyshevSlider:
             pickle.dump(self, f, protocol=pickle.HIGHEST_PROTOCOL)
 
     @classmethod
-    def load(cls, path: str | os.PathLike) -> "ChebyshevSlider":
+    def load(cls, path: str | os.PathLike) -> ChebyshevSlider:
         """Load a previously saved slider from a file.
 
         The loaded object can evaluate immediately; no rebuild is needed.
@@ -581,7 +581,7 @@ class ChebyshevSlider:
             trust.**
         """
         with open(os.fspath(path), "rb") as f:
-            obj = pickle.load(f)  # noqa: S301
+            obj = pickle.load(f)
         if not isinstance(obj, cls):
             raise TypeError(
                 f"Expected a {cls.__name__} instance, got {type(obj).__name__}"

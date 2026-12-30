@@ -4,8 +4,12 @@ import math
 
 import pytest
 
-from pychebyshev import ChebyshevApproximation, ChebyshevSlider, ChebyshevSpline, ChebyshevTT
-
+from pychebyshev import (
+    ChebyshevApproximation,
+    ChebyshevSlider,
+    ChebyshevSpline,
+    ChebyshevTT,
+)
 
 # ---------------------------------------------------------------------------
 # Test functions

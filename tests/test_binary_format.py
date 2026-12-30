@@ -859,7 +859,8 @@ class TestCrossFeature:
 
     def test_5d_black_scholes_round_trips(self, cheb_bs_5d):
         """Use existing fixture — large dim, real numerical content."""
-        import tempfile, os
+        import os
+        import tempfile
         with tempfile.TemporaryDirectory() as td:
             path = os.path.join(td, "bs.pcb")
             cheb_bs_5d.save(path, format="binary")

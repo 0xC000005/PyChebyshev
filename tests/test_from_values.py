@@ -11,7 +11,6 @@ import pytest
 
 from pychebyshev import ChebyshevApproximation, ChebyshevSpline
 
-
 # ======================================================================
 # Helper: build via both paths and compare
 # ======================================================================

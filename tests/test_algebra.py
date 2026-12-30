@@ -10,7 +10,6 @@ import pytest
 
 from pychebyshev import ChebyshevApproximation, ChebyshevSlider, ChebyshevSpline
 
-
 # ---------- helper functions (exact) ----------
 
 def _f_2d(x):

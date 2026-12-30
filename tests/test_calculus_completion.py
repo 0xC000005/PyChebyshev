@@ -14,7 +14,6 @@ from pychebyshev import (
 )
 from pychebyshev._calculus import _slider_partition_intersect
 
-
 # ============================================================================
 # T1: _slider_partition_intersect() helper
 # ============================================================================
@@ -51,7 +50,6 @@ class TestSliderPartitionIntersect:
 
 
 from pychebyshev._calculus import _integrate_tt_along_dim
-
 
 # ============================================================================
 # T2: _integrate_tt_along_dim() helper
