@@ -256,13 +256,12 @@ def _tt_cross(
     for k in range(d - 1):
         rk = r[k + 1]
         n_right = d - k - 1
-        if n_right == 0:
-            J_right[k] = np.zeros((1, 0), dtype=np.intp)
-        else:
-            J_right[k] = np.column_stack([
-                rng.integers(0, n[k + 1 + j], size=rk)
-                for j in range(n_right)
-            ])
+        # rk <= n[k+1]. Distinct leading coordinates prevent repeated
+        # columns from permanently reducing the rank on the first sweep.
+        J_right[k] = np.column_stack([
+            rng.choice(n[k + 1], size=rk, replace=False),
+            *(rng.integers(0, n[k + 1 + j], size=rk) for j in range(1, n_right)),
+        ])
     J_right[d - 1] = np.zeros((1, 0), dtype=np.intp)
 
     # J_left[k] holds left multi-indices for dimension k. Shape (r_k, k).
@@ -295,9 +294,8 @@ def _tt_cross(
         tt_v = np.array([_eval_tt(cores_list, pts[t]) for t in range(n_test)])
         ex_v = np.array([_eval_func(pts[t]) for t in range(n_test)])
         ref = np.linalg.norm(ex_v)
-        if ref > 0:
-            return float(np.linalg.norm(tt_v - ex_v) / ref)
-        return float(np.linalg.norm(tt_v - ex_v))
+        residual = np.abs(tt_v - ex_v)
+        return float(np.linalg.norm(residual) / (ref or 1.0)), pts[np.argmax(residual)]
 
     # --- Sweep loop ---
     cores = [None] * d
@@ -395,7 +393,7 @@ def _tt_cross(
         # ============================================================
         # Half-sweep convergence check (after L→R, before R→L)
         # ============================================================
-        rel_error_lr = _check_error(cores)
+        rel_error_lr, _ = _check_error(cores)
 
         if verbose:
             ranks_str = str([1] + [c.shape[2] for c in cores])
@@ -508,7 +506,7 @@ def _tt_cross(
         # ============================================================
         # Full convergence check after R→L
         # ============================================================
-        rel_error = _check_error(cores)
+        rel_error, worst = _check_error(cores)
 
         if verbose:
             print(f"    Sweep {sweep + 1} R->L: rel error = {rel_error:.2e}, "
@@ -535,6 +533,15 @@ def _tt_cross(
                       f"(best = {best_error:.2e}) — stopping")
             cores = best_cores
             break
+
+        # A deficient cross can only shrink on subsequent SVDs. Give the
+        # next sweep one extra column from the largest observed residual.
+        if sweep + 1 < max_sweeps:
+            for k in range(d - 1):
+                right = J_right[k]
+                suffix = worst[k + 1:]
+                if len(right) < rank_caps[k + 1] and not np.any(np.all(right == suffix, axis=1)):
+                    J_right[k] = np.vstack((right, suffix))
     else:
         # max_sweeps exhausted — use best cores found
         if best_cores is not None:
@@ -2836,7 +2843,7 @@ class ChebyshevTT:
         -------
         dict
             ``{"first_order": {dim: index}, "total_order": {dim: index},
-            "variance": float}`` -- keyed by user-frame dim indices.
+            "variance": float}`` (variance under the Chebyshev probability law) -- keyed by user-frame dim indices.
 
         Raises
         ------

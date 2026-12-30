@@ -379,7 +379,7 @@ class TestDimOrderGuards:
         tests/test_v0201_dim_threading.py::TestBinaryAlgebraStrict.
         """
         tt1 = self._build_non_identity_tt()
-        # Seed 96 reproduces the CI case where the two fits differ.
+        # Seed 96 formerly picked four copies of the same initial column.
         tt2 = self._build_non_identity_tt(seed=96)
         s = tt1 + tt2
         assert s.dim_order == tt1.dim_order

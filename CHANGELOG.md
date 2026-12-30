@@ -7,8 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Raised the minimum Python version to 3.11 and added Python 3.14 and 3.15 to CI.
+- **Breaking numerical change.** Sobol variance now uses a probability measure.
+  To convert prior dense or TT results, divide by π^d for d dimensions.
+  For a single-piece spline, also divide by the domain volume. Recompute
+  multi-piece spline results from 0.21.1 because they omitted between-piece
+  variance. Normalization itself leaves index ratios unchanged.
+- TT-Cross now starts with distinct columns and can recover missing directions
+  using the largest sampled residual on later sweeps. A fixed seed can produce
+  a different fit and evaluation count than in earlier versions.
+
 ### Fixed
 
+- TT Sobol variance and total effects now accumulate nonconstant modes directly to avoid cancellation from large offsets.
 - Slider diagnostics now report the exact full grid size beyond 64 bits.
 - All four integration methods pair bounds with distinct dimensions in caller order.
   Callers that sorted bounds separately should now pass both lists in the same order.
@@ -17,10 +30,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - TT-Cross caps ranks without fixed-width overflow. Grid counts use Python integers
   even when the full tensor would exceed 64-bit indexing. Dense builds and
   exports raise `OverflowError` before allocating an unaddressable array (issue #24).
-
-### Changed
-
-- Raised the minimum Python version to 3.11 and added Python 3.14 and 3.15 to CI.
 
 ## [0.21.1] - 2026-04-27
 

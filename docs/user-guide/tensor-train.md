@@ -91,6 +91,7 @@ The algorithm performs alternating sweeps:
 
 **1. Initialize.** Randomly select multi-index sets $J_{\text{right}}[k]$ for each
 dimension, each containing $r_k$ multi-indices into the "right" dimensions $k+1, \ldots, d-1$.
+The first coordinate is sampled without replacement to keep columns distinct.
 
 **2. Left-to-right sweep.** For each dimension $k = 0, \ldots, d-2$:
 
@@ -121,7 +122,7 @@ dimension, each containing $r_k$ multi-indices into the "right" dimensions $k+1,
   pivot into its constituent (left multi-index, node index) pair.
 
 **3. Convergence check.** After completing the L$\to$R sweep, evaluate the
-TT at 20 random grid points and compare against exact function values.
+TT at `min(20, max(5, d))` random grid points and compare against exact function values.
 If the relative error is below `tolerance`, stop immediately (skipping the
 R$\to$L sweep).
 
@@ -132,7 +133,10 @@ the maxvol pivots update the right index sets.
 **5. Convergence and plateau check.** After the R$\to$L sweep, evaluate error
 again. The algorithm tracks the best cores seen across all checks (see
 [Best-cores tracking](#best-cores-tracking)) and stops if no improvement
-has been observed for 3 consecutive checks.
+has been observed for three consecutive checks and the best error is below 0.001.
+If another sweep is needed, the point with the largest sampled residual
+supplies a candidate column at each bond below its rank cap. This can recover
+a missing direction. Check accuracy on separate points for your application.
 
 **6. Repeat** sweeps until converged, stale, or `max_sweeps` is reached.
 

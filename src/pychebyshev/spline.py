@@ -738,7 +738,7 @@ class ChebyshevSpline:
         Each axis selects an interval in proportion to its length, then
         uses the local Chebyshev measure within the interval. Conditional
         means include differences between pieces. The returned variance
-        is the centered energy under the unnormalized measure.
+        uses the normalized probability measure.
 
         Returns
         -------

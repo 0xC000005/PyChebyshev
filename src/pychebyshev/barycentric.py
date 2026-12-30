@@ -1350,7 +1350,7 @@ class ChebyshevApproximation:
         -------
         dict
             ``{"first_order": {dim: index}, "total_order": {dim: index},
-            "variance": float}``
+            "variance": float}`` (variance under the Chebyshev probability law)
 
         Raises
         ------

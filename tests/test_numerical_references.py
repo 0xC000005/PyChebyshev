@@ -1,7 +1,5 @@
 """Closed-form checks independent of the other implementation."""
 
-import math
-
 import pytest
 
 from pychebyshev import (
@@ -36,8 +34,8 @@ def test_symmetric_product_has_only_interaction_energy(offset):
     result = s.sobol_indices()
     assert result["first_order"] == pytest.approx({0: 0, 1: 0}, abs=1e-10)
     assert result["total_order"] == pytest.approx({0: 1, 1: 1}, abs=1e-10)
-    # On either half E[X²] = (1/2)² + (1/2)²/2. The unnormalized mass is (2π)².
-    assert result["variance"] == pytest.approx((2 * math.pi * 3 / 8) ** 2, rel=1e-6)
+    # On either half E[X²] = (1/2)² + (1/2)²/2.
+    assert result["variance"] == pytest.approx((3 / 8) ** 2, rel=1e-6)
 
 
 def test_piecewise_step_has_between_piece_variance():
@@ -45,7 +43,7 @@ def test_piecewise_step_has_between_piece_variance():
     s = ChebyshevSpline(lambda x, _: float(x[0] > 0.5), 1, [[-1, 1]], [4], [[0.5]])
     s.build(verbose=False)
     result = s.sobol_indices()
-    assert result["variance"] == pytest.approx(2 * math.pi * 3 / 16)
+    assert result["variance"] == pytest.approx(3 / 16)
     assert result["first_order"][0] == pytest.approx(1)
     assert result["total_order"][0] == pytest.approx(1)
 
@@ -96,7 +94,7 @@ def test_univariate_absolute_value_energy():
     spline = ChebyshevSpline(lambda x, _: abs(x[0]), 1, [[-1, 1]], [[8, 8]], [[0]])
     spline.build(verbose=False)
     result = spline.sobol_indices()
-    assert result["variance"] == pytest.approx(math.pi / 4)
+    assert result["variance"] == pytest.approx(1 / 8)
     assert result["first_order"] == result["total_order"] == {0: 1}
 
 
