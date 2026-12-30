@@ -1615,14 +1615,10 @@ class ChebyshevSpline:
         if not self._built:
             raise RuntimeError("Call build() first")
 
-        from pychebyshev._calculus import _normalize_bounds
+        from pychebyshev._calculus import _integration_dims, _normalize_bounds
 
         # Normalize dims
-        if dims is None:
-            dims = list(range(self.num_dimensions))
-        elif isinstance(dims, int):
-            dims = [dims]
-        dims = sorted(set(dims))
+        dims = _integration_dims(dims, self.num_dimensions)
 
         for d in dims:
             if d < 0 or d >= self.num_dimensions:

@@ -281,14 +281,17 @@ total = tt.integrate()                            # → scalar
 reduced = tt.integrate(dims=[0])                  # → 1-D ChebyshevTT
 ```
 
-Sub-interval bounds are supported identically to `ChebyshevApproximation`.
+All four classes pair bounds with dimensions in first-occurrence order.
+For `dims=[1, 0]`, the first bound applies to axis 1. Earlier releases sorted
+dimensions before pairing, so callers that worked around this should pass the
+dimensions and their bounds in the same order.
 
 ### `integrate()` API
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
 | `dims` | `int`, `list[int]`, or `None` | Dimensions to integrate out. `None` = all. |
-| `bounds` | `tuple`, `list[tuple/None]`, or `None` | Sub-interval bounds. `None` = full domain. Single `(lo, hi)` for one dim, or list with positional correspondence to `dims`. |
+| `bounds` | `tuple`, `list[tuple/None]`, or `None` | Sub-interval bounds. `None` = full domain. Single `(lo, hi)` for one dim, or list in the order of the distinct entries of `dims`. |
 
 **Returns**: `float` if all dimensions are integrated; otherwise a
 lower-dimensional interpolant of the **same type** (`ChebyshevApproximation`,

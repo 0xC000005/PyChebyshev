@@ -1514,7 +1514,7 @@ class ChebyshevTT:
             Dimensions to integrate over. ``None`` (default) integrates over
             all dimensions (full integration → scalar).
         bounds : list of (lo, hi), (lo, hi), or None
-            Per-dim integration bounds. Length must match ``dims``. ``None``
+            Bounds in the order of the distinct entries in ``dims``. ``None``
             means each dim's full domain. Individual ``None`` entries also
             mean full domain for that dim.
 
@@ -1537,25 +1537,21 @@ class ChebyshevTT:
             _compute_fejer1_weights,
             _compute_sub_interval_weights,
             _integrate_tt_along_dim,
+            _integration_dims,
             _normalize_bounds,
         )
 
         self._check_built()
 
-        # Normalize dims (None = all). dims_sorted is in *user* frame
+        # Normalize dims (None = all). dims is in *user* frame
         # (original-dim numbering). The user's dim labels are independent of
         # the storage permutation `self._dim_order`.
-        if dims is None:
-            dims_sorted = list(range(self.num_dimensions))
-        elif isinstance(dims, int):
-            dims_sorted = [dims]
-        else:
-            dims_sorted = sorted(set(dims))
+        dims = _integration_dims(dims, self.num_dimensions)
 
-        if any(d < 0 or d >= self.num_dimensions for d in dims_sorted):
+        if any(d < 0 or d >= self.num_dimensions for d in dims):
             raise ValueError(
                 f"dims contains out-of-range index "
-                f"(num_dimensions={self.num_dimensions}, dims={dims_sorted})"
+                f"(num_dimensions={self.num_dimensions}, dims={dims})"
             )
 
         # Translate user-frame dim indices to storage positions. The cores,
@@ -1563,21 +1559,21 @@ class ChebyshevTT:
         canonical = list(range(self.num_dimensions))
         if self._dim_order != canonical:
             # storage_pos for orig dim d == self._dim_order.index(d)
-            storage_for = {d: self._dim_order.index(d) for d in dims_sorted}
+            storage_for = {d: self._dim_order.index(d) for d in dims}
         else:
-            storage_for = {d: d for d in dims_sorted}
+            storage_for = {d: d for d in dims}
         integrated_storage = sorted(storage_for.values())
         integrated_set = set(integrated_storage)
 
         # Normalize bounds: validates against domain in *storage* frame using
         # storage positions (since `self.domain[storage_pos]` gives the
         # physical domain of the corresponding original dim after reorder).
-        # Pass dims_sorted as dim_labels so error messages reference the
+        # Pass dims as dim_labels so error messages reference the
         # user-frame dim the caller passed, not the storage-frame index.
-        bounds_storage_dims = [storage_for[d] for d in dims_sorted]
+        bounds_storage_dims = [storage_for[d] for d in dims]
         normalized_bounds = _normalize_bounds(
             bounds_storage_dims, bounds, self.domain,
-            dim_labels=dims_sorted,
+            dim_labels=dims,
         )
 
         # Compute scaled quadrature weights per *storage* position.
@@ -1613,7 +1609,7 @@ class ChebyshevTT:
                 val_core, weights_per_storage[sp]
             )
 
-        if len(dims_sorted) == self.num_dimensions:
+        if len(dims) == self.num_dimensions:
             # Full integration: chain-multiply all M_k matrices → scalar
             # Full integration is dim_order-invariant (sum is commutative),
             # so no dim_order guard is needed here. We chain in storage order
@@ -1665,7 +1661,7 @@ class ChebyshevTT:
         # storage position k corresponds to original dim self._dim_order[k];
         # that original dim gets a new index based on its rank among the
         # surviving original dims sorted ascending.
-        integrated_orig = sorted(dims_sorted)
+        integrated_orig = set(dims)
         new_dim_index = {}
         next_idx = 0
         for orig_d in range(self.num_dimensions):

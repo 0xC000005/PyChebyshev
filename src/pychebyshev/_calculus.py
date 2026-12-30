@@ -133,13 +133,22 @@ def _compute_sub_interval_weights(n: int, t_lo: float,
     return weights_desc[::-1].copy()
 
 
+def _integration_dims(dims, count):
+    """Keep the first occurrence of each axis so bounds stay in caller order."""
+    if dims is None:
+        return list(range(count))
+    if isinstance(dims, int):
+        return [dims]
+    return list(dict.fromkeys(dims))
+
+
 def _normalize_bounds(dims, bounds, domain, dim_labels=None):
     """Normalize and validate the *bounds* parameter for ``integrate()``.
 
     Parameters
     ----------
     dims : list of int
-        Sorted list of dimensions being integrated.
+        Dimensions in the same order as the supplied bounds.
     bounds : None, tuple, or list
         User-provided bounds specification.
     domain : list
