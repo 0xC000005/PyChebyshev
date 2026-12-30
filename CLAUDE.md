@@ -10,9 +10,9 @@ PyChebyshev is a pip-installable Python library for multi-dimensional Chebyshev 
 
 ```bash
 # Setup
-uv sync
+uv sync --locked
 
-# Run tests (~1133 tests, ~115s due to 5D Black-Scholes builds)
+# Run tests
 uv run pytest tests/ -v
 
 # Run a single test
@@ -25,8 +25,6 @@ uv build
 uv run mkdocs serve          # http://127.0.0.1:8000
 uv run mkdocs build --strict # Verify docs build
 
-# Deploy docs to GitHub Pages
-uv run mkdocs gh-deploy --force
 
 # Run benchmark scripts (not part of library)
 uv run python compare_methods_time_accuracy.py
@@ -154,8 +152,8 @@ Not part of the library. Compare Chebyshev barycentric against alternative metho
 
 ### CI/CD (`.github/workflows/`)
 
-- `test.yml` — pytest on Python 3.11-3.15 (triggers on push/PR to main)
-- `publish.yml` — `uv build && uv publish` via OIDC trusted publishing (triggers on GitHub release creation)
+- `test.yml` — Python 3.11–3.15 tests, strict docs build, wheel smoke test and Pages deployment on main
+- `publish.yml` — validate the release tag, test, build, smoke-test and publish via OIDC on a published GitHub release
 - `dependabot-automerge.yml` — auto-merges Dependabot patch/minor version bumps
 
 ### Docs (`docs/`)
@@ -172,8 +170,4 @@ MkDocs + Material theme, deployed to GitHub Pages. KaTeX for math rendering, mkd
 
 ## Release Process
 
-1. Bump version in `src/pychebyshev/_version.py`
-2. Update `CHANGELOG.md`
-3. Commit, push to main
-4. `gh release create vX.Y.Z` — triggers publish workflow → PyPI
-5. `uv run mkdocs gh-deploy --force` — updates docs site
+Follow the [contributor and release checklist](CONTRIBUTING.md).
