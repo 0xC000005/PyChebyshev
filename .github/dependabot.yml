@@ -12,6 +12,17 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # The uv updater pins a single version across all supported interpreters.
+    # Test newer minor lines with Python-specific lockfile markers instead.
+    ignore:
+      - dependency-name: "numpy"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "scipy"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "matplotlib"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "mkdocs-material"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     groups:
       python-dependencies:
         update-types: ["minor", "patch"]
