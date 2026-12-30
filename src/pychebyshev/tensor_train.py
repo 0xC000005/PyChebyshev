@@ -18,6 +18,7 @@ References
 
 from __future__ import annotations
 
+import math
 import os
 import pickle
 import time
@@ -233,10 +234,13 @@ def _tt_cross(
     # can have rank at most 11 (not 14641), so setting max_rank > 11 has
     # no effect.
     rank_caps = [1] * (d + 1)
+    # Cap each prefix and suffix as we go. No unfolding is materialized.
     for k in range(1, d):
-        left_size = int(np.prod(n[:k]))
-        right_size = int(np.prod(n[k:]))
-        rank_caps[k] = min(max_rank, left_size, right_size)
+        rank_caps[k] = min(max_rank, rank_caps[k - 1] * n[k - 1])
+    right_size = 1
+    for k in range(d - 1, 0, -1):
+        right_size = min(max_rank, right_size * n[k])
+        rank_caps[k] = min(rank_caps[k], right_size)
 
     # --- Initialize ranks and index sets ---
     # r[k] = current rank at bond k. Starts conservative, updated each sweep.
@@ -587,7 +591,7 @@ def _tt_svd(
     """
     d = len(grids)
     n = [len(g) for g in grids]
-    full_size = int(np.prod(n))
+    full_size = math.prod(n)
 
     if verbose:
         print(f"  Building full tensor ({full_size:,} evaluations)...")
@@ -784,7 +788,7 @@ def _als_fixed_rank_sweeps(
     problems (grid size up to ~1e5) this is direct and robust.
     """
     d = len(cores)
-    total_points = int(np.prod(n_nodes))
+    total_points = math.prod(map(int, n_nodes))
     # Precompute b (grid values in C-order index) once per call.
     b = np.empty(total_points, dtype=float)
     multi_indices = list(np.ndindex(*n_nodes))
@@ -1190,12 +1194,14 @@ class ChebyshevTT:
             raise ValueError(
                 f"method must be 'cross', 'svd', or 'als', got {method!r}"
             )
+        if method != "cross":
+            self._check_dense_size()
         self.method = method
 
         start = time.time()
         self._cached_error_estimate = None
 
-        full_tensor_size = int(np.prod(self.n_nodes))
+        full_tensor_size = self.get_num_evaluation_points()
         if verbose:
             print(
                 f"Building {self.num_dimensions}D ChebyshevTT "
@@ -1514,7 +1520,7 @@ class ChebyshevTT:
             Dimensions to integrate over. ``None`` (default) integrates over
             all dimensions (full integration → scalar).
         bounds : list of (lo, hi), (lo, hi), or None
-            Per-dim integration bounds. Length must match ``dims``. ``None``
+            Bounds in the order of the distinct entries in ``dims``. ``None``
             means each dim's full domain. Individual ``None`` entries also
             mean full domain for that dim.
 
@@ -1537,25 +1543,21 @@ class ChebyshevTT:
             _compute_fejer1_weights,
             _compute_sub_interval_weights,
             _integrate_tt_along_dim,
+            _integration_dims,
             _normalize_bounds,
         )
 
         self._check_built()
 
-        # Normalize dims (None = all). dims_sorted is in *user* frame
+        # Normalize dims (None = all). dims is in *user* frame
         # (original-dim numbering). The user's dim labels are independent of
         # the storage permutation `self._dim_order`.
-        if dims is None:
-            dims_sorted = list(range(self.num_dimensions))
-        elif isinstance(dims, int):
-            dims_sorted = [dims]
-        else:
-            dims_sorted = sorted(set(dims))
+        dims = _integration_dims(dims, self.num_dimensions)
 
-        if any(d < 0 or d >= self.num_dimensions for d in dims_sorted):
+        if any(d < 0 or d >= self.num_dimensions for d in dims):
             raise ValueError(
                 f"dims contains out-of-range index "
-                f"(num_dimensions={self.num_dimensions}, dims={dims_sorted})"
+                f"(num_dimensions={self.num_dimensions}, dims={dims})"
             )
 
         # Translate user-frame dim indices to storage positions. The cores,
@@ -1563,21 +1565,21 @@ class ChebyshevTT:
         canonical = list(range(self.num_dimensions))
         if self._dim_order != canonical:
             # storage_pos for orig dim d == self._dim_order.index(d)
-            storage_for = {d: self._dim_order.index(d) for d in dims_sorted}
+            storage_for = {d: self._dim_order.index(d) for d in dims}
         else:
-            storage_for = {d: d for d in dims_sorted}
+            storage_for = {d: d for d in dims}
         integrated_storage = sorted(storage_for.values())
         integrated_set = set(integrated_storage)
 
         # Normalize bounds: validates against domain in *storage* frame using
         # storage positions (since `self.domain[storage_pos]` gives the
         # physical domain of the corresponding original dim after reorder).
-        # Pass dims_sorted as dim_labels so error messages reference the
+        # Pass dims as dim_labels so error messages reference the
         # user-frame dim the caller passed, not the storage-frame index.
-        bounds_storage_dims = [storage_for[d] for d in dims_sorted]
+        bounds_storage_dims = [storage_for[d] for d in dims]
         normalized_bounds = _normalize_bounds(
             bounds_storage_dims, bounds, self.domain,
-            dim_labels=dims_sorted,
+            dim_labels=dims,
         )
 
         # Compute scaled quadrature weights per *storage* position.
@@ -1613,7 +1615,7 @@ class ChebyshevTT:
                 val_core, weights_per_storage[sp]
             )
 
-        if len(dims_sorted) == self.num_dimensions:
+        if len(dims) == self.num_dimensions:
             # Full integration: chain-multiply all M_k matrices → scalar
             # Full integration is dim_order-invariant (sum is commutative),
             # so no dim_order guard is needed here. We chain in storage order
@@ -1665,7 +1667,7 @@ class ChebyshevTT:
         # storage position k corresponds to original dim self._dim_order[k];
         # that original dim gets a new index based on its rank among the
         # surviving original dims sorted ascending.
-        integrated_orig = sorted(dims_sorted)
+        integrated_orig = set(dims)
         new_dim_index = {}
         next_idx = 0
         for orig_d in range(self.num_dimensions):
@@ -1870,6 +1872,12 @@ class ChebyshevTT:
         cheb_1d = self._to_1d_chebyshev(sliced)
         return cheb_1d.maximize()
 
+    def _check_dense_size(self, columns=1):
+        """Reject grids whose float64 result cannot be indexed by NumPy."""
+        count = self.get_num_evaluation_points() * columns
+        if count > np.iinfo(np.intp).max // np.dtype(float).itemsize:
+            raise OverflowError(f"Dense grid of {count} floats exceeds NumPy's addressable size")
+
     def to_dense(self) -> np.ndarray:
         """Materialize the TT chain into a full N-D tensor of values.
 
@@ -1892,6 +1900,7 @@ class ChebyshevTT:
         """
         self._check_built()
 
+        self._check_dense_size()
         # Convert all coefficient cores to value cores
         value_cores = [_coeff_core_to_value_core(c) for c in self._coeff_cores]
 
@@ -2538,7 +2547,7 @@ class ChebyshevTT:
             If ``build()`` has not been called.
         """
         self._check_built()
-        full_size = int(np.prod(self.n_nodes))
+        full_size = self.get_num_evaluation_points()
         tt_size = sum(c.size for c in self._coeff_cores)
         return full_size / tt_size
 
@@ -2769,7 +2778,7 @@ class ChebyshevTT:
         int
             Size of the full Cartesian Chebyshev grid.
         """
-        return int(np.prod(self.n_nodes))
+        return math.prod(map(int, self.n_nodes))
 
     def get_evaluation_points(self) -> np.ndarray:
         """Return the full Cartesian grid of node positions across all
@@ -2784,6 +2793,7 @@ class ChebyshevTT:
             Columns are in user-frame order: column ``d`` corresponds to
             user-frame dim ``d`` regardless of internal ``_dim_order``.
         """
+        self._check_dense_size(self.num_dimensions)
         per_dim = []
         for d in range(self.num_dimensions):
             nodes_std = chebpts1(self.n_nodes[d])  # [-1, 1], ascending
@@ -3233,7 +3243,7 @@ class ChebyshevTT:
 
     def __str__(self) -> str:
         status = "built" if self._built else "not built"
-        full_tensor_size = int(np.prod(self.n_nodes))
+        full_tensor_size = self.get_num_evaluation_points()
 
         # Truncate display for high-dimensional objects (>6 dims)
         max_display = 6

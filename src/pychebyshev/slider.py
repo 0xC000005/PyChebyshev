@@ -13,6 +13,7 @@ References
 
 from __future__ import annotations
 
+import math
 import os
 import pickle
 import time
@@ -143,16 +144,12 @@ class ChebyshevSlider:
         # Evaluate pivot value
         self.pivot_value = self.function(self.pivot_point, self.additional_data)
 
-        total_evals = sum(
-            int(np.prod([self.n_nodes[d] for d in group]))
-            for group in self.partition
-        )
-
         if verbose:
+            total_evals = self.total_build_evals
             print(
                 f"Building {self.num_dimensions}D Chebyshev Slider "
                 f"({len(self.partition)} slides, {total_evals:,} evaluations "
-                f"vs {int(np.prod(self.n_nodes)):,} for full tensor)..."
+                f"vs {math.prod(map(int, self.n_nodes)):,} for full tensor)..."
             )
 
         self.slides = []
@@ -188,7 +185,7 @@ class ChebyshevSlider:
             self.slides.append(slide)
 
             if verbose:
-                slide_evals = int(np.prod(slide_n_nodes))
+                slide_evals = math.prod(map(int, slide_n_nodes))
                 print(f"  Slide {slide_idx + 1}/{len(self.partition)}: "
                       f"dims {group}, {slide_evals:,} evals")
 
@@ -375,7 +372,7 @@ class ChebyshevSlider:
     def total_build_evals(self) -> int:
         """Total number of function evaluations used during build."""
         return sum(
-            int(np.prod([self.n_nodes[d] for d in group]))
+            math.prod(int(self.n_nodes[d]) for d in group)
             for group in self.partition
         )
 
@@ -900,7 +897,7 @@ class ChebyshevSlider:
             Sub-interval bounds for integration.  ``None`` (default)
             integrates over the full domain of each integrated dimension.
             A list of tuples/``None`` provides per-dim bounds with
-            positional correspondence to *dims* (after sorting).
+            positional correspondence to *dims* in caller order.
 
         Returns
         -------
@@ -920,6 +917,7 @@ class ChebyshevSlider:
             raise RuntimeError("Call build() first")
 
         from pychebyshev._calculus import (
+            _integration_dims,
             _normalize_bounds,
             _slider_partition_intersect,
         )
@@ -927,27 +925,22 @@ class ChebyshevSlider:
         # ------------------------------------------------------------------
         # Normalize dims + bounds
         # ------------------------------------------------------------------
-        if dims is None:
-            dims_sorted = list(range(self.num_dimensions))
-        elif isinstance(dims, int):
-            dims_sorted = [dims]
-        else:
-            dims_sorted = sorted(set(dims))
+        dims = _integration_dims(dims, self.num_dimensions)
 
-        for d in dims_sorted:
+        for d in dims:
             if d < 0 or d >= self.num_dimensions:
                 raise ValueError(
                     f"dim {d} out-of-range [0, {self.num_dimensions - 1}]"
                 )
 
-        per_dim_bounds = _normalize_bounds(dims_sorted, bounds, self.domain)
+        per_dim_bounds = _normalize_bounds(dims, bounds, self.domain)
 
         # Per-dim integration widths (b - a) for full-domain or sub-interval
         # bounds. ``None`` in per_dim_bounds means full domain.
-        dim_to_idx = {d: i for i, d in enumerate(dims_sorted)}
+        dim_to_idx = {d: i for i, d in enumerate(dims)}
         widths = {}
         bounds_for_dim = {}
-        for d in dims_sorted:
+        for d in dims:
             bd = per_dim_bounds[dim_to_idx[d]]
             a, b = self.domain[d]
             if bd is None:
@@ -958,7 +951,7 @@ class ChebyshevSlider:
                 bounds_for_dim[d] = bd
 
         vol_T = 1.0
-        for d in dims_sorted:
+        for d in dims:
             vol_T *= widths[d]
 
         # ------------------------------------------------------------------
@@ -969,7 +962,7 @@ class ChebyshevSlider:
         slide_info = []
         for slide_idx, group in enumerate(self.partition):
             kind, kept = _slider_partition_intersect(
-                group_dims=list(group), integrate_dims=dims_sorted
+                group_dims=list(group), integrate_dims=dims
             )
             slide_info.append({"kind": kind, "kept": kept, "group": list(group)})
 
@@ -1001,7 +994,7 @@ class ChebyshevSlider:
 
             # vol(T \ G_i) — widths over dims being integrated but NOT in G_i
             vol_outside = 1.0
-            for d in dims_sorted:
+            for d in dims:
                 if d not in group:
                     vol_outside *= widths[d]
 
@@ -1015,7 +1008,7 @@ class ChebyshevSlider:
         # ------------------------------------------------------------------
         # Full integration: every group is "full", return scalar.
         # ------------------------------------------------------------------
-        if len(dims_sorted) == self.num_dimensions:
+        if len(dims) == self.num_dimensions:
             return float(pv_new)
 
         # ------------------------------------------------------------------
@@ -1064,7 +1057,7 @@ class ChebyshevSlider:
 
                 # Volume of integrated dims OUTSIDE this group (T \ G_i)
                 vol_outside = 1.0
-                for d in dims_sorted:
+                for d in dims:
                     if d not in group:
                         vol_outside *= widths[d]
 
@@ -1392,7 +1385,7 @@ class ChebyshevSlider:
         built = self._built
         status = "built" if built else "not built"
         total_slide_evals = self.total_build_evals
-        full_tensor_evals = int(np.prod(self.n_nodes))
+        full_tensor_evals = math.prod(map(int, self.n_nodes))
 
         max_display = 6
 
@@ -1454,9 +1447,7 @@ class ChebyshevSlider:
             for i, (group, slide) in enumerate(
                 zip(self.partition, self.slides)
             ):
-                slide_evals = int(
-                    np.prod([self.n_nodes[d] for d in group])
-                )
+                slide_evals = math.prod(int(self.n_nodes[d]) for d in group)
                 lines.append(
                     f"    [{i}] dims {group}: "
                     f"{slide_evals:,} evals, "
