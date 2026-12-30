@@ -104,7 +104,7 @@ The first coordinate is sampled without replacement to keep columns distinct.
 
 - **SVD for rank selection.** Compute $C = U \Sigma V^T$ and determine the
   effective rank by counting singular values above a tight threshold
-  ($10^{-12} \cdot \sigma_{\max}$). This is further capped by the per-mode
+  (`min(1e-12, tolerance) * sigma_max`). This is further capped by the per-mode
   rank bound (see [Optimizations](#optimizations) below).
 
 - **Maxvol pivot selection.** Apply the maxvol algorithm (Goreinov,
@@ -245,7 +245,7 @@ preventing the algorithm from attempting ranks that are mathematically impossibl
 ### SVD-based adaptive rank
 
 Instead of always using `max_rank` columns from a QR decomposition, the cross
-matrix is decomposed via SVD. Singular values below $10^{-12} \cdot \sigma_{\max}$
+matrix is decomposed via SVD. Singular values below `min(1e-12, tolerance) * sigma_max`
 are dropped, so dimensions where the function has low effective rank naturally
 get smaller cores. For the 5D Black-Scholes example, this produces adaptive ranks
 `[1, 11, 11, 11, 7, 1]` instead of a uniform `[1, 11, 11, 11, 11, 1]` -- the
@@ -331,11 +331,10 @@ The convergence tolerance for TT-Cross. The algorithm checks relative error
 on a fixed set of grid points after each half-sweep. When the error drops below this
 threshold, iteration stops. The default `1e-6` is appropriate for most problems.
 
-!!! note "Tolerance does not control SVD truncation"
-    The `tolerance` parameter only controls when the sweep loop stops. Rank
-    selection within each mode uses a fixed threshold of $10^{-12}$ to drop
-    only numerically zero singular values. Rank is primarily controlled by
-    `max_rank` and the per-mode caps.
+Both sweep directions use a relative singular value cutoff of
+`min(1e-12, tolerance)`. This retains weak interactions above tight
+targets, subject to `max_rank` and the per-mode caps. Tightening the
+tolerance cannot recover information lost to floating-point rounding.
 
 ### `max_sweeps`
 

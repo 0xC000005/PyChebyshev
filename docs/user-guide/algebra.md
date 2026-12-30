@@ -132,7 +132,7 @@ Both operands must share:
 
 - **Same type** -- both `ChebyshevApproximation`, both `ChebyshevSpline`, etc.
 - **Same `num_dimensions`** -- number of interpolation dimensions
-- **Same `domain`** -- identical domain bounds in every dimension
+- **Same `domain`** -- matching bounds in every dimension (see below)
 - **Same `n_nodes`** -- same node counts in every dimension
 - **Same `max_derivative_order`** -- same spectral differentiation depth
 - **Both must be built** -- `build()` must have been called on each operand
@@ -287,3 +287,15 @@ grid refinement step and is not supported.
   *SIAM Review* 46(3):501--517.
 - Ruiz, G. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
   Wiley Finance. Section 3.9.
+
+## Matching domains
+
+Arithmetic pairs samples by index. Even a small shift in an endpoint can
+pair different physical points. Use identical domains when possible.
+All four model types and TT inner products compare each pair of endpoints
+using the same absolute tolerance, `min(8 * eps * scale, sqrt(eps) * width)`.
+Here `eps` is 2 to the power −52, `scale` is the largest absolute endpoint
+of the two intervals, and `width` is the smaller interval length.
+The width limit protects narrow intervals far from zero. For example,
+changing 200 by one floating-point step in [100, 200] is accepted.
+Changing it to 200.001 requires rebuilding on a common grid.

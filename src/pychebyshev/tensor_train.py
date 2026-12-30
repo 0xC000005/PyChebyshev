@@ -30,6 +30,7 @@ import numpy as np
 from numpy.polynomial.chebyshev import chebpts1
 from scipy.fft import dct, idct
 
+from pychebyshev._algebra import _same_domain
 from pychebyshev._progress import _maybe_progress
 
 # ======================================================================
@@ -166,7 +167,7 @@ def _tt_cross(
     **SVD-based adaptive rank** (smaller cores where possible):
         Instead of always using ``max_rank`` columns from a QR factorization,
         the cross matrix is decomposed via SVD. Only singular values above
-        ``1e-12 * sigma_max`` are kept, so dimensions where the function
+        ``min(1e-12, tolerance) * sigma_max`` are kept, so dimensions where the function
         has low effective rank naturally get smaller cores. The interest rate
         dimension in Black-Scholes, for example, often needs lower rank
         than the spot price dimension.
@@ -241,6 +242,9 @@ def _tt_cross(
         for dim in range(d):
             v = v @ cores[dim][:, grid_indices[dim], :]
         return v[0, 0]
+
+    # A fixed cutoff can erase modes above a tighter residual target.
+    rank_cutoff = min(1e-12, tol)
 
     # --- Per-mode rank caps ---
     # At bond k (between dims k-1 and k), the theoretical maximum TT rank
@@ -356,11 +360,11 @@ def _tt_cross(
 
             # Step 2: SVD-based adaptive rank selection.
             # Decompose C = U @ diag(S) @ Vt. Keep singular values above
-            # 1e-12 * sigma_max (only dropping numerically zero modes).
+            # min(1e-12, tol) * sigma_max.
             # The effective rank is further capped by per-mode bounds.
             U, S, Vt = np.linalg.svd(C, full_matrices=False)
             if S[0] > 0:
-                effective = int(np.sum(S > 1e-12 * S[0]))
+                effective = int(np.sum(S > rank_cutoff * S[0]))
             else:
                 effective = 1
             rank = max(1, min(cap, effective, U.shape[1]))
@@ -458,7 +462,7 @@ def _tt_cross(
             Ct = C.T
             U, S, Vt = np.linalg.svd(Ct, full_matrices=False)
             if S[0] > 0:
-                effective = int(np.sum(S > 1e-12 * S[0]))
+                effective = int(np.sum(S > rank_cutoff * S[0]))
             else:
                 effective = 1
             rank = max(1, min(cap, effective, U.shape[1]))
@@ -1481,10 +1485,7 @@ class ChebyshevTT:
                 f"other must be a ChebyshevTT, got {type(other).__name__}"
             )
         other._check_built()
-        if not np.allclose(
-            np.asarray(self.domain, dtype=float),
-            np.asarray(other.domain, dtype=float),
-        ):
+        if not _same_domain(self.domain, other.domain):
             raise ValueError(
                 "inner_product requires matching domains; "
                 f"got {self.domain} vs {other.domain}"
@@ -3315,10 +3316,7 @@ class ChebyshevTT:
             raise ValueError(
                 f"n_nodes mismatch: {self.n_nodes} vs {other.n_nodes}"
             )
-        if not np.allclose(
-            np.asarray(self.domain, dtype=float),
-            np.asarray(other.domain, dtype=float),
-        ):
+        if not _same_domain(self.domain, other.domain):
             raise ValueError(
                 f"domain mismatch: {self.domain} vs {other.domain}"
             )

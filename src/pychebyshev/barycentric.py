@@ -156,6 +156,18 @@ def barycentric_derivative_analytical(x: float, nodes: np.ndarray, values: np.nd
         raise ValueError(f"Derivative order {order} not supported (use 1 or 2)")
 
 
+def _validate_refinement(threshold, max_n):
+    if threshold is not None and (not np.isfinite(threshold) or threshold <= 0):
+        raise ValueError("error_threshold must be finite and positive")
+    if not isinstance(max_n, (int, np.integer)) or max_n < 3:
+        raise ValueError(f"max_n must be at least 3 and an integer, got {max_n}")
+
+
+def _validate_counts(counts):
+    if any(n is not None and (not isinstance(n, (int, np.integer)) or n <= 0) for n in counts):
+        raise ValueError("Expected positive int n_nodes entries for fixed axes")
+
+
 def _validate_special_points_shape(
     special_points: list[list[float]],
     n_nodes: list[int | None] | list[list[int | None]] | None,
@@ -376,14 +388,8 @@ class ChebyshevApproximation:
         self.function = function
         self.num_dimensions = num_dimensions
         self.domain = domain
+        _validate_refinement(error_threshold, max_n)
         self.error_threshold = error_threshold
-        if max_n < 3:
-            raise ValueError(
-                f"max_n must be at least 3 (the initial N of the doubling "
-                f"loop), got max_n={max_n}. For a grid smaller than 3 per "
-                f"dimension, pass n_nodes explicitly instead of using "
-                f"error-threshold auto-calibration."
-            )
         self.max_n = max_n
         self.max_derivative_order = max_derivative_order
         self.special_points = special_points
@@ -410,6 +416,9 @@ class ChebyshevApproximation:
                     "(auto-N mode)."
                 )
 
+        if error_threshold is not None and len(n_nodes) != num_dimensions:
+            raise ValueError("n_nodes must have one entry per dimension")
+        _validate_counts(n_nodes)
         self.n_nodes = n_nodes
         # Preserve the user's original intent (None sentinels intact) so
         # a second build() call after the doubling loop has resolved all
@@ -572,15 +581,75 @@ class ChebyshevApproximation:
                 "This object was created via from_values() or load()."
             )
         if any(n is None for n in self._original_n_nodes):
-            self._build_with_threshold(verbose=verbose)
+            try:
+                self._build_with_threshold(verbose=verbose)
+            except Exception:
+                self.tensor_values = None
+                self._cached_error_estimate = None
+                raise
         else:
             self._build_fixed_grid(verbose=verbose)
+
+    def _validate_auto_grid(self, auto_dims):
+        """Check the next grid, retaining only the worst growable axis's samples."""
+        from pychebyshev._parallel import _evaluate_in_parallel
+
+        errors = [0.0] * self.num_dimensions
+        orders = [0] * self.num_dimensions
+        worst, sampled, calls = -1.0, None, 0
+
+        def residual(point, expected):
+            diff = abs(float(expected) - self.vectorized_eval(point, orders))
+            if not np.isfinite(diff):
+                raise ValueError("Non-finite residual during adaptive validation")
+            return diff
+
+        for dim in auto_dims:
+            n = self.n_nodes[dim]
+            lo, hi = self.domain[dim]
+            capped = n >= self.max_n
+            axes = self.nodes.copy()
+            if capped:
+                # Extrema interlace the build roots and include both endpoints.
+                axes[dim] = np.clip(
+                    lo + (hi - lo) * (0.5 - 0.5 * np.cos(np.pi * np.arange(n + 1) / n)),
+                    lo,
+                    hi,
+                )
+                axes[dim][0], axes[dim][-1] = lo, hi
+            else:
+                nodes = chebpts1(min(2 * n, self.max_n))
+                axes[dim] = 0.5 * (lo + hi) + 0.5 * (hi - lo) * nodes
+            shape = tuple(map(len, axes))
+            points = [
+                [axis[i] for axis, i in zip(axes, idx, strict=True)]
+                for idx in np.ndindex(shape)
+            ]
+            values = _evaluate_in_parallel(
+                self.function, points, self.additional_data, self.n_workers
+            )
+            calls += len(points)
+            errors[dim] = max(
+                residual(pt, y) for pt, y in zip(points, values, strict=True)
+            )
+            if not capped and errors[dim] > worst:
+                worst, sampled = errors[dim], values.reshape(shape)
+
+        # A product of hidden modes can vanish on every single-axis probe.
+        if len(auto_dims) > 1 and max(errors) <= self.error_threshold:
+            corner = [hi for lo, hi in self.domain]
+            diff = residual(corner, self.function(corner, self.additional_data))
+            calls += 1
+            if diff > self.error_threshold:
+                errors[min(auto_dims, key=self.n_nodes.__getitem__)] = diff
+                sampled = None
+        return errors, calls, sampled
 
     def _build_with_threshold(self, verbose: bool | int = True) -> None:
         """Iteratively double auto-dim Ns until error_estimate <= threshold.
 
-        The dim with the largest per-dimension last-coefficient
-        magnitude is doubled each iteration (capped at ``max_n``).
+        Refine the largest coefficient tail, then check off-grid residuals.
+        A failed probe can trigger further refinement up to max_n.
         Accumulates ``n_evaluations`` and ``build_time`` across
         iterations so the post-build counters reflect the *total*
         work done, not just the final iteration.
@@ -601,11 +670,13 @@ class ChebyshevApproximation:
         total_evals = 0
         total_build_time = 0.0
 
+        sampled = None
         while True:
             self.n_nodes = list(current)
             self._cached_error_estimate = None
             self._generate_nodes()
-            self._build_fixed_grid(verbose=verbose)
+            self._build_fixed_grid(verbose=verbose, sampled=sampled)
+            sampled = None
             total_evals += self.n_evaluations
             total_build_time += self.build_time
 
@@ -620,7 +691,14 @@ class ChebyshevApproximation:
                 print(f"[auto-N] n_nodes={current}, error={err:.3e}")
 
             if err <= self.error_threshold:
-                break
+                start = time.perf_counter()
+                per_dim, calls, sampled = self._validate_auto_grid(auto_dims)
+                total_evals += calls
+                total_build_time += time.perf_counter() - start
+                err = max(err, max(per_dim))
+                self._cached_error_estimate = err
+                if err <= self.error_threshold:
+                    break
 
             # Pick worst auto dim not yet at max_n
             candidates = [
@@ -656,7 +734,7 @@ class ChebyshevApproximation:
         self.n_evaluations = total_evals
         self.build_time = total_build_time
 
-    def _build_fixed_grid(self, verbose: bool | int = True) -> None:
+    def _build_fixed_grid(self, verbose: bool | int = True, sampled=None) -> None:
         """Build tensor values on the already-resolved (all-int) grid.
 
         Original body of build() — now called by the public build()
@@ -672,8 +750,10 @@ class ChebyshevApproximation:
         start = time.time()
         self._cached_error_estimate = None
 
-        # Step 1: Evaluate at all node combinations
-        if self.n_workers is None or self.n_workers == 1:
+        # Reuse an already evaluated probe grid when that axis wins.
+        if sampled is not None:
+            self.tensor_values = sampled
+        elif self.n_workers is None or self.n_workers == 1:
             # Fast path: in-place fill (original behavior, no intermediate list)
             self.tensor_values = np.zeros(self.n_nodes)
             for idx in np.ndindex(*self.n_nodes):
@@ -692,7 +772,7 @@ class ChebyshevApproximation:
                 self.function, points, self.additional_data, self.n_workers
             )
             self.tensor_values = flat.reshape(self.n_nodes)
-        self.n_evaluations = total
+        self.n_evaluations = total if sampled is None else 0
 
         # Guard: reject NaN / Inf before proceeding with weight computation.
         if not np.isfinite(self.tensor_values).all():
@@ -1322,6 +1402,9 @@ class ChebyshevApproximation:
     def error_estimate(self) -> float:
         """Estimate the supremum-norm interpolation error.
 
+        After adaptive construction the cached estimate also includes the
+        largest validation residual on the accepted or capped grid.
+
         Computes Chebyshev expansion coefficients via DCT-II for each
         1-D slice of the tensor, and returns the sum of per-dimension
         maximum last-coefficient magnitudes:
@@ -1629,8 +1712,7 @@ class ChebyshevApproximation:
                 pickle.dump(self, f, protocol=pickle.HIGHEST_PROTOCOL)
         elif format == "binary":
             from pychebyshev import _binary
-            with open(path, "wb") as f:
-                _binary.write_approx(f, self)
+            _binary.write_atomically(path, _binary.write_approx, self)
         else:
             raise ValueError(
                 f"format must be 'pickle' or 'binary', got {format!r}"

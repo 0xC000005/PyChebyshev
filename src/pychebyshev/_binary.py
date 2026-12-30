@@ -18,7 +18,9 @@ dtype and C-contiguity.
 from __future__ import annotations
 
 import os
+import stat
 import struct
+import tempfile
 from typing import BinaryIO
 
 import numpy as np
@@ -135,6 +137,8 @@ def _write_f64_array(f: BinaryIO, arr) -> None:
         raise TypeError(
             f"binary format requires float64 arrays, got dtype={a.dtype}"
         )
+    if not np.isfinite(a).all():
+        raise ValueError("Binary values must be finite")
     a = np.ascontiguousarray(a, dtype="<f8")
     f.write(a.tobytes())
 
@@ -205,6 +209,21 @@ def detect_format(path) -> str:
 # --- ChebyshevApproximation ---------------------------------------------
 
 
+def write_atomically(path, writer, model):
+    """Close a complete sibling file before replacing the destination."""
+    target = os.path.abspath(path)
+    fd, temp = tempfile.mkstemp(dir=os.path.dirname(target))
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            writer(stream, model)
+        if os.path.isfile(target) and not os.path.islink(target):
+            os.chmod(temp, stat.S_IMODE(os.stat(target).st_mode))
+        os.replace(temp, target)
+    except BaseException:
+        os.unlink(temp)
+        raise
+
+
 def write_approx(f: BinaryIO, cheb) -> None:
     """Write a built ``ChebyshevApproximation`` to a binary stream.
 
@@ -232,6 +251,8 @@ def write_approx(f: BinaryIO, cheb) -> None:
     n_nodes = np.array(cheb.n_nodes, dtype=np.uint32)
     _write_u32_array(f, n_nodes)
 
+    if cheb.tensor_values.shape != tuple(cheb.n_nodes):
+        raise ValueError("Tensor shape does not match n_nodes")
     tensor_values = np.ascontiguousarray(cheb.tensor_values, dtype=np.float64)
     _write_f64_array(f, tensor_values.ravel(order="C"))
 
@@ -340,6 +361,8 @@ def write_spline(f: BinaryIO, spline) -> None:
     _write_u32(f, num_pieces)
 
     for piece in spline._pieces:
+        if piece.tensor_values.shape != tuple(spline.n_nodes):
+            raise ValueError("Piece tensor shape does not match n_nodes")
         flat = np.ascontiguousarray(
             piece.tensor_values, dtype=np.float64
         ).ravel(order="C")

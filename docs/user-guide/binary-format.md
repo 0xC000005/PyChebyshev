@@ -8,6 +8,16 @@ The format is intentionally minimal — a fixed header, length-prefixed
 sections, raw little-endian `f64` blobs. A C reference reader at
 `examples/binary_reader/` weighs ~240 lines.
 
+## Replacing an existing file
+
+Dense and spline binary saves write a temporary file in the destination
+directory. The writer checks the tensor size and rejects non-finite values.
+Only a successful close allows replacement of the named path. An interrupted
+write leaves the previous file intact. Allow space for both files and write
+access to the directory. Replacement changes the file identity, including
+when the destination is a symbolic link. Atomic visibility depends on the
+filesystem. There is no guarantee of durability after power loss.
+
 ## When to use which format
 
 | Format | Use when |

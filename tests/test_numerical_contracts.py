@@ -1,8 +1,10 @@
 """Reference cases for approximation, arithmetic and persistence."""
 
 import math
+
 import numpy as np
 import pytest
+
 from pychebyshev import (
     ChebyshevApproximation,
     ChebyshevSlider,
@@ -102,8 +104,8 @@ def test_reordered_metadata_and_rank():
 def test_domain_arithmetic(kind):
     def build(lo, hi):
         opts = {
-            ChebyshevSpline: dict(knots=[[], []]),
-            ChebyshevSlider: dict(partition=[[0], [1]], pivot_point=[150.0, 0.5]),
+            ChebyshevSpline: {"knots": [[], []]},
+            ChebyshevSlider: {"partition": [[0], [1]], "pivot_point": [150.0, 0.5]},
         }
         a = kind(
             lambda x, _: sum(x), 2, [[lo, hi], [0, 1]], [4, 4], **opts.get(kind, {})
@@ -147,3 +149,75 @@ def test_rectangular_factorization_reconstructs_polynomial(monkeypatch):
     )
     t = ChebyshevTT.from_values(x + y * z, 3, [[-1, 1]] * 3, n, max_rank=3)
     assert t.eval([0.3, -0.2, 0.4]) == pytest.approx(0.22, abs=1e-12)
+
+
+def test_interrupted_write(tmp_path):
+    from pychebyshev import _binary
+
+    def interrupt(stream, _):
+        stream.write(b"partial")
+        raise OSError("Interrupted")
+
+    path = tmp_path / "fit.pcb"
+    path.write_bytes(b"previous")
+    with pytest.raises(OSError, match="Interrupted"):
+        _binary.write_atomically(path, interrupt, None)
+    assert path.read_bytes() == b"previous"
+    assert list(tmp_path.iterdir()) == [path]
+
+
+def test_adaptive_spline_counts_all_calls():
+    calls = 0
+
+    def f(x, _):
+        nonlocal calls
+        calls += 1
+        return x[0]
+
+    spline = ChebyshevSpline(f, 1, [[-1, 1]], [None], knots=[[0]], error_threshold=1e-6)
+    spline.build(verbose=False)
+    assert spline.total_build_evals == calls
+
+
+def test_nonfinite_probe_does_not_leave_a_finished_fit():
+    calls = 0
+
+    def f(p, _):
+        nonlocal calls
+        calls += 1
+        return p[0] if calls <= 3 else math.nan
+
+    a = ChebyshevApproximation(f, 1, [[-1, 1]], error_threshold=1e-6)
+    with pytest.raises(ValueError, match="finite"):
+        a.build(verbose=False)
+    assert not a.is_construction_finished()
+
+
+@pytest.mark.parametrize("kind", [ChebyshevApproximation, ChebyshevSpline])
+@pytest.mark.parametrize(
+    "counts,threshold,cap",
+    [
+        ([None], 1e-6, 6),
+        ([None, 0], 1e-6, 6),
+        ([None, 3], math.nan, 6),
+        ([None, 3], 1e-6, 4.5),
+    ],
+)
+def test_invalid_adaptive_configurations(kind, counts, threshold, cap):
+    with pytest.raises(ValueError):
+        kind(
+            lambda p, _: sum(p),
+            2,
+            [[-1, 1]] * 2,
+            counts,
+            error_threshold=threshold,
+            max_n=cap,
+        )
+
+
+def test_narrow_or_translated_intervals_cannot_hide_a_grid_change():
+    from pychebyshev._algebra import _same_domain
+
+    for a, b in [([0, 1e-12], [2e-12, 3e-12]), ([1e9, 1e9 + 1], [1e9 + 2, 1e9 + 3])]:
+        assert not _same_domain([a], [b])
+        assert not _same_domain([b], [a])

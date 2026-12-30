@@ -28,7 +28,7 @@ def _normalize_extrusion_params(params, ndim):
             raise ValueError(f"Duplicate dim_index {dim_idx}")
         seen.add(dim_idx)
         lo, hi = bounds
-        if lo >= hi:
+        if not np.isfinite([lo, hi]).all() or lo >= hi:
             raise ValueError(f"Domain bounds must satisfy lo < hi, got [{lo}, {hi}]")
         if not isinstance(n, (int, np.integer)) or n < 2:
             raise ValueError(f"n_nodes must be int >= 2, got {n}")

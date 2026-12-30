@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Compatibility change.** Arithmetic and TT inner products now use the same
+  scale- and width-dependent domain comparison. Reuse identical bounds when
+  building models to combine. Previously accepted grid shifts may now raise an
+  error, while small rounding differences can pass formerly exact comparisons.
+- Adaptive construction checks values outside the build grid, including
+  endpoints. Evaluation counts and selected grid sizes may increase.
+
 - Raised the minimum Python version to 3.11 and added Python 3.14 and 3.15 to CI.
 - **Breaking numerical change.** Sobol variance now uses a probability measure.
   To convert prior dense or TT results, divide by π^d for d dimensions.
@@ -21,6 +28,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- TT-Cross preserves weak interactions at tight tolerances by lowering the
+  relative singular value cutoff when the requested tolerance is below 1e-12.
+- Adaptive builds check capped axes and multi-axis aliasing, reject invalid
+  mixed node counts and include validation calls in the reported cost.
+- Binary saves reject non-finite tensor values and replace the destination
+  only after the complete file has been written and closed.
+- Failed adaptive validation clears the unfinished fit. Dense and spline
+  constructors reject invalid refinement thresholds and non-integer caps.
+- Tensor-train extrusion rejects non-finite interval endpoints.
 - Barycentric interpolation on first-kind roots uses scale-independent
   weights, avoiding non-finite values on wide and narrow intervals.
 - TT-Cross compares candidates on a fixed set, keeps small improvements

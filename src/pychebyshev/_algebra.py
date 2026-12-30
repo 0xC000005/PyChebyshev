@@ -10,6 +10,20 @@ def _is_scalar(value) -> bool:
     return isinstance(value, (int, float, np.integer, np.floating))
 
 
+def _same_domain(left, right):
+    """Accept roundoff only, even on narrow intervals far from zero."""
+    eps = np.finfo(float).eps
+    for a, b in zip(left, right, strict=True):
+        lo, hi = map(float, a)
+        other_lo, other_hi = map(float, b)
+        scale = max(abs(lo), abs(hi), abs(other_lo), abs(other_hi))
+        width = min(hi - lo, other_hi - other_lo)
+        tolerance = min(8 * eps * scale, np.sqrt(eps) * width)
+        if not (abs(lo - other_lo) <= tolerance and abs(hi - other_hi) <= tolerance):
+            return False
+    return True
+
+
 def _check_compatible(a, b) -> None:
     """Validate that two Chebyshev objects can be combined arithmetically.
 
@@ -43,10 +57,7 @@ def _check_compatible(a, b) -> None:
             f"Node count mismatch: {a.n_nodes} vs {b.n_nodes}"
         )
 
-    if not np.allclose(
-        np.asarray(a.domain, dtype=float),
-        np.asarray(b.domain, dtype=float),
-    ):
+    if not _same_domain(a.domain, b.domain):
         raise ValueError(
             f"Domain mismatch: {a.domain} vs {b.domain}"
         )
