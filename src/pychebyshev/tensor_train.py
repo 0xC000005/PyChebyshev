@@ -18,6 +18,7 @@ References
 
 from __future__ import annotations
 
+import math
 import os
 import pickle
 import time
@@ -233,10 +234,13 @@ def _tt_cross(
     # can have rank at most 11 (not 14641), so setting max_rank > 11 has
     # no effect.
     rank_caps = [1] * (d + 1)
+    # Cap each prefix and suffix as we go. No unfolding is materialized.
     for k in range(1, d):
-        left_size = int(np.prod(n[:k]))
-        right_size = int(np.prod(n[k:]))
-        rank_caps[k] = min(max_rank, left_size, right_size)
+        rank_caps[k] = min(max_rank, rank_caps[k - 1] * n[k - 1])
+    right_size = 1
+    for k in range(d - 1, 0, -1):
+        right_size = min(max_rank, right_size * n[k])
+        rank_caps[k] = min(rank_caps[k], right_size)
 
     # --- Initialize ranks and index sets ---
     # r[k] = current rank at bond k. Starts conservative, updated each sweep.
@@ -587,7 +591,7 @@ def _tt_svd(
     """
     d = len(grids)
     n = [len(g) for g in grids]
-    full_size = int(np.prod(n))
+    full_size = math.prod(n)
 
     if verbose:
         print(f"  Building full tensor ({full_size:,} evaluations)...")
@@ -784,7 +788,7 @@ def _als_fixed_rank_sweeps(
     problems (grid size up to ~1e5) this is direct and robust.
     """
     d = len(cores)
-    total_points = int(np.prod(n_nodes))
+    total_points = math.prod(map(int, n_nodes))
     # Precompute b (grid values in C-order index) once per call.
     b = np.empty(total_points, dtype=float)
     multi_indices = list(np.ndindex(*n_nodes))
@@ -1195,7 +1199,7 @@ class ChebyshevTT:
         start = time.time()
         self._cached_error_estimate = None
 
-        full_tensor_size = int(np.prod(self.n_nodes))
+        full_tensor_size = self.get_num_evaluation_points()
         if verbose:
             print(
                 f"Building {self.num_dimensions}D ChebyshevTT "
@@ -2534,7 +2538,7 @@ class ChebyshevTT:
             If ``build()`` has not been called.
         """
         self._check_built()
-        full_size = int(np.prod(self.n_nodes))
+        full_size = self.get_num_evaluation_points()
         tt_size = sum(c.size for c in self._coeff_cores)
         return full_size / tt_size
 
@@ -2765,7 +2769,7 @@ class ChebyshevTT:
         int
             Size of the full Cartesian Chebyshev grid.
         """
-        return int(np.prod(self.n_nodes))
+        return math.prod(map(int, self.n_nodes))
 
     def get_evaluation_points(self) -> np.ndarray:
         """Return the full Cartesian grid of node positions across all
@@ -3229,7 +3233,7 @@ class ChebyshevTT:
 
     def __str__(self) -> str:
         status = "built" if self._built else "not built"
-        full_tensor_size = int(np.prod(self.n_nodes))
+        full_tensor_size = self.get_num_evaluation_points()
 
         # Truncate display for high-dimensional objects (>6 dims)
         max_display = 6
