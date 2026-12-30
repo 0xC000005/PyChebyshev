@@ -13,6 +13,7 @@ References
 
 from __future__ import annotations
 
+import math
 import os
 import pickle
 import time
@@ -143,16 +144,12 @@ class ChebyshevSlider:
         # Evaluate pivot value
         self.pivot_value = self.function(self.pivot_point, self.additional_data)
 
-        total_evals = sum(
-            int(np.prod([self.n_nodes[d] for d in group]))
-            for group in self.partition
-        )
-
         if verbose:
+            total_evals = self.total_build_evals
             print(
                 f"Building {self.num_dimensions}D Chebyshev Slider "
                 f"({len(self.partition)} slides, {total_evals:,} evaluations "
-                f"vs {int(np.prod(self.n_nodes)):,} for full tensor)..."
+                f"vs {math.prod(map(int, self.n_nodes)):,} for full tensor)..."
             )
 
         self.slides = []
@@ -188,7 +185,7 @@ class ChebyshevSlider:
             self.slides.append(slide)
 
             if verbose:
-                slide_evals = int(np.prod(slide_n_nodes))
+                slide_evals = math.prod(map(int, slide_n_nodes))
                 print(f"  Slide {slide_idx + 1}/{len(self.partition)}: "
                       f"dims {group}, {slide_evals:,} evals")
 
@@ -375,7 +372,7 @@ class ChebyshevSlider:
     def total_build_evals(self) -> int:
         """Total number of function evaluations used during build."""
         return sum(
-            int(np.prod([self.n_nodes[d] for d in group]))
+            math.prod(int(self.n_nodes[d]) for d in group)
             for group in self.partition
         )
 
@@ -1388,7 +1385,7 @@ class ChebyshevSlider:
         built = self._built
         status = "built" if built else "not built"
         total_slide_evals = self.total_build_evals
-        full_tensor_evals = int(np.prod(self.n_nodes))
+        full_tensor_evals = math.prod(map(int, self.n_nodes))
 
         max_display = 6
 
@@ -1450,9 +1447,7 @@ class ChebyshevSlider:
             for i, (group, slide) in enumerate(
                 zip(self.partition, self.slides)
             ):
-                slide_evals = int(
-                    np.prod([self.n_nodes[d] for d in group])
-                )
+                slide_evals = math.prod(int(self.n_nodes[d]) for d in group)
                 lines.append(
                     f"    [{i}] dims {group}: "
                     f"{slide_evals:,} evals, "

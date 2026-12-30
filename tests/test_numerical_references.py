@@ -141,3 +141,18 @@ def test_duplicate_axes_with_distinct_domains():
     assert bounds == [(2, 3), (0, 0.5)]
     with pytest.raises(ValueError, match="bounds length"):
         a.integrate(axes, bounds[:1])
+
+
+def test_slider_reports_exact_full_grid_without_materializing_it(capsys):
+    slider = ChebyshevSlider(
+        lambda x, _: sum(x),
+        22,
+        [[-1, 1]] * 22,
+        [8] * 22,
+        [[d] for d in range(22)],
+        [0.0] * 22,
+    )
+    slider.build(verbose=True)
+    assert slider.total_build_evals == 22 * 8
+    assert f"{8**22:,} for full tensor" in capsys.readouterr().out
+    assert f"{8**22:,} full tensor" in str(slider)

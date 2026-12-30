@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Slider diagnostics now report the exact full grid size beyond 64 bits.
 - All four integration methods pair bounds with distinct dimensions in caller order.
   Callers that sorted bounds separately should now pass both lists in the same order.
 - Spline Sobol indices include changes in piece means and use global conditional
