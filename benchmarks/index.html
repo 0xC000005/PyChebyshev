@@ -1008,22 +1008,22 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#5d-black-scholes-performance" class="md-nav__link">
+  <a href="#dense-5d-black-scholes-comparison" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5D Black-Scholes Performance
+        Dense 5D Black-Scholes comparison
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="5D Black-Scholes Performance">
+    <nav class="md-nav" aria-label="Dense 5D Black-Scholes comparison">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#accuracy" class="md-nav__link">
+  <a href="#maximum-relative-error" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Accuracy
+        Maximum relative error
       
     </span>
   </a>
@@ -1042,10 +1042,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#evaluation-method-comparison" class="md-nav__link">
+  <a href="#earlier-evaluation-method-comparison" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Evaluation Method Comparison
+        Earlier evaluation method comparison
       
     </span>
   </a>
@@ -1180,22 +1180,22 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#5d-black-scholes-performance" class="md-nav__link">
+  <a href="#dense-5d-black-scholes-comparison" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5D Black-Scholes Performance
+        Dense 5D Black-Scholes comparison
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="5D Black-Scholes Performance">
+    <nav class="md-nav" aria-label="Dense 5D Black-Scholes comparison">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#accuracy" class="md-nav__link">
+  <a href="#maximum-relative-error" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Accuracy
+        Maximum relative error
       
     </span>
   </a>
@@ -1214,10 +1214,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#evaluation-method-comparison" class="md-nav__link">
+  <a href="#earlier-evaluation-method-comparison" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Evaluation Method Comparison
+        Earlier evaluation method comparison
       
     </span>
   </a>
@@ -1311,68 +1311,83 @@
 
 
 <h1 id="benchmarks">Benchmarks<a class="headerlink" href="#benchmarks" title="Permanent link">&para;</a></h1>
-<h2 id="5d-black-scholes-performance">5D Black-Scholes Performance<a class="headerlink" href="#5d-black-scholes-performance" title="Permanent link">&para;</a></h2>
-<p>All benchmarks use 5D Black-Scholes: <span class="arithmatex">\(V(S, K, T, \sigma, r)\)</span> with 11 Chebyshev nodes per dimension (<span class="arithmatex">\(11^5 = 161{,}051\)</span> grid points).</p>
-<h3 id="accuracy">Accuracy<a class="headerlink" href="#accuracy" title="Permanent link">&para;</a></h3>
+<h2 id="dense-5d-black-scholes-comparison">Dense 5D Black-Scholes comparison<a class="headerlink" href="#dense-5d-black-scholes-comparison" title="Permanent link">&para;</a></h2>
+<p>Both methods used 11 nodes along each of five dimensions (161,051 samples).
+The accuracy test sampled 200 points uniformly with NumPy seed 42. Spot ranged from 80 to 120, strike from 90 to 110, maturity from 0.25 to 1 year, volatility from 0.15 to 0.35 and the rate from 0.01 to 0.08. Dividend yield was fixed at 0.02.</p>
+<h3 id="maximum-relative-error">Maximum relative error<a class="headerlink" href="#maximum-relative-error" title="Permanent link">&para;</a></h3>
+<p>For each output, the table gives the maximum absolute difference divided by the absolute reference value at the same point, expressed as a percentage. The reference was <code>blackscholes</code> 0.2.2. Theta uses the negative maturity derivative. These are sample maxima, not bounds over the domain.</p>
 <table>
 <thead>
 <tr>
-<th>Method</th>
-<th>Price Error</th>
-<th>Greek Error (max)</th>
+<th>Output</th>
+<th style="text-align: right;">PyChebyshev 0.21.1</th>
+<th style="text-align: right;">MoCaX Standard 4.3.1</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><strong>Chebyshev Barycentric</strong></td>
-<td>0.000%</td>
-<td>1.980%</td>
+<td>Price</td>
+<td style="text-align: right;">0.0467%</td>
+<td style="text-align: right;">0.0315%</td>
 </tr>
 <tr>
-<td><strong>MoCaX Standard (C++)</strong></td>
-<td>0.000%</td>
-<td>1.980%</td>
+<td>Delta</td>
+<td style="text-align: right;">0.8139%</td>
+<td style="text-align: right;">0.0463%</td>
 </tr>
 <tr>
-<td><strong>FDM (Crank-Nicolson)</strong></td>
-<td>0.803%</td>
-<td>2.234%</td>
+<td>Gamma</td>
+<td style="text-align: right;">0.2905%</td>
+<td style="text-align: right;">0.3920%</td>
+</tr>
+<tr>
+<td>Vega</td>
+<td style="text-align: right;">0.1034%</td>
+<td style="text-align: right;">0.0101%</td>
+</tr>
+<tr>
+<td>Theta</td>
+<td style="text-align: right;">0.0527%</td>
+<td style="text-align: right;">0.0101%</td>
+</tr>
+<tr>
+<td>Rho</td>
+<td style="text-align: right;">0.0139%</td>
+<td style="text-align: right;">0.0469%</td>
 </tr>
 </tbody>
 </table>
-<p>Both Chebyshev methods achieve machine-precision price accuracy and identical Greek errors, as they compute the same unique interpolating polynomial.</p>
 <h3 id="timing">Timing<a class="headerlink" href="#timing" title="Permanent link">&para;</a></h3>
+<p>One run on an Intel Core i7-12700K with Python 3.13, NumPy 2.3.4 and SciPy 1.16.2. Query times are means across 1,000 points (seed 99). PyChebyshev shares work across derivatives with <code>vectorized_eval_multi</code>. The MoCaX wrapper makes six calls per point for the combined query.</p>
 <table>
 <thead>
 <tr>
 <th>Method</th>
-<th>Build Time</th>
-<th>Price Query</th>
-<th>Price + 5 Greeks</th>
+<th style="text-align: right;">Build</th>
+<th style="text-align: right;">Price</th>
+<th style="text-align: right;">Price and five Greeks</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><strong>Chebyshev Barycentric</strong></td>
-<td>0.35s</td>
-<td>0.065 ms</td>
-<td>0.29 ms</td>
+<td>PyChebyshev</td>
+<td style="text-align: right;">0.381 s</td>
+<td style="text-align: right;">0.0766 ms</td>
+<td style="text-align: right;">0.4642 ms</td>
 </tr>
 <tr>
-<td><strong>MoCaX Standard (C++)</strong></td>
-<td>1.04s</td>
-<td>0.47 ms</td>
-<td>2.85 ms</td>
-</tr>
-<tr>
-<td><strong>Analytical (direct)</strong></td>
-<td>N/A</td>
-<td>0.01 ms</td>
-<td>0.06 ms</td>
+<td>MoCaX Standard</td>
+<td style="text-align: right;">1.065 s</td>
+<td style="text-align: right;">0.4898 ms</td>
+<td style="text-align: right;">2.9443 ms</td>
 </tr>
 </tbody>
 </table>
-<h3 id="evaluation-method-comparison">Evaluation Method Comparison<a class="headerlink" href="#evaluation-method-comparison" title="Permanent link">&para;</a></h3>
+<p>Run from the repository root with the locked dependencies. The comparison requires a local MoCaX installation. Without it the script reports only PyChebyshev.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">OPENBLAS_NUM_THREADS</span><span class="o">=</span><span class="m">1</span><span class="w"> </span><span class="nv">N_SAMPLES</span><span class="o">=</span><span class="m">200</span><span class="w"> </span>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>python<span class="w"> </span>compare_methods_time_accuracy.py
+</code></pre></div>
+<h3 id="earlier-evaluation-method-comparison">Earlier evaluation method comparison<a class="headerlink" href="#earlier-evaluation-method-comparison" title="Permanent link">&para;</a></h3>
+<p>The following timings are from a separate run.</p>
 <p>Within PyChebyshev, multiple evaluation paths exist:</p>
 <table>
 <thead>
@@ -1422,6 +1437,7 @@ cache-friendly and leverages SIMD vectorization at the hardware level.
 <code>fast_eval()</code> is deprecated and will be removed in a future version.</p>
 </div>
 <h2 id="tensor-train-tt-vs-mocax-extend">Tensor Train (TT) vs MoCaX Extend<a class="headerlink" href="#tensor-train-tt-vs-mocax-extend" title="Permanent link">&para;</a></h2>
+<p>This earlier experiment uses its own sample sizes and error summaries.</p>
 <p><code>ChebyshevTT</code> and MoCaX <code>MocaxExtend</code> both build Chebyshev interpolants in TT
 format for the same 5D Black-Scholes problem. PyChebyshev uses TT-Cross (maxvol
 pivoting); MoCaX uses rank-adaptive ALS on a random subgrid. Both use ~7,400--8,000

@@ -1294,35 +1294,7 @@ a percent for first derivatives. See
 <a href="../tensor-train/#derivatives-via-finite-differences">Tensor Train: Derivatives</a>.</p>
 </div>
 <h2 id="accuracy">Accuracy<a class="headerlink" href="#accuracy" title="Permanent link">&para;</a></h2>
-<p>With 11 nodes per dimension on a 5D Black-Scholes test:</p>
-<table>
-<thead>
-<tr>
-<th>Greek</th>
-<th>Max Error</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Delta</td>
-<td>&lt; 0.01%</td>
-</tr>
-<tr>
-<td>Gamma</td>
-<td>&lt; 0.01%</td>
-</tr>
-<tr>
-<td>Vega</td>
-<td>~1.98%</td>
-</tr>
-<tr>
-<td>Rho</td>
-<td>&lt; 0.01%</td>
-</tr>
-</tbody>
-</table>
-<p>Vega has slightly higher error because volatility sensitivity involves a product of
-multiple terms, but remains well within practical tolerance.</p>
+<p>Errors depend on the derivative and the evaluation point. In the <a href="../../benchmarks/">dense 5D benchmark</a>, the largest relative error across the five Greeks was 0.8139% for delta. The maximum for vega was 0.1034%. When the reference Greek is near zero, also check absolute error.</p>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Berrut, J.-P. &amp; Trefethen, L. N. (2004). "Barycentric Lagrange Interpolation."

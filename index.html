@@ -1226,50 +1226,7 @@
 <!-- No optional dependencies needed — all evaluation uses BLAS via NumPy -->
 
 <h2 id="performance">Performance<a class="headerlink" href="#performance" title="Permanent link">&para;</a></h2>
-<table>
-<thead>
-<tr>
-<th>Method</th>
-<th>Price Error</th>
-<th>Greek Error</th>
-<th>Build Time</th>
-<th>Query Time</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><strong>Chebyshev Barycentric</strong></td>
-<td>0.000%</td>
-<td>1.980%</td>
-<td>~0.35s</td>
-<td>~0.065ms</td>
-</tr>
-<tr>
-<td><strong>Chebyshev TT</strong></td>
-<td>0.014%</td>
-<td>0.029%</td>
-<td>~0.35s</td>
-<td>~0.004ms</td>
-</tr>
-<tr>
-<td><strong>MoCaX Standard (C++)</strong></td>
-<td>0.000%</td>
-<td>1.980%</td>
-<td>~1.04s</td>
-<td>~0.47ms</td>
-</tr>
-<tr>
-<td><strong>FDM</strong></td>
-<td>0.803%</td>
-<td>2.234%</td>
-<td>N/A</td>
-<td>~500ms</td>
-</tr>
-</tbody>
-</table>
-<p>Based on 5D Black-Scholes tests with 11 nodes per dimension.
-TT uses ~7,400 function evaluations (vs 161,051 for full tensor methods).
-See <a href="benchmarks/">Benchmarks</a> for detailed comparisons including MoCaX TT.</p>
+<p>For 200 points in the 5D Black-Scholes benchmark, the dense PyChebyshev interpolant had a maximum relative price error of 0.0467%. See <a href="benchmarks/">Benchmarks</a> for the sampling procedure, timings, Greek errors and separate Tensor Train results.</p>
 
 
 
