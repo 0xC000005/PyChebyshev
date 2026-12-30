@@ -74,17 +74,7 @@ Practice*, SIAM, Chapter 11.
 
 ## Accuracy
 
-With 11 nodes per dimension on a 5D Black-Scholes test:
-
-| Greek | Max Error |
-|-------|-----------|
-| Delta | < 0.01% |
-| Gamma | < 0.01% |
-| Vega | ~1.98% |
-| Rho | < 0.01% |
-
-Vega has slightly higher error because volatility sensitivity involves a product of
-multiple terms, but remains well within practical tolerance.
+Errors depend on the derivative and the evaluation point. In the [dense 5D benchmark](../benchmarks.md), the largest relative error across the five Greeks was 0.8139% for delta. The maximum for vega was 0.1034%. When the reference Greek is near zero, also check absolute error.
 
 ## References
 

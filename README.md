@@ -8,26 +8,18 @@
 
 **A fast Python library for multi-dimensional Chebyshev tensor interpolation with analytical derivatives**
 
-PyChebyshev provides a **fully optimized Python implementation** of the Chebyshev tensor method, demonstrating that it achieves **comparable speed and accuracy to the state-of-the-art MoCaX C++ library** for European option pricing via Black-Scholes — with pure Python and NumPy only.
+PyChebyshev builds numerical surrogates with NumPy and SciPy. You can evaluate prices and sensitivities repeatedly after sampling the original function on a Chebyshev grid.
 
-## Performance Comparison
+## Performance comparison
 
-Based on standardized 5D Black-Scholes tests (`test_5d_black_scholes()` with S, K, T, σ, r):
+In a 5D Black-Scholes benchmark, both dense models used 11 nodes per dimension. The table reports the largest relative errors across 200 shared test points. The Greek column takes the maximum across delta, gamma, vega, theta and rho.
 
-| Method | Price Error | Greek Error | Build Time | Query Time | Notes |
-|--------|-------------|-------------|------------|------------|-------|
-| **Analytical** | 0.000% | 0.000% | N/A | ~10μs | Ground truth (blackscholes library) |
-| **Chebyshev Barycentric** | 0.000% | 1.980% | ~0.35s | ~0.065ms | Full tensor, analytical derivatives |
-| **Chebyshev TT** | 0.014% | 0.029% | ~0.35s | ~0.004ms | TT-Cross, ~7,400 evals (vs 161k full) |
-| **MoCaX Standard** | 0.000% | 1.980% | ~1.04s | ~0.47ms | Proprietary C++, full tensor (161k evals) |
-| **MoCaX TT** | 0.712% | 1.604% | ~5.73s | ~0.25ms | Proprietary C++, ALS (8k evals) |
-| **FDM** | 0.803% | 2.234% | N/A | ~0.5s/case | PDE solver, no pre-computation |
+| Method | Max price error | Max Greek error | Mean price query |
+|---|---:|---:|---:|
+| PyChebyshev 0.21.1 | 0.0467% | 0.8139% | 0.0766 ms |
+| MoCaX Standard 4.3.1 | 0.0315% | 0.3920% | 0.4898 ms |
 
-**Key Insights**:
-- **Chebyshev Barycentric**: spectral accuracy (0.000% price error) with analytical derivatives
-- **Chebyshev TT**: only 7,400 evaluations (vs 161,051 full tensor), 50x more accurate than MoCaX TT
-- **Build time**: 0.35s (PyChebyshev) vs 1.04--5.73s (MoCaX)
-- **Query time**: 0.004ms batch (TT) / 0.065ms single (barycentric) vs 0.25--0.47ms (MoCaX)
+These timings come from one run on an i7-12700K. See the [benchmark setup, per-Greek errors and separate TT results](https://0xc000005.github.io/PyChebyshev/benchmarks/).
 
 ---
 
@@ -45,7 +37,7 @@ Based on standardized 5D Black-Scholes tests (`test_5d_black_scholes()` with S, 
   <img src="https://raw.githubusercontent.com/0xC000005/PyChebyshev/main/mocax_2d_error_n12.png" width="80%" alt="MoCaX Error Surface">
 </p>
 
-Both methods achieve **spectral accuracy** (exponential error decay) with identical node configurations, demonstrating that the pure Python implementation successfully replicates the MoCaX algorithm's mathematical foundation.
+These plots vary strike and maturity with the other inputs fixed. They illustrate a separate two-dimensional experiment.
 
 ### Convergence Analysis
 
@@ -59,7 +51,7 @@ Both methods achieve **spectral accuracy** (exponential error decay) with identi
   <img src="https://raw.githubusercontent.com/0xC000005/PyChebyshev/main/mocax_2d_convergence.png" width="80%" alt="MoCaX Convergence Plot">
 </p>
 
-The convergence plots demonstrate exponential error decay as node count increases, confirming the spectral accuracy predicted by the Bernstein Ellipse Theorem. Errors drop rapidly from 4×4 to 12×12 nodes, reaching near-machine precision for this analytic function.
+The plots track price and theta errors as the interpolation grid grows from 4×4 to 12×12 nodes.
 
 ## Features
 
