@@ -1,6 +1,8 @@
 """Reference cases for approximation, arithmetic and persistence."""
 
 import math
+import os
+import stat
 
 import numpy as np
 import pytest
@@ -221,3 +223,46 @@ def test_narrow_or_translated_intervals_cannot_hide_a_grid_change():
     for a, b in [([0, 1e-12], [2e-12, 3e-12]), ([1e9, 1e9 + 1], [1e9 + 2, 1e9 + 3])]:
         assert not _same_domain([a], [b])
         assert not _same_domain([b], [a])
+
+
+@pytest.mark.parametrize("dim", [1, 2])
+def test_adaptive_validation_stays_inside_open_domain(dim):
+    def f(p, _):
+        assert all(0 < x < 1 for x in p)
+        return sum(p)
+
+    a = ChebyshevApproximation(
+        f, dim, [[0, 1]] * dim, error_threshold=1e-6, max_n=3 if dim == 1 else 12
+    )
+    a.build(verbose=False)
+    assert a.eval([0.25] * dim, [0] * dim) == pytest.approx(0.25 * dim)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Creating links can require elevation")
+@pytest.mark.parametrize("existing", [False, True])
+def test_binary_save_follows_relative_link(tmp_path, existing):
+    target = tmp_path / "models" / "fit.pcb"
+    target.parent.mkdir()
+    if existing:
+        target.write_bytes(b"old")
+    link = tmp_path / "alias.pcb"
+    link.symlink_to("models/fit.pcb")
+    a = ChebyshevApproximation(lambda p, _: p[0], 1, [[0, 1]], [4])
+    a.build(verbose=False)
+    a.save(link, format="binary")
+    assert link.is_symlink()
+    assert ChebyshevApproximation.load(target).eval([0.25], [0]) == pytest.approx(0.25)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
+def test_binary_save_respects_creation_mask_and_existing_mode(tmp_path):
+    a = ChebyshevApproximation(lambda p, _: p[0], 1, [[0, 1]], [4])
+    a.build(verbose=False)
+    control = tmp_path / "regular"
+    control.touch()
+    path = tmp_path / "model.pcb"
+    a.save(path, format="binary")
+    assert stat.S_IMODE(path.stat().st_mode) == stat.S_IMODE(control.stat().st_mode)
+    path.chmod(0o640)
+    a.save(path, format="binary")
+    assert stat.S_IMODE(path.stat().st_mode) == 0o640
