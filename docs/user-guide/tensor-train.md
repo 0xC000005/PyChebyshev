@@ -121,10 +121,8 @@ The first coordinate is sampled without replacement to keep columns distinct.
 - **Update left index set** for dimension $k+1$ by expanding each
   pivot into its constituent (left multi-index, node index) pair.
 
-**3. Convergence check.** After completing the L$\to$R sweep, evaluate the
-TT at `min(20, max(5, d))` random grid points and compare against exact function values.
-If the relative error is below `tolerance`, stop immediately (skipping the
-R$\to$L sweep).
+**3. Convergence check.** After the forward sweep, skip the backward
+sweep if the selection residual is below `tolerance`.
 
 **4. Right-to-left sweep.** Analogous to L$\to$R but processes dimensions
 from $d-1$ down to 1. The transposed cross matrix $C^T$ is used, and
@@ -254,25 +252,27 @@ get smaller cores. For the 5D Black-Scholes example, this produces adaptive rank
 last bond only needs rank 7 because the interest rate dimension has simpler
 structure.
 
-### Half-sweep convergence
-
-Error is checked after the L$\to$R half-sweep. If the TT already reproduces
-the function to within `tolerance` at random test points, the R$\to$L sweep
-is skipped entirely. For separable functions like $\sin(x) + \sin(y) + \sin(z)$,
-this means convergence in a single L$\to$R pass with only 159 evaluations.
-
 ### Best-cores tracking
 
-TT-Cross error can oscillate between L$\to$R and R$\to$L sweeps -- a good
-L$\to$R result may be partially degraded by R$\to$L rebalancing. PyChebyshev
-keeps a copy of the best cores (lowest error) seen across all convergence
-checks, and returns those when the algorithm stops. This prevents the final
-result from being worse than an intermediate result.
+Every half-sweep scores candidates on the same points. Grids with at most
+64 entries are checked exhaustively. On larger grids, 32 distinct random points
+guide selection and enrichment. Another 32 points outside that set check the
+winning fit once. Either set can overlap sampled fibers. Caching limits the
+extra function calls for these checks to 64.
 
-The algorithm also counts "stale checks" -- consecutive convergence checks
-that fail to improve the best error by at least 10%. After 3 stale checks
-(and best error below $10^{-3}$), the algorithm stops early, returning the
-best cores found.
+Inspect `tt.cross_diagnostics` after a cross build. The residual is the L2 norm of the error
+divided by the L2 norm of the function on the check set, or the absolute L2
+error when that denominator is zero. It measures the selected value cores
+before the coefficient transform. The stop reason is one of the following.
+
+- `tolerance` means all applicable grid checks passed.
+- `verification_failed` means the second sample rejected an apparent success.
+- `stagnation` means three checks without a 10% improvement while the best
+  error was below 0.001.
+- `sweep_limit` means the sweep budget ran out.
+
+The best candidate is retained even when its improvement is below 10%.
+Check the fit on separate physical inputs before relying on it off the grid.
 
 ### TT-SVD (validation build)
 
@@ -328,7 +328,7 @@ because per-mode rank caps limit interior ranks to at most $n = 11$.
 ### `tolerance`
 
 The convergence tolerance for TT-Cross. The algorithm checks relative error
-at random grid points after each half-sweep. When the error drops below this
+on a fixed set of grid points after each half-sweep. When the error drops below this
 threshold, iteration stops. The default `1e-6` is appropriate for most problems.
 
 !!! note "Tolerance does not control SVD truncation"

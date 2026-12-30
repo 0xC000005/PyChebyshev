@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- TT-Cross compares candidates on a fixed set, keeps small improvements
+  and checks every entry on grids of up to 64 points. Larger grids use a
+  second sample for verification. Inspect `tt.cross_diagnostics` for residuals and stop reason.
+
 - TT Sobol variance and total effects now accumulate nonconstant modes directly to avoid cancellation from large offsets.
 - Slider diagnostics now report the exact full grid size beyond 64 bits.
 - All four integration methods pair bounds with distinct dimensions in caller order.
