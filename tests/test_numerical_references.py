@@ -1,0 +1,91 @@
+"""Closed-form checks independent of the other implementation."""
+
+import math
+
+import pytest
+
+from pychebyshev import (
+    ChebyshevApproximation,
+    ChebyshevSlider,
+    ChebyshevSpline,
+    ChebyshevTT,
+)
+
+
+@pytest.mark.parametrize(
+    "kind", [ChebyshevApproximation, ChebyshevSpline, ChebyshevSlider, ChebyshevTT]
+)
+def test_bounds_follow_the_dimension_permutation(kind):
+    options = {
+        ChebyshevSpline: {"knots": [[0.3], [0.4]]},
+        ChebyshevSlider: {"partition": [[0], [1]], "pivot_point": [0.5, 0.5]},
+    }
+    model = kind(lambda x, _: x[0], 2, [[0, 1]] * 2, [5, 5], **options.get(kind, {}))
+    model.build(verbose=False, **({"method": "svd"} if kind is ChebyshevTT else {}))
+    # Integral of x over [0,1] x [0,1/2] = (1/2)(1/2).
+    for dims, bounds in [([0, 1], [(0, 1), (0, 0.5)]), ([1, 0], [(0, 0.5), (0, 1)])]:
+        assert model.integrate(dims, bounds) == pytest.approx(0.25, abs=1e-12)
+
+
+@pytest.mark.parametrize("offset", [0.0, 1e8])
+def test_symmetric_product_has_only_interaction_energy(offset):
+    s = ChebyshevSpline(
+        lambda x, _: offset + x[0] * x[1], 2, [[-1, 1]] * 2, [5, 5], [[0], [0]]
+    )
+    s.build(verbose=False)
+    result = s.sobol_indices()
+    assert result["first_order"] == pytest.approx({0: 0, 1: 0}, abs=1e-10)
+    assert result["total_order"] == pytest.approx({0: 1, 1: 1}, abs=1e-10)
+    # On either half E[X²] = (1/2)² + (1/2)²/2. The unnormalized mass is (2π)².
+    assert result["variance"] == pytest.approx((2 * math.pi * 3 / 8) ** 2, rel=1e-6)
+
+
+def test_piecewise_step_has_between_piece_variance():
+    # P(X > 0.5) = 1/4. Every individual piece has zero variance.
+    s = ChebyshevSpline(lambda x, _: float(x[0] > 0.5), 1, [[-1, 1]], [4], [[0.5]])
+    s.build(verbose=False)
+    result = s.sobol_indices()
+    assert result["variance"] == pytest.approx(2 * math.pi * 3 / 16)
+    assert result["first_order"][0] == pytest.approx(1)
+    assert result["total_order"][0] == pytest.approx(1)
+
+
+def test_cross_build_survives_unfolding_larger_than_int64():
+    # 8^21 columns on the first bond. All unfoldings are rank one.
+    tt = ChebyshevTT(lambda x, _: 1 + x[0], 22, [[-1, 1]] * 22, [8] * 22, max_rank=1)
+    tt.build(verbose=False, seed=42)
+    assert tt.eval([0.25] * 22) == pytest.approx(1.25, abs=1e-10)
+    assert tt.get_num_evaluation_points() == 8**22
+
+
+def test_spline_gate_with_unequal_pieces_and_node_counts():
+    # f = X * I(Y > 1/2), E[X]=0. The gate is open with probability p=1/4.
+    # Var(E[f|X])/Var(f) = p²/p, Var(E[f|Y]) = 0.
+    s = ChebyshevSpline(
+        lambda x, _: x[0] if x[1] > 0.5 else 0.0,
+        2,
+        [[-1, 1]] * 2,
+        [[5], [3, 6]],
+        [[], [0.5]],
+    )
+    s.build(verbose=False)
+    result = s.sobol_indices()
+    assert result["first_order"] == pytest.approx({0: 0.25, 1: 0}, abs=1e-12)
+    assert result["total_order"] == pytest.approx({0: 1, 1: 0.75}, abs=1e-12)
+
+
+def test_constant_spline_has_zero_variance():
+    s = ChebyshevSpline(lambda x, _: 1e8, 1, [[-1, 1]], [5], [[0.25]])
+    s.build(verbose=False)
+    assert s.sobol_indices() == {
+        "variance": 0,
+        "first_order": {0: 0},
+        "total_order": {0: 0},
+    }
+
+
+def test_partial_integral_keeps_the_middle_coordinate():
+    tt = ChebyshevTT(lambda x, _: x[0] + x[1], 3, [[0, 1]] * 3, [4] * 3)
+    tt.build(verbose=False, method="svd")
+    result = tt.integrate([2, 0], [(0, 0.5), None])
+    assert result.eval([0.3]) == pytest.approx((0.5 + 0.3) / 2, abs=1e-12)
