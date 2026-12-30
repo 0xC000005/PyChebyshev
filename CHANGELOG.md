@@ -14,7 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Spline Sobol indices include changes in piece means and use global conditional
   expectations for main effects and interactions.
 - TT-Cross caps ranks without fixed-width overflow. Grid counts use Python integers
-  even when the full tensor would exceed 64-bit indexing (issue #24).
+  even when the full tensor would exceed 64-bit indexing. Dense builds and
+  exports raise `OverflowError` before allocating an unaddressable array (issue #24).
 
 ### Changed
 

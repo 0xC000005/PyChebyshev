@@ -1194,6 +1194,8 @@ class ChebyshevTT:
             raise ValueError(
                 f"method must be 'cross', 'svd', or 'als', got {method!r}"
             )
+        if method != "cross":
+            self._check_dense_size()
         self.method = method
 
         start = time.time()
@@ -1870,6 +1872,12 @@ class ChebyshevTT:
         cheb_1d = self._to_1d_chebyshev(sliced)
         return cheb_1d.maximize()
 
+    def _check_dense_size(self, columns=1):
+        """Reject grids whose float64 result cannot be indexed by NumPy."""
+        count = self.get_num_evaluation_points() * columns
+        if count > np.iinfo(np.intp).max // np.dtype(float).itemsize:
+            raise OverflowError(f"Dense grid of {count} floats exceeds NumPy's addressable size")
+
     def to_dense(self) -> np.ndarray:
         """Materialize the TT chain into a full N-D tensor of values.
 
@@ -1892,6 +1900,7 @@ class ChebyshevTT:
         """
         self._check_built()
 
+        self._check_dense_size()
         # Convert all coefficient cores to value cores
         value_cores = [_coeff_core_to_value_core(c) for c in self._coeff_cores]
 
@@ -2784,6 +2793,7 @@ class ChebyshevTT:
             Columns are in user-frame order: column ``d`` corresponds to
             user-frame dim ``d`` regardless of internal ``_dim_order``.
         """
+        self._check_dense_size(self.num_dimensions)
         per_dim = []
         for d in range(self.num_dimensions):
             nodes_std = chebpts1(self.n_nodes[d])  # [-1, 1], ascending

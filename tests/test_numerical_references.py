@@ -98,3 +98,46 @@ def test_univariate_absolute_value_energy():
     result = spline.sobol_indices()
     assert result["variance"] == pytest.approx(math.pi / 4)
     assert result["first_order"] == result["total_order"] == {0: 1}
+
+
+def test_issue_24_sparse_build_and_dense_limits(monkeypatch):
+    tt = ChebyshevTT(
+        lambda x, _: sum(x),
+        35,
+        [[-1, 1]] * 35,
+        [7] * 35,
+        max_rank=12,
+        tolerance=1e-5,
+        max_sweeps=1,
+    )
+    tt.build(verbose=False, seed=42)
+    assert tt.get_num_evaluation_points() == 7**35
+    assert tt.compression_ratio > 0
+    assert tt.eval([0.25] * 35) == pytest.approx(8.75, abs=1e-9)
+
+    # Never allocate the huge tensor, even if the preflight check regresses.
+    def unexpected_allocation(*args, **kwargs):
+        pytest.fail("Started materializing an unrepresentable grid")
+
+    monkeypatch.setattr(
+        "pychebyshev.tensor_train._coeff_core_to_value_core", unexpected_allocation
+    )
+    monkeypatch.setattr("pychebyshev.tensor_train.np.meshgrid", unexpected_allocation)
+    for materialize in (tt.to_dense, tt.get_evaluation_points):
+        with pytest.raises(OverflowError, match="grid"):
+            materialize()
+    for method in ("svd", "als"):
+        with pytest.raises(OverflowError, match="grid"):
+            tt.build(method=method, verbose=False)
+
+
+def test_duplicate_axes_with_distinct_domains():
+    a = ChebyshevApproximation(lambda p, _: sum(p), 2, [[0, 1], [2, 4]], [4, 4])
+    a.build(verbose=False)
+    axes = [1, 0, 1]
+    bounds = [(2, 3), (0, 0.5)]
+    assert a.integrate(axes, bounds) == pytest.approx(1.375, abs=1e-12)
+    assert axes == [1, 0, 1]
+    assert bounds == [(2, 3), (0, 0.5)]
+    with pytest.raises(ValueError, match="bounds length"):
+        a.integrate(axes, bounds[:1])
