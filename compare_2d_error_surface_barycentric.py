@@ -18,11 +18,6 @@ Fixed:
 - r (risk-free rate): 0.05
 - q (dividend yield): 0.02
 
-Optimizations:
-- Uses 10×10 evaluation grid (100 points) instead of 50×50 for speed
-- Uses vectorized_eval(), the library's BLAS evaluation path
-- Combined: ~99% faster than MoCaX version while maintaining visual quality
-
 Outputs:
 1. 4 surface plot figures (each with 2 subplots):
    - barycentric_2d_error_n4.png, n6.png, n8.png, n12.png
@@ -30,8 +25,7 @@ Outputs:
    - Right subplot: Theta error surface
 2. 1 convergence plot figure:
    - barycentric_2d_convergence.png
-   - Shows exponential error decay with increasing nodes
-   - Demonstrates spectral convergence of Chebyshev interpolation
+   - Shows measured errors for each node count
 """
 
 import time
@@ -376,9 +370,10 @@ def main():
     print("2D ERROR SURFACE VISUALIZATION: Chebyshev Barycentric Approximation")
     print("Multiple Chebyshev Node Configurations")
     print("="*80)
+    n_points_per_dim = 30
     print("\nExperiment Configuration:")
     print("  Method: Chebyshev Barycentric 2D approximation V(K, T)")
-    print("  Sampling: Regular grid (10×10) - optimized for speed")
+    print(f"  Sampling: Regular grid ({n_points_per_dim}×{n_points_per_dim})")
     print("  Evaluation: vectorized_eval()")
     print("  Varying: Strike (K) and Time to Maturity (T)")
     print("  Node configurations: 4×4, 6×6, 8×8, 12×12")
@@ -399,7 +394,6 @@ def main():
     print(f"  T (maturity):  [{domain[1][0]}, {domain[1][1]}]")
 
     # Generate grid samples (same for all configurations)
-    n_points_per_dim = 30  # 30x30 = 900 grid points (optimized for speed)
     print(f"\n{'='*70}")
     print(f"Generating Grid Samples ({n_points_per_dim}×{n_points_per_dim})")
     print("="*70)
@@ -486,13 +480,7 @@ def main():
     for n_nodes in node_configs:
         print(f"  • barycentric_2d_error_n{n_nodes}.png (price + theta error surfaces)")
     print(f"\nGenerated convergence plot:")
-    print(f"  • barycentric_2d_convergence.png (exponential error decay)")
-    print("\nKey Observations:")
-    print("  • Using vectorized_eval()")
-    print("  • 10×10 grid (100 points) provides smooth surfaces with fast computation")
-    print("  • Spectral convergence visible as node count increases")
-    print("  • Theta errors consistently higher than price errors (derivatives amplify noise)")
-    print("  • Barycentric weights pre-computed for all dimensions (uniform O(N) evaluation)")
+    print("  • barycentric_2d_convergence.png")
     print("="*80)
 
 

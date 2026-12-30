@@ -315,7 +315,7 @@ def print_build_table(bary_time, mocax_time):
     print(f"{'='*80}")
     print(f"{'Method':<24s} {'Time (s)':>10s} {'Grid Points':>14s} {'Notes':<24s}")
     print("-" * 80)
-    print(f"{'Chebyshev Barycentric':<24s} {bary_time:>10.3f} {'161,051':>14s} {'Pure Python + NumPy':<24s}")
+    print(f"{'Chebyshev Barycentric':<24s} {bary_time:>10.3f} {'161,051':>14s} {'PyChebyshev':<24s}")
     if mocax_time is not None:
         print(f"{'MoCaX Standard':<24s} {mocax_time:>10.3f} {'161,051':>14s} {'C++ library':<24s}")
     print(f"{'='*80}")
@@ -362,12 +362,12 @@ def main():
     print("FAIR COMPARISON: Chebyshev Barycentric vs MoCaX Standard")
     print("=" * 80)
     print()
-    print("Both methods use:")
-    print("  - Same domain: S=[80,120], K=[90,110], T=[0.25,1], sigma=[0.15,0.35], r=[0.01,0.08]")
-    print("  - Same Chebyshev grid: 11 nodes per dim (161,051 total)")
-    print("  - Same function: Black-Scholes call with q=0.02")
+    print("Benchmark configuration:")
+    print("  - Domain: S=[80,120], K=[90,110], T=[0.25,1], sigma=[0.15,0.35], r=[0.01,0.08]")
+    print("  - Chebyshev grid: 11 nodes per dim (161,051 total)")
+    print("  - Function: Black-Scholes call with q=0.02")
     print("  - Analytical derivatives (no finite differences)")
-    print("  - Same random test points")
+    print("  - Common random test points when comparing methods")
 
     n_samples = int(os.environ.get('N_SAMPLES', 200))
     print(f"\nAccuracy test: {n_samples} random samples (set N_SAMPLES to change)")
@@ -458,8 +458,8 @@ def main():
         print(f" {m_greek_max:>12.4f}%", end="")
     print()
 
-    print(f"\n  Note: Both methods achieve identical accuracy (same mathematical algorithm)")
-    print(f"  Note: Speed difference is Python (NumPy) vs C++ implementation")
+    if mocax_obj is None:
+        print("\n  MoCaX unavailable. Only PyChebyshev was measured.")
     print(f"{'='*80}")
 
 
