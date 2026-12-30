@@ -140,8 +140,8 @@ Extend the v0.9 calculus toolkit so every class supports integration.
 - `ChebyshevTT.integrate(dims=None, bounds=None)` — full and partial
   integration via Fejér-1 weight contraction into TT cores
 
-After v0.17, `integrate()` is available on all four classes. Roots and
-min/max on Slider/TT remain deferred to v0.21.
+After v0.17, `integrate()` is available on all four classes. Version 0.21
+added roots and optimization on Slider and TT.
 
 **Beyond MoCaX:** MoCaX has no `integrate()` API on any class.
 
