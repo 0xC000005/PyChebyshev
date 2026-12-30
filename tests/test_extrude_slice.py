@@ -10,7 +10,6 @@ import pytest
 
 from pychebyshev import ChebyshevApproximation, ChebyshevSlider, ChebyshevSpline
 
-
 # ---------- helper functions ----------
 
 def _sin_1d(x):

@@ -61,16 +61,9 @@ numpy >= 1.20
 scipy >= 1.6
 ```
 
-### Optional Dependencies
+### Benchmark dependencies
 
-For the Black-Scholes test suite:
-```bash
-uv add blackscholes  # Analytical formulas for validation
-uv add pandas        # Data analysis
-uv add matplotlib    # Plotting
-```
-
----
+Run `uv sync --locked` in the PyChebyshev checkout to install the development dependencies.
 
 ## Installation Steps
 
@@ -80,7 +73,7 @@ You should have the `MoCaXSuite-1.2.0.zip` file (obtained from mocaxintelligence
 
 ```bash
 # Navigate to your project directory
-cd /path/to/FinRegressor
+cd /path/to/PyChebyshev
 
 # Extract the suite (if not already done)
 unzip MoCaXSuite-1.2.0.zip
@@ -145,7 +138,7 @@ Move the `mocax_lib` directory to your project root for easy access:
 
 ```bash
 # Return to project root
-cd /path/to/FinRegressor
+cd /path/to/PyChebyshev
 
 # Copy mocax_lib
 cp -r MoCaXSuite-1.2.0/MoCaXSuite-1.2.0/MoCaX/Linux/gmake/64bit/Python/MoCaXLibrary/mocax_lib .
@@ -156,7 +149,7 @@ ls -la mocax_lib/
 
 **Final project structure**:
 ```
-FinRegressor/
+PyChebyshev/
 ├── mocax_lib/                  # ← MoCaX library
 │   ├── libmocaxc.so
 │   └── mocaxpy/
@@ -164,8 +157,8 @@ FinRegressor/
 │       ├── Mocax.py
 │       ├── MocaxCInterface.py
 │       └── ...
-├── mocax_test.py               # Test suite
-├── run_mocax_test.sh           # Helper script
+├── mocax_baseline.py               # Baseline
+├── run_mocax_baseline.sh           # Helper script
 └── ...
 ```
 
@@ -177,12 +170,12 @@ The shared library (`libmocaxc.so`) must be in the library search path.
 
 ```bash
 # The script is already set up
-cat run_mocax_test.sh
+cat run_mocax_baseline.sh
 # #!/bin/bash
 # export LD_LIBRARY_PATH="$(pwd)/mocax_lib:$LD_LIBRARY_PATH"
-# uv run python mocax_test.py
+# uv run python mocax_baseline.py
 
-chmod +x run_mocax_test.sh
+chmod +x run_mocax_baseline.sh
 ```
 
 **Option B: Manual export**:
@@ -192,7 +185,7 @@ chmod +x run_mocax_test.sh
 export LD_LIBRARY_PATH="$PWD/mocax_lib:$LD_LIBRARY_PATH"
 
 # Or add to ~/.bashrc for persistence
-echo 'export LD_LIBRARY_PATH="/path/to/FinRegressor/mocax_lib:$LD_LIBRARY_PATH"' >> ~/.bashrc
+echo 'export LD_LIBRARY_PATH="/path/to/PyChebyshev/mocax_lib:$LD_LIBRARY_PATH"' >> ~/.bashrc
 ```
 
 **Option C: System-wide installation** (requires sudo):
@@ -225,69 +218,17 @@ python3 -c "import sys; sys.path.insert(0, 'mocax_lib'); import mocaxpy; print(f
 # ✓ MoCaX 4.3.1
 ```
 
-### Full Test Suite
+### Black–Scholes comparison
 
-Run the comprehensive test suite (3 tests, ~1-2 minutes):
+From the repository root, run the [documented benchmark](docs/benchmarks.md).
 
 ```bash
-./run_mocax_test.sh
+OPENBLAS_NUM_THREADS=1 N_SAMPLES=200 uv run --locked python compare_methods_time_accuracy.py
 ```
 
-**Expected results**:
-
-```
-======================================================================
-MoCaX Installation and Integration Test Suite
-======================================================================
-
-======================================================================
-TEST 1: Simple 3D Function (sin(x) + sin(y) + sin(z))
-======================================================================
-✓ Test PASSED: MoCaX approximation is accurate
-
-======================================================================
-TEST 2: Black-Scholes Call Option with MoCaX
-======================================================================
-✓ Test PASSED: Maximum error 0.002% is acceptable
-
-======================================================================
-TEST 3: 5D Parametric Black-Scholes (S, K, T, σ, r)
-======================================================================
-✓ Test PASSED: Price error 0.000%, Greek error 1.980%
-
-======================================================================
-TEST SUMMARY
-======================================================================
-  Simple 3D Function             ✓ PASSED
-  Black-Scholes Call (3D)        ✓ PASSED
-  5D Parametric Black-Scholes    ✓ PASSED
-======================================================================
-✓ All tests PASSED - MoCaX is ready to use!
-```
-
-### Understanding Test Results
-
-**Test 1: Simple 3D Function**
-- Validates basic Chebyshev approximation
-- Tests analytical derivatives
-- Build time: ~1ms
-- Approximation error: <0.1%
-
-**Test 2: Black-Scholes 3D (S, T, σ)**
-- 3D parametric option pricing
-- 1,800 function evaluations (15×12×10 nodes)
-- Build time: ~10ms
-- Price error: <0.01%, Vega error: ~2%
-
-**Test 3: 5D Parametric Black-Scholes (S, K, T, σ, r)** ⭐
-- Full parametric pricing across 5 dimensions
-- 161,051 function evaluations (11^5 nodes)
-- Build time: ~1.5s
-- Price error: 0.000% (spectral accuracy!)
-- Greeks: Delta/Gamma/Rho <0.001%, Vega ~2%
-- **This is the showcase test** demonstrating MoCaX's capabilities
-
----
+Check that the output includes MoCaX results. If the library cannot be loaded,
+the script reports only PyChebyshev results. The benchmark uses the same
+sample points for both implementations and a dividend-adjusted Vega reference.
 
 ## Usage Examples
 
@@ -463,7 +404,7 @@ OSError: libmocaxc.so: cannot open shared object file
 export LD_LIBRARY_PATH="$PWD/mocax_lib:$LD_LIBRARY_PATH"
 
 # Or use the helper script
-./run_mocax_test.sh
+./run_mocax_baseline.sh
 ```
 
 ### Issue 2: "ModuleNotFoundError: No module named 'mocaxpy'"
@@ -829,25 +770,14 @@ def evaluate(point):
 - **YouTube Channel**: youtube.com/mocax
 - **Textbook**: "Machine Learning for Risk Calculations" by I. Ruiz & M. Zeron (Wiley)
 
-### Academic Papers
+### Example code
 
-See `CHEBYSHEV_ACCELERATION.md` for 190+ pages of research including:
-- arXiv:1505.04648 - Parametric option pricing
-- arXiv:1805.00898 - Ultra-efficient risk calculations (40,000× speedup)
-- arXiv:1808.08221 - SIMM initial margin via tensors
-- arXiv:1902.04367 - Low-rank tensor approximations
-
-### Example Code
-
-- **This project**: `mocax_test.py` (comprehensive test suite)
-- **MoCaX Suite**: `MoCaXExamples/` (simple-example-py, sliding-example-py)
-- **Research**: `chebyshev_tensor_demo.py` (our tensor approach for comparison)
+- [MoCaX baseline](mocax_baseline.py)
+- [Matched comparison](compare_methods_time_accuracy.py)
 
 ### Related Documents
 
-- `MOCAX_5D_RESULTS.md` - Detailed results from 5D Black-Scholes test
-- `TENSOR_COMPARISON_SUMMARY.md` - Comparison of Chebyshev methods
-- `CHEBYSHEV_ACCELERATION.md` - Comprehensive research survey
+- [5D Black–Scholes benchmarks](docs/benchmarks.md) with the dividend-adjusted Vega reference
 - `CLAUDE.md` - Project documentation and architecture
 
 ---
@@ -865,7 +795,7 @@ cp libmocaxc.so mocax_lib/
 cp -r mocax_lib /path/to/your/project/
 cd /path/to/your/project
 export LD_LIBRARY_PATH="$PWD/mocax_lib:$LD_LIBRARY_PATH"
-./run_mocax_test.sh  # Verify installation
+./run_mocax_baseline.sh  # Verify installation
 ```
 
 ### Python Template
@@ -908,7 +838,7 @@ del mocax
 
 1. **Documentation**: Check the PDF manual first
 2. **Examples**: Study the example scripts
-3. **Test suite**: Run `mocax_test.py` to see working code
+3. **Baseline**: Run `./run_mocax_baseline.sh` to see working code
 4. **Website**: mocaxintelligence.org for updates
 
 ### Reporting Issues

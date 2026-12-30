@@ -1,13 +1,11 @@
 """Tests for ChebyshevSpline (Piecewise Chebyshev Interpolation)."""
 
 import math
-import pathlib
 
 import numpy as np
 import pytest
 
 from pychebyshev import ChebyshevApproximation, ChebyshevSpline
-
 
 # ---------------------------------------------------------------------------
 # Construction

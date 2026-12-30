@@ -194,9 +194,7 @@ def _extrude_tt_core(coeff_cores, dim_idx, lo, hi, n_new):
     # Determine the rank at the insertion point.
     # At boundary positions (0 or end), rank stays 1.
     # At interior positions, use the right rank of core dim_idx - 1.
-    if dim_idx == 0:
-        r_at = 1
-    elif dim_idx == len(coeff_cores):
+    if dim_idx == 0 or dim_idx == len(coeff_cores):
         r_at = 1
     else:
         r_at = coeff_cores[dim_idx - 1].shape[2]

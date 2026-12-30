@@ -13,7 +13,6 @@ from pychebyshev import (
 )
 from pychebyshev._sensitivity import _compute_sobol_from_coeffs
 
-
 # ============================================================================
 # T1: Sobol indices helper
 # ============================================================================

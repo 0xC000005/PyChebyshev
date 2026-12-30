@@ -6,8 +6,6 @@ import warnings
 
 import numpy as np
 import pytest
-
-from pychebyshev import ChebyshevApproximation
 from conftest import (
     _bs_call_delta,
     _bs_call_gamma,
@@ -17,6 +15,7 @@ from conftest import (
     sin_sum_3d,
 )
 
+from pychebyshev import ChebyshevApproximation
 
 # ---------------------------------------------------------------------------
 # 3D sin tests
@@ -492,8 +491,9 @@ class TestErrorEstimatePerDim:
         assert all(x >= 0 for x in per_dim)
 
     def test_per_dim_requires_build(self):
-        from pychebyshev import ChebyshevApproximation
         import math
+
+        from pychebyshev import ChebyshevApproximation
 
         cheb = ChebyshevApproximation(
             lambda x, _: math.sin(x[0]),

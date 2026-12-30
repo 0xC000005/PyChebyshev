@@ -9,10 +9,7 @@ import pytest
 from pychebyshev import (
     ChebyshevApproximation,
     ChebyshevTT,
-    Domain,
-    Ns,
 )
-
 
 # ============================================================================
 # T1: TT nodes() static method

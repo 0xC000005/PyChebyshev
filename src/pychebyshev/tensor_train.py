@@ -22,14 +22,13 @@ import os
 import pickle
 import time
 import warnings
-from typing import Callable, List, Tuple
+from collections.abc import Callable
 
 import numpy as np
 from numpy.polynomial.chebyshev import chebpts1
 from scipy.fft import dct, idct
 
 from pychebyshev._progress import _maybe_progress
-
 
 # ======================================================================
 # Module-level helpers
@@ -122,13 +121,13 @@ def _maxvol(A: np.ndarray, tol: float = 1.05, max_iters: int = 100) -> np.ndarra
 
 def _tt_cross(
     func: Callable,
-    grids: List[np.ndarray],
+    grids: list[np.ndarray],
     max_rank: int,
     tol: float,
     max_sweeps: int,
     verbose: bool | int,
     seed: int | None = None,
-) -> Tuple[List[np.ndarray], int]:
+) -> tuple[list[np.ndarray], int]:
     """Build TT cores from a callable via alternating TT-Cross.
 
     Uses the DMRG-style cross approximation algorithm with maxvol pivot
@@ -249,7 +248,7 @@ def _tt_cross(
     # Each row is a tuple of grid indices for dimensions k+1, ..., d-1.
     # These define which "columns" of the tensor unfolding the cross
     # approximation uses.
-    J_right: List[np.ndarray | None] = [None] * d
+    J_right: list[np.ndarray | None] = [None] * d
     for k in range(d - 1):
         rk = r[k + 1]
         n_right = d - k - 1
@@ -266,7 +265,7 @@ def _tt_cross(
     # Each row is a tuple of grid indices for dimensions 0, ..., k-1.
     # These define which "rows" of the tensor unfolding the cross
     # approximation uses.
-    J_left: List[np.ndarray | None] = [None] * d
+    J_left: list[np.ndarray | None] = [None] * d
     J_left[0] = np.zeros((1, 0), dtype=np.intp)
 
     # --- Best-cores tracking ---
@@ -542,11 +541,11 @@ def _tt_cross(
 
 def _tt_svd(
     func: Callable,
-    grids: List[np.ndarray],
+    grids: list[np.ndarray],
     max_rank: int,
     tol: float,
     verbose: bool,
-) -> Tuple[List[np.ndarray], int]:
+) -> tuple[list[np.ndarray], int]:
     """Build TT cores via SVD of the full tensor.
 
     Evaluates the function at **all** grid points ($O(n^d)$), constructs
@@ -639,7 +638,7 @@ def _tt_svd_from_tensor(
     tensor: np.ndarray,
     max_rank: int,
     tol: float,
-) -> List[np.ndarray]:
+) -> list[np.ndarray]:
     """TT-SVD decomposition of a precomputed dense tensor.
 
     Same sequential SVD algorithm as :func:`_tt_svd` but accepts a
@@ -737,7 +736,7 @@ def _orth_right_core(
 
 def _als_fixed_rank_sweeps(
     cores: list[np.ndarray],
-    evals_at: "Callable[[tuple[int, ...]], float]",
+    evals_at: Callable[[tuple[int, ...]], float],
     n_nodes: list[int],
     tolerance: float,
     max_iter: int,
@@ -1089,8 +1088,8 @@ class ChebyshevTT:
         self,
         function: Callable,
         num_dimensions: int,
-        domain: List[Tuple[float, float]],
-        n_nodes: List[int],
+        domain: list[tuple[float, float]],
+        n_nodes: list[int],
         max_rank: int = 10,
         tolerance: float = 1e-6,
         max_sweeps: int = 10,
@@ -1124,18 +1123,18 @@ class ChebyshevTT:
         self.max_derivative_order = max_derivative_order
 
         # Build-time state
-        self._coeff_cores: List[np.ndarray] | None = None
+        self._coeff_cores: list[np.ndarray] | None = None
         self._built: bool = False
         self.descriptor: str = ""
         self.additional_data = additional_data
-        self._tt_ranks: List[int] | None = None
+        self._tt_ranks: list[int] | None = None
         self._build_time: float = 0.0
         self._total_build_evals: int = 0
         self._cached_error_estimate: float | None = None
         self.method: str | None = None
         # Dimension order: _dim_order[k] = original dim index stored at TT position k.
         # Identity by default; set by with_auto_order() for permuted builds.
-        self._dim_order: List[int] = list(range(num_dimensions))
+        self._dim_order: list[int] = list(range(num_dimensions))
 
     def build(
         self,
@@ -1435,7 +1434,7 @@ class ChebyshevTT:
         ]
         self._cached_error_estimate = None
 
-    def inner_product(self, other: "ChebyshevTT") -> float:
+    def inner_product(self, other: ChebyshevTT) -> float:
         """Frobenius inner product of the Chebyshev coefficient tensors of two TTs.
 
         Because ``_coeff_cores`` stores Chebyshev expansion coefficients
@@ -1504,9 +1503,9 @@ class ChebyshevTT:
 
     def integrate(
         self,
-        dims: "List[int] | int | None" = None,
-        bounds: "List[tuple] | tuple | None" = None,
-    ) -> "float | ChebyshevTT":
+        dims: list[int] | int | None = None,
+        bounds: list[tuple] | tuple | None = None,
+    ) -> float | ChebyshevTT:
         """Integrate the TT-approximated function over selected dimensions.
 
         Parameters
@@ -1947,8 +1946,8 @@ class ChebyshevTT:
         self._check_built()
 
         from pychebyshev._extrude_slice import (
-            _normalize_extrusion_params,
             _extrude_tt_core,
+            _normalize_extrusion_params,
         )
 
         norm_params = _normalize_extrusion_params(params, self.num_dimensions)
@@ -2039,8 +2038,8 @@ class ChebyshevTT:
         self._check_built()
 
         from pychebyshev._extrude_slice import (
-            _normalize_slicing_params,
             _make_nodes_for_dim,
+            _normalize_slicing_params,
             _slice_tt_core,
         )
 
@@ -2124,7 +2123,7 @@ class ChebyshevTT:
         obj._dim_order = result_dim_order
         return obj
 
-    def eval(self, point: List[float]) -> float:
+    def eval(self, point: list[float]) -> float:
         """Evaluate at a single point via TT inner product.
 
         Computes the Chebyshev interpolant value at an arbitrary point by
@@ -2171,8 +2170,8 @@ class ChebyshevTT:
 
     def _eval_storage_frame(
         self,
-        point_storage: List[float],
-        derivative_order_storage: List[int],
+        point_storage: list[float],
+        derivative_order_storage: list[int],
     ) -> float:
         """Evaluate at a single point assuming storage-frame inputs.
 
@@ -2265,8 +2264,8 @@ class ChebyshevTT:
         return result[:, 0, 0]
 
     def eval_multi(
-        self, point: List[float], derivative_orders: List[List[int]]
-    ) -> List[float]:
+        self, point: list[float], derivative_orders: list[list[int]]
+    ) -> list[float]:
         """Evaluate with finite-difference derivatives at a single point.
 
         Uses central finite differences. The first entry in
@@ -2319,7 +2318,7 @@ class ChebyshevTT:
             for d_storage in derivs_storage
         ]
 
-    def _fd_derivative(self, point: List[float], deriv_order: List[int]) -> float:
+    def _fd_derivative(self, point: list[float], deriv_order: list[int]) -> float:
         """Compute a single derivative via central finite differences.
 
         Parameters
@@ -2358,7 +2357,7 @@ class ChebyshevTT:
         a, b = self.domain[d]
         return (b - a) * 1e-4
 
-    def _nudge_point(self, point: List[float], d: int, h: float) -> List[float]:
+    def _nudge_point(self, point: list[float], d: int, h: float) -> list[float]:
         """Nudge point away from domain boundary if needed."""
         pt = list(point)
         a, b = self.domain[d]
@@ -2369,7 +2368,7 @@ class ChebyshevTT:
             pt[d] = b - needed
         return pt
 
-    def _fd_single_dim(self, point: List[float], d: int, order: int) -> float:
+    def _fd_single_dim(self, point: list[float], d: int, order: int) -> float:
         """Central FD for a single dimension.
 
         Operates entirely in storage frame: ``point`` is assumed already
@@ -2402,7 +2401,7 @@ class ChebyshevTT:
         else:
             raise ValueError(f"Derivative order {order} not supported (use 1 or 2)")
 
-    def _fd_cross_deriv(self, point: List[float], d1: int, d2: int) -> float:
+    def _fd_cross_deriv(self, point: list[float], d1: int, d2: int) -> float:
         """Central FD for mixed partial d^2f / dx_{d1} dx_{d2}.
 
         Operates entirely in storage frame.
@@ -2413,7 +2412,7 @@ class ChebyshevTT:
         pt = self._nudge_point(pt, d2, h2)
         zero = [0] * self.num_dimensions
 
-        def make_pt(delta1: float, delta2: float) -> List[float]:
+        def make_pt(delta1: float, delta2: float) -> list[float]:
             p = list(pt)
             p[d1] += delta1
             p[d2] += delta2
@@ -2426,7 +2425,7 @@ class ChebyshevTT:
         return (f_pp - f_pm - f_mp + f_mm) / (4.0 * h1 * h2)
 
     def _fd_nested(
-        self, point: List[float], active_dims: List[Tuple[int, int]]
+        self, point: list[float], active_dims: list[tuple[int, int]]
     ) -> float:
         """Nested FD for higher-order or multi-dimensional derivatives.
 
@@ -2508,7 +2507,7 @@ class ChebyshevTT:
     # ------------------------------------------------------------------
 
     @property
-    def tt_ranks(self) -> List[int]:
+    def tt_ranks(self) -> list[int]:
         """TT ranks [1, r_1, r_2, ..., r_{d-1}, 1].
 
         Returns
@@ -2556,7 +2555,7 @@ class ChebyshevTT:
         return self._total_build_evals
 
     @property
-    def dim_order(self) -> List[int]:
+    def dim_order(self) -> list[int]:
         """Permutation of original dimension indices applied at construction.
 
         ``dim_order[k]`` is the original dimension index stored at TT position
@@ -2578,7 +2577,7 @@ class ChebyshevTT:
         *,
         max_rank=None,
         tolerance=None,
-    ) -> "ChebyshevTT":
+    ) -> ChebyshevTT:
         """Return a new TT whose storage permutation matches ``new_order``.
 
         Implements the realignment via TT-swap (adjacent-axis SVDs in
@@ -2799,7 +2798,7 @@ class ChebyshevTT:
                             for u in range(self.num_dimensions)]
         return np.stack([g.ravel() for g in user_frame_grids], axis=-1).astype(np.float64)
 
-    def clone(self) -> "ChebyshevTT":
+    def clone(self) -> ChebyshevTT:
         """Return an independent deep copy of this interpolant.
 
         All mutable state (TT cores, descriptor, additional_data) is
@@ -2879,7 +2878,7 @@ class ChebyshevTT:
         max_derivative_order: int = 2,
         additional_data=None,
         descriptor: str = "",
-    ) -> "ChebyshevTT":
+    ) -> ChebyshevTT:
         """Build a TT interpolant directly from a precomputed dense tensor.
 
         Skips TT-Cross — runs TT-SVD compression on the supplied dense
@@ -2978,7 +2977,7 @@ class ChebyshevTT:
         additional_data=None,
         n_trials: int = 5,
         method: str = "greedy_swap",
-    ) -> "ChebyshevTT":
+    ) -> ChebyshevTT:
         """Build a TT, trying multiple dim orderings, returning the lowest-rank result.
 
         TT-Cross compression depends on the order in which dimensions are
@@ -3183,7 +3182,7 @@ class ChebyshevTT:
             pickle.dump(self, f, protocol=pickle.HIGHEST_PROTOCOL)
 
     @classmethod
-    def load(cls, path: str | os.PathLike) -> "ChebyshevTT":
+    def load(cls, path: str | os.PathLike) -> ChebyshevTT:
         """Load a previously saved TT interpolant from a file.
 
         The loaded object can evaluate immediately; no rebuild is needed.
@@ -3212,7 +3211,7 @@ class ChebyshevTT:
             trust.**
         """
         with open(os.fspath(path), "rb") as f:
-            obj = pickle.load(f)  # noqa: S301
+            obj = pickle.load(f)
         if not isinstance(obj, cls):
             raise TypeError(
                 f"Expected a {cls.__name__} instance, got {type(obj).__name__}"
@@ -3318,7 +3317,7 @@ class ChebyshevTT:
                 "self.reorder(other.dim_order)) to align before adding/subtracting."
             )
 
-    def __add__(self, other: "ChebyshevTT") -> "ChebyshevTT":
+    def __add__(self, other: ChebyshevTT) -> ChebyshevTT:
         """Sum two TTs via block-diagonal core stacking + TT-SVD rounding.
 
         Block-diagonal stacking gives an exact TT representation of the sum,
@@ -3359,7 +3358,7 @@ class ChebyshevTT:
         obj._dim_order = list(self._dim_order)
         return obj
 
-    def __neg__(self) -> "ChebyshevTT":
+    def __neg__(self) -> ChebyshevTT:
         """Return the negation of this TT (scale one core by -1)."""
         self._check_built()
         new_cores = [c.copy() for c in self._coeff_cores]
@@ -3386,11 +3385,11 @@ class ChebyshevTT:
         obj._dim_order = list(self._dim_order)
         return obj
 
-    def __sub__(self, other: "ChebyshevTT") -> "ChebyshevTT":
+    def __sub__(self, other: ChebyshevTT) -> ChebyshevTT:
         """Difference of two TTs: ``self + (-other)``."""
         return self + (-other)
 
-    def __mul__(self, scalar) -> "ChebyshevTT":
+    def __mul__(self, scalar) -> ChebyshevTT:
         """Scale this TT by a scalar (leftmost core is multiplied)."""
         from pychebyshev._algebra import _is_scalar
 
@@ -3425,11 +3424,11 @@ class ChebyshevTT:
         obj._dim_order = list(self._dim_order)
         return obj
 
-    def __rmul__(self, scalar) -> "ChebyshevTT":
+    def __rmul__(self, scalar) -> ChebyshevTT:
         """Support ``scalar * tt`` (commutative scalar multiplication)."""
         return self.__mul__(scalar)
 
-    def __truediv__(self, scalar) -> "ChebyshevTT":
+    def __truediv__(self, scalar) -> ChebyshevTT:
         """Divide this TT by a scalar: equivalent to ``self * (1/scalar)``."""
         from pychebyshev._algebra import _is_scalar
 
@@ -3441,19 +3440,19 @@ class ChebyshevTT:
             raise ZeroDivisionError("division by zero")
         return self.__mul__(1.0 / float(scalar))
 
-    def __iadd__(self, other) -> "ChebyshevTT":
+    def __iadd__(self, other) -> ChebyshevTT:
         """In-place addition: ``tt += other`` (returns new object)."""
         return self + other
 
-    def __isub__(self, other) -> "ChebyshevTT":
+    def __isub__(self, other) -> ChebyshevTT:
         """In-place subtraction: ``tt -= other`` (returns new object)."""
         return self - other
 
-    def __imul__(self, scalar) -> "ChebyshevTT":
+    def __imul__(self, scalar) -> ChebyshevTT:
         """In-place scalar multiplication: ``tt *= scalar`` (returns new object)."""
         return self * scalar
 
-    def __itruediv__(self, scalar) -> "ChebyshevTT":
+    def __itruediv__(self, scalar) -> ChebyshevTT:
         """In-place scalar division: ``tt /= scalar`` (returns new object)."""
         return self / scalar
 

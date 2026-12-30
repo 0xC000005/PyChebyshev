@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
 import pytest
 
 from pychebyshev import ChebyshevApproximation, ChebyshevSpline
-
 
 # ======================================================================
 # TestIntegrateApprox

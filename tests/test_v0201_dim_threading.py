@@ -652,6 +652,7 @@ class TestEvalMultiNoDimOrderMutation:
         """Source-level check: the body of eval_multi contains no
         'self._dim_order = ' assignment."""
         import inspect
+
         from pychebyshev.tensor_train import ChebyshevTT
 
         source = inspect.getsource(ChebyshevTT.eval_multi)
