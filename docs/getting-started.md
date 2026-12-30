@@ -13,7 +13,7 @@ pip install pychebyshev
 ```bash
 git clone https://github.com/0xC000005/PyChebyshev.git
 cd PyChebyshev
-pip install -e ".[dev]"
+uv sync
 ```
 
 ## Quick Start

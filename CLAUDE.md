@@ -161,7 +161,7 @@ Not part of the library. Compare Chebyshev barycentric against alternative metho
 
 - `test.yml` — pytest on Python 3.10-3.13 (triggers on push/PR to main)
 - `publish.yml` — `uv build && uv publish` via OIDC trusted publishing (triggers on GitHub release creation)
-- `dependabot-automerge.yml` — auto-approves and merges Dependabot patch/minor version bumps
+- `dependabot-automerge.yml` — auto-merges Dependabot patch/minor version bumps
 
 ### Docs (`docs/`)
 
@@ -173,11 +173,11 @@ MkDocs + Material theme, deployed to GitHub Pages. KaTeX for math rendering, mkd
 - **Python >=3.10**: Uses `from __future__ import annotations` for modern type hints.
 - **Core deps are only numpy and scipy**: pytest, matplotlib, blackscholes etc. belong in dev/optional groups only.
 - **README images must use absolute GitHub URLs**: PyPI renders README but can't serve local files. Use `https://raw.githubusercontent.com/0xC000005/PyChebyshev/main/...` for all `<img src>`.
-- **Version in two places**: `pyproject.toml` and `src/pychebyshev/_version.py` must stay in sync.
+- **Version in one place**: `src/pychebyshev/_version.py`; `pyproject.toml` reads it at build time.
 
 ## Release Process
 
-1. Bump version in `pyproject.toml` and `src/pychebyshev/_version.py`
+1. Bump version in `src/pychebyshev/_version.py`
 2. Update `CHANGELOG.md`
 3. Commit, push to main
 4. `gh release create vX.Y.Z` — triggers publish workflow → PyPI

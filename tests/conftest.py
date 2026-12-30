@@ -83,7 +83,7 @@ def cheb_bs_3d():
     return cheb
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def cheb_bs_5d():
     """Pre-built 5D Black-Scholes V(S, K, T, sigma, r) interpolant."""
     q = 0.02

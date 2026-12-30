@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "pychebyshev"
-version = "0.21.1"
+dynamic = ["version"]
 description = "Fast multi-dimensional Chebyshev tensor interpolation with analytical derivatives"
 readme = "README.md"
 license = {text = "MIT"}
@@ -36,22 +36,17 @@ dependencies = [
 [project.optional-dependencies]
 viz = ["matplotlib>=3.5", "tqdm>=4.60"]
 jit = ["numba>=0.60"]  # Deprecated: vectorized_eval() via BLAS is ~150x faster than JIT fast_eval()
-dev = [
-    "blackscholes>=0.2.0",
-    "matplotlib>=3.10",
-    "pytest>=8.0",
-    "ruff>=0.4",
-    "tqdm>=4.60",
-]
-docs = [
-    "mkdocs-material>=9.5",
-    "mkdocstrings[python]>=0.24",
-]
 
 [project.urls]
 Homepage = "https://github.com/0xC000005/PyChebyshev"
 Documentation = "https://0xC000005.github.io/PyChebyshev"
 Repository = "https://github.com/0xC000005/PyChebyshev"
+
+[tool.hatch.version]
+path = "src/pychebyshev/_version.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pychebyshev"]
@@ -65,8 +60,11 @@ target-version = "py310"
 [dependency-groups]
 dev = [
     "blackscholes>=0.2.0",
+    "matplotlib>=3.10",
     "mkdocs-material>=9.7.1",
     "mkdocstrings[python]>=1.0.3",
     "pytest>=8.4.2",
     "pytest-cov>=7.0.0",
+    "ruff>=0.4",
+    "tqdm>=4.60",
 ]
