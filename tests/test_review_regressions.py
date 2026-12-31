@@ -64,3 +64,24 @@ def test_binary_save_respects_existing_permissions(tmp_path, mode):
     else:
         a.save(path, format="binary")
     assert stat.S_IMODE(path.stat().st_mode) == mode
+
+
+@pytest.mark.parametrize("lo, hi", [(0, 1e-6), (-1e8, 1e8)])
+def test_scaled_weights_keep_high_order_grids_finite(lo, hi):
+    a = ChebyshevApproximation(
+        lambda p, _: math.exp((p[0] - lo) / (hi - lo)), 1, [[lo, hi]], [150]
+    )
+    a.build(verbose=False)
+    assert np.all(np.isfinite(a.weights[0]) & (a.weights[0] != 0))
+    assert a.eval([lo + (hi - lo) / 4], [0]) == pytest.approx(math.exp(0.25), abs=1e-12)
+
+
+def test_tensor_train_slice_uses_stored_timestamp_grid():
+    t = ChebyshevTT(
+        lambda p, _: math.exp(-1.5 * (p[0] - EPOCH)) + p[1],
+        2,
+        [[EPOCH, EPOCH + 1], [-1, 1]],
+        [16, 4],
+    )
+    t.build(method="svd", verbose=False)
+    assert t.slice((0, EPOCH)).eval([0.25]) == pytest.approx(1.25, abs=1e-12)

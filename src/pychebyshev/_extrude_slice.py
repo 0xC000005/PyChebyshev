@@ -135,7 +135,7 @@ def _slice_tt_core(coeff_cores, dim_idx, value, lo, hi, nodes):
         # Fast path: value coincides with a node — exact pick
         M = value_core[:, exact_idx, :]  # shape (r_left, r_right)
     else:
-        bary_w = _root_weights(len(nodes))
+        bary_w = _root_weights(nodes)
         w_over_diff = bary_w / diff
         w_norm = w_over_diff / np.sum(w_over_diff)
         # Contract along node dimension: M[r,s] = sum_j w_norm[j] * value_core[r,j,s]

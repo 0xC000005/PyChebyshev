@@ -41,21 +41,22 @@ tt = ChebyshevTT(
     n_nodes=[11, 11, 11, 11, 11],
     max_rank=15,
 )
-tt.build()
+tt.build(seed=42)
 price = tt.eval([100, 100, 1.0, 0.25, 0.05])
 print(f"TT price: {price:.6f}")
 ```
 
-After building, `print(tt)` shows a summary including TT ranks and compression ratio:
+The quick start uses zero dividends. This sample output from `print(tt)`
+uses Python 3.13. Timings and pivot choices can vary across machines.
 
 ```
 ChebyshevTT (5D, built)
   Nodes:       [11, 11, 11, 11, 11]
-  TT ranks:    [1, 11, 11, 11, 7, 1]
-  Compression: 161,051 -> 3,707 elements (43.4x)
-  Build:       0.351s (7,419 function evals)
+  TT ranks:    [1, 11, 15, 15, 8, 1]
+  Compression: 161,051 -> 5,819 elements (27.7x)
+  Build:       1.017s (18,777 function evals)
   Domain:      [80, 120] x [90, 110] x [0.25, 1.0] x [0.15, 0.35] x [0.01, 0.08]
-  Error est:   1.23e-06
+  Error est:   1.86e-01
 ```
 
 ## How It Works
@@ -85,7 +86,7 @@ Oseledets 2011) evaluates at strategically selected grid points.
 For 5D with $n = 11$ and `max_rank=15`:
 
 - Full tensor: **161,051** evaluations
-- TT-Cross: **~7,400** unique evaluations (**21.7x fewer**)
+- TT-Cross: **18,777** unique evaluations (11.7% of the full grid)
 
 The algorithm performs alternating sweeps:
 
@@ -231,8 +232,7 @@ reduce function evaluations by **10--20x** compared to a naive implementation.
 Function evaluations are cached in a dictionary keyed by the grid index tuple.
 When the same grid point is needed again -- whether during the R$\to$L sweep
 of the same iteration, or in subsequent sweeps -- the cached value is returned
-instantly. This is the single largest optimization: for 5D Black-Scholes with
-`max_rank=15`, caching reduces evaluations from ~85,000 to ~7,400.
+without another call to the pricing function.
 
 ### Per-mode rank caps
 
@@ -248,9 +248,8 @@ Instead of always using `max_rank` columns from a QR decomposition, the cross
 matrix is decomposed via SVD. Singular values below `min(1e-12, tolerance) * sigma_max`
 are dropped, so dimensions where the function has low effective rank naturally
 get smaller cores. For the 5D Black-Scholes example, this produces adaptive ranks
-`[1, 11, 11, 11, 7, 1]` instead of a uniform `[1, 11, 11, 11, 11, 1]` -- the
-last bond only needs rank 7 because the interest rate dimension has simpler
-structure.
+`[1, 11, 15, 15, 8, 1]`. The first and last interior ranks cannot exceed 11.
+The middle two can reach the requested cap of 15.
 
 ### Best-cores tracking
 
@@ -313,21 +312,23 @@ capture. Higher rank means more accurate, but more expensive to build and store.
     large, increase to 15 or 20. Smooth functions like Black-Scholes options
     typically converge well with ranks of 5--15.
 
-The table below shows how `max_rank` affects the 5D Black-Scholes approximation
-(11 nodes per dimension, `seed=42`):
+The quick start uses 11 nodes per dimension and build seed 42. The
+table gives the largest absolute price error against `black_scholes_5d`
+on 50 held-out points generated with
+`np.random.default_rng(42).uniform([80,90,.25,.15,.01], [120,110,1,.35,.08], (50,5))`.
 
-| `max_rank` | Unique evals | Max price error | TT ranks |
-|------------|-------------|-----------------|----------|
-| 8 | ~4,500 | 0.58% | [1, 8, 8, 8, 6, 1] |
-| 10 | ~7,500 | 0.09% | [1, 10, 10, 10, 7, 1] |
-| 15 | ~7,400 | 0.19% | [1, 11, 11, 11, 7, 1] |
+| `max_rank` | Unique evals | Max absolute price error | TT ranks |
+|------------|-------------|--------------------------|----------|
+| 8 | 4,797 | 0.0101233 | [1, 8, 8, 8, 7, 1] |
+| 10 | 6,738 | 0.0032940 | [1, 10, 10, 10, 7, 1] |
+| 15 | 18,777 | 0.0001372 | [1, 11, 15, 15, 8, 1] |
 
-Note that `max_rank=15` and `max_rank=10` use a similar number of evaluations
-because per-mode rank caps limit interior ranks to at most $n = 11$.
+The trailing-core diagnostic in the printed summary measures a different
+quantity from the observed price error. Check held-out prices directly.
 
 ### `tolerance`
 
-The convergence tolerance for TT-Cross. The algorithm checks relative error
+TT-Cross requires a finite, positive convergence tolerance. Zero raises `ValueError`. The algorithm checks relative error
 on a fixed set of grid points after each half-sweep. When the error drops below this
 threshold, iteration stops. The default `1e-6` is appropriate for most problems.
 
@@ -448,48 +449,10 @@ constructed:
 | **Eval implementation** | Vectorized NumPy (einsum, BLAS) | Python loops + deep copies |
 | **Coefficient cores** | Pre-computed via DCT-II | Recomputed on every eval call |
 
-The following benchmarks are from 5D Black-Scholes $V(S, K, T, \sigma, r)$ with
-11 Chebyshev nodes per dimension, dividend yield $q = 0.02$.
-
-#### Build comparison
-
-| Metric | PyChebyshev | MoCaX |
-|--------|-------------|-------|
-| Build time | 0.35s | 5.73s |
-| Function evaluations | 7,419 | 8,000 |
-
-PyChebyshev uses slightly fewer evaluations (TT-Cross adaptively selects the
-most informative points) and builds **16x faster** (no Python-level ALS
-optimization loop).
-
-#### Accuracy (50 random test points)
-
-| Metric | PyChebyshev | MoCaX |
-|--------|-------------|-------|
-| Mean price error | 0.002% | 0.093% |
-| Max price error | 0.014% | 0.712% |
-| Median price error | 0.001% | 0.045% |
-
-PyChebyshev is **40--50x more accurate** at comparable evaluation budgets.
-
-#### Evaluation speed (1000 random points)
-
-| Method | PyChebyshev | MoCaX |
-|--------|-------------|-------|
-| Single eval | 0.065 ms/query | -- |
-| Batch eval | 0.004 ms/query | 0.246 ms/query |
-
-PyChebyshev batch evaluation is **58x faster** than MoCaX.
-
-#### Greeks accuracy (10 scenarios vs analytical)
-
-| Greek | PyChebyshev avg error | MoCaX avg error |
-|-------|-----------------------|-----------------|
-| Delta | 0.029% | 0.379% |
-| Gamma | 0.019% | 1.604% |
-
-Both use central finite differences. PyChebyshev's advantage comes from its
-more accurate underlying interpolant.
+The [benchmark results](../benchmarks.md#tensor-train-tt-vs-mocax-extend)
+use a dividend yield of 0.02. This changes the function and the samples
+selected by TT-Cross. The seeded benchmark used 17,567 evaluations, while
+the zero-dividend quick start used 18,777.
 
 ### Reproducing the comparison
 
@@ -508,7 +471,7 @@ repository root.
 
 !!! note "MoCaX results are nondeterministic"
     MoCaX uses a random subgrid for its ALS optimization, so its accuracy
-    varies between runs. The numbers above are representative of typical runs.
+    varies between runs. The benchmark page identifies the historical MoCaX run.
 
 ## Comparison with Other PyChebyshev Methods
 

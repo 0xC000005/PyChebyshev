@@ -49,12 +49,21 @@ def compute_barycentric_weights(nodes: np.ndarray) -> np.ndarray:
     return weights
 
 
-def _root_weights(n: int) -> np.ndarray:
-    """Weights for ascending first-kind roots on any affine interval."""
-    # 1/T_n'(cos(theta_j)) is proportional to (-1)^j sin(theta_j).
-    # The interval scale and a common sign cancel in all weight ratios.
-    j = np.arange(n)
-    weights = np.sin(np.pi * (np.minimum(j, n - 1 - j) + 0.5) / n)
+def _root_weights(nodes: np.ndarray) -> np.ndarray:
+    """Barycentric weights for the stored (rounded) first-kind grid."""
+    if len(nodes) == 1:
+        return np.ones(1)
+    if np.any(np.diff(nodes) == 0):
+        raise ValueError("Grid nodes coincide at double precision.")
+    # The ideal sine weights lose accuracy when a large offset rounds the
+    # roots. Scale the span to four and accumulate products in log space.
+    span = nodes[-1] - nodes[0]
+    logs = np.empty(len(nodes))
+    for i, x in enumerate(nodes):
+        distances = 4 * (np.abs(x - nodes) / span)
+        distances[i] = 1
+        logs[i] = -np.log(distances).sum()
+    weights = np.exp(logs - logs.max())
     weights[1::2] *= -1
     return weights
 
@@ -488,7 +497,7 @@ class ChebyshevApproximation:
 
         self.weights = []
         for d in range(self.num_dimensions):
-            self.weights.append(_root_weights(len(self.nodes[d])))
+            self.weights.append(_root_weights(self.nodes[d]))
 
         self.diff_matrices = []
         for d in range(self.num_dimensions):
@@ -783,7 +792,7 @@ class ChebyshevApproximation:
         # Step 2: Pre-compute barycentric weights
         self.weights = []
         for d in range(self.num_dimensions):
-            self.weights.append(_root_weights(len(self.nodes[d])))
+            self.weights.append(_root_weights(self.nodes[d]))
 
         # Step 3: Pre-compute differentiation matrices
         self.diff_matrices = []
@@ -1998,7 +2007,7 @@ class ChebyshevApproximation:
         # Barycentric weights
         obj.weights = []
         for d in range(num_dimensions):
-            obj.weights.append(_root_weights(len(obj.nodes[d])))
+            obj.weights.append(_root_weights(obj.nodes[d]))
 
         # Differentiation matrices
         obj.diff_matrices = []
@@ -2119,7 +2128,7 @@ class ChebyshevApproximation:
         for dim_idx, (lo, hi), n in sorted_params:
             tensor = _extrude_tensor(tensor, dim_idx, n)
             new_nodes = _make_nodes_for_dim(lo, hi, n)
-            new_weights = _root_weights(len(new_nodes))
+            new_weights = _root_weights(new_nodes)
             new_diff_mat = compute_differentiation_matrix(new_nodes, new_weights)
             nodes.insert(dim_idx, new_nodes)
             weights.insert(dim_idx, new_weights)

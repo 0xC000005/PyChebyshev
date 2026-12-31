@@ -14,10 +14,23 @@ TESTS = (
     "kernel_references",
     "cross_acceptance",
     "convergence",
+    "review_regressions",
 )
 
 # Each edit must be unique and fail the named reference test.
 MUTATIONS = [
+    (
+        "barycentric",
+        "weights = np.exp(logs - logs.max())",
+        "weights = np.sin(np.pi * (np.arange(len(nodes)) + 0.5) / len(nodes))",
+        "timestamp_grid_reproduces_exponential",
+    ),
+    (
+        "_binary",
+        "temp.chmod(mode)",
+        "temp.chmod(mode & 0o644)",
+        "binary_save_respects_existing_permissions",
+    ),
     (
         "tensor_train",
         "else range(d - 1, -1, -1)",

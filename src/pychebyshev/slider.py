@@ -680,7 +680,7 @@ class ChebyshevSlider:
 
             # Create new 1-dim slide: constant at pivot_value
             new_nodes = _make_nodes_for_dim(lo, hi, n)
-            new_weights = _root_weights(len(new_nodes))
+            new_weights = _root_weights(new_nodes)
             new_diff_mat = compute_differentiation_matrix(new_nodes, new_weights)
             new_tensor = np.full(n, self.pivot_value)
 

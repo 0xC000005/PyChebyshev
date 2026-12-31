@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- TT-Cross requires a finite, positive tolerance. Passing `tolerance=0`
+  now raises `ValueError` during the cross build.
+
 - **Compatibility change.** Arithmetic and TT inner products now use the same
   scale- and width-dependent domain comparison. Reuse identical bounds when
   building models to combine. Previously accepted grid shifts may now raise an
@@ -41,12 +44,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Adaptive builds check capped axes and multi-axis aliasing, reject invalid
   mixed node counts and include validation calls in the reported cost.
 - Binary saves reject non-finite tensor values and replace the destination
-  only after the complete file has been written and closed.
+  only after the complete file has been written and closed. Saves refuse
+  read-only targets and preserve existing Unix access bits.
 - Failed adaptive validation clears the unfinished fit. Dense and spline
   constructors reject invalid refinement thresholds and non-integer caps.
 - Tensor-train extrusion rejects non-finite interval endpoints.
-- Barycentric interpolation on first-kind roots uses scale-independent
-  weights, avoiding non-finite values on wide and narrow intervals.
+- Barycentric weights use scaled distances between the stored nodes.
+  This preserves values and derivatives on short intervals far from zero
+  and avoids overflowing products on very wide or narrow intervals.
 - TT-Cross compares candidates on a fixed set, keeps small improvements
   and checks every entry on grids of up to 64 points. Larger grids use a
   second sample for verification. Inspect `tt.cross_diagnostics` for residuals and stop reason.
