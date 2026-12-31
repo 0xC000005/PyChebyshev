@@ -145,7 +145,7 @@ points = np.random.uniform(-1, 1, (1000, 5))
 vals = tt.eval_batch(points)
 ```
 
-> **Note:** `ChebyshevTT` uses finite differences for derivatives (not analytical spectral differentiation). First-order Greeks are typically accurate to ~0.03%; see the [docs](https://0xc000005.github.io/PyChebyshev/user-guide/tensor-train/#derivatives-via-finite-differences) for details.
+> **Note:** `ChebyshevTT` derivatives are exact for the fitted interpolant, up to order 2 per dimension. See the [docs](https://0xc000005.github.io/PyChebyshev/user-guide/tensor-train/#derivatives) for details.
 
 ### Separable Functions (Sliding Technique)
 
@@ -179,7 +179,7 @@ PyChebyshev uses **Chebyshev tensor interpolation** to pre-compute fast approxim
 |-------|----------|-----------|-----------|-------------|
 | `ChebyshevApproximation` | Full tensor + barycentric weights | $n^d$ evals | $O(d \cdot n)$ via BLAS GEMV | Analytical (spectral) |
 | `ChebyshevSpline` | Piecewise Chebyshev at knots | $\text{pieces} \times n^d$ evals | $O(d \cdot n)$ via BLAS GEMV | Analytical (per piece) |
-| `ChebyshevTT` | TT-Cross + maxvol pivoting | $O(d \cdot n \cdot r^2)$ evals | $O(d \cdot n \cdot r^2)$ via einsum | Finite differences |
+| `ChebyshevTT` | TT-Cross + maxvol pivoting | $O(d \cdot n \cdot r^2)$ evals | $O(d \cdot n \cdot r^2)$ via einsum | Analytical, up to order 2 per dimension |
 | `ChebyshevSlider` | Additive decomposition into slides | Sum of slide grids | Sum of per-slide evals | Analytical (per-slide) |
 
 ### Key ideas

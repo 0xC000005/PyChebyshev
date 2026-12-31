@@ -16,7 +16,7 @@ def test_row_swaps_recover_independent_directions():
     assert abs(np.linalg.det(a[_maxvol(a)])) == pytest.approx(308)
 
 
-def test_mixed_partials_use_both_step_sizes():
+def test_mixed_partials_use_both_domain_scales():
     # For x²y + 3xy² the derivatives are 2x + 6y, 2 and 6.
     fit = ChebyshevTT(
         lambda p, _: p[0] * p[1] * (p[0] + 3 * p[1]),
@@ -26,7 +26,4 @@ def test_mixed_partials_use_both_step_sizes():
     )
     fit.build(method="svd", verbose=False)
     dxdy, dxxy, dxyy = fit.eval_multi([0.25, -0.25], [[1, 1], [2, 1], [1, 2]])
-    assert dxdy == pytest.approx(-1, abs=1e-6)
-    # Nested third differences amplify roundoff by the inverse step product.
-    assert dxxy == pytest.approx(2, abs=1e-3)
-    assert dxyy == pytest.approx(6, abs=1e-3)
+    assert [dxdy, dxxy, dxyy] == pytest.approx([-1, 2, 6], abs=1e-12)

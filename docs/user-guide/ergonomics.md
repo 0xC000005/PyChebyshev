@@ -61,8 +61,8 @@ vega  = cheb.eval(point, derivative_id=vega_id)
 ```
 
 Available on `ChebyshevApproximation`, `ChebyshevSpline`, and `ChebyshevSlider`
-(not on `ChebyshevTT` — TT uses finite differences and has no
-`derivative_order` arg in its `eval`).
+(not on `ChebyshevTT`, whose `eval` has no `derivative_order` argument; use
+`eval_multi`).
 
 `eval(..., derivative_order=..., derivative_id=...)` requires exactly one of
 the two; both → `ValueError`, neither → `ValueError`, unknown id → `KeyError`.
