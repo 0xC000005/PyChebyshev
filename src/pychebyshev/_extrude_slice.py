@@ -82,13 +82,11 @@ def _slice_tensor(tensor, axis, nodes, weights, value):
     If value coincides with a node, use np.take (exact).
     Otherwise use barycentric formula: tensordot with normalized weights.
     """
-    diff = value - nodes
-    exact_idx = np.argmin(np.abs(diff))
-    if diff[exact_idx] == 0:
-        return np.take(tensor, exact_idx, axis=axis)
+    from pychebyshev.barycentric import _interpolation_basis
 
-    w_over_diff = weights / diff
-    w_norm = w_over_diff / np.sum(w_over_diff)
+    exact_idx, w_norm = _interpolation_basis(value, nodes, weights)
+    if exact_idx is not None:
+        return np.take(tensor, exact_idx, axis=axis)
     return np.tensordot(tensor, w_norm, axes=([axis], [0]))
 
 
@@ -123,21 +121,16 @@ def _slice_tt_core(coeff_cores, dim_idx, value, lo, hi, nodes):
         New cores list with the sliced core removed and its contribution
         absorbed into a neighbor.
     """
-    from pychebyshev.barycentric import _root_weights
+    from pychebyshev.barycentric import _interpolation_basis
     from pychebyshev.tensor_train import _coeff_core_to_value_core
 
     coeff_core = coeff_cores[dim_idx]
     value_core = _coeff_core_to_value_core(coeff_core)  # shape (r_left, n, r_right)
 
-    diff = value - nodes
-    exact_idx = int(np.argmin(np.abs(diff)))
-    if diff[exact_idx] == 0:
-        # Fast path: value coincides with a node — exact pick
-        M = value_core[:, exact_idx, :]  # shape (r_left, r_right)
+    exact_idx, w_norm = _interpolation_basis(value, nodes)
+    if exact_idx is not None:
+        M = value_core[:, exact_idx, :]
     else:
-        bary_w = _root_weights(nodes)
-        w_over_diff = bary_w / diff
-        w_norm = w_over_diff / np.sum(w_over_diff)
         # Contract along node dimension: M[r,s] = sum_j w_norm[j] * value_core[r,j,s]
         M = np.einsum("rjs,j->rs", value_core, w_norm)  # shape (r_left, r_right)
 

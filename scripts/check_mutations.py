@@ -190,9 +190,15 @@ MUTATIONS = [
     ),
     (
         "barycentric",
-        "if np.any(diffs == 0):",
-        "if np.any(diffs < 1e-14):",
+        "if distance == 0:",
+        "if distance < 1e-14:",
         "narrow_interval_resolves_distinct_coordinates",
+    ),
+    (
+        "_jit",
+        "terms = weights * (distance / diff)",
+        "terms = weights / diff",
+        "slice_next_to_zero_node",
     ),
     (
         "barycentric",

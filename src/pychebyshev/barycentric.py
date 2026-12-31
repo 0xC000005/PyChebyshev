@@ -24,7 +24,7 @@ from collections.abc import Callable
 import numpy as np
 from numpy.polynomial.chebyshev import chebpts1
 
-from pychebyshev._jit import barycentric_interpolate_jit
+from pychebyshev._jit import barycentric_interpolate_jit, normalized_weights
 
 
 def compute_barycentric_weights(nodes: np.ndarray) -> np.ndarray:
@@ -118,11 +118,19 @@ def barycentric_interpolate(x: float, nodes: np.ndarray, values: np.ndarray,
     float
         Interpolated value p(x).
     """
-    if not skip_check:
-        diffs = np.abs(nodes - x)
-        if np.any(diffs == 0):
-            return float(values[np.argmin(diffs)])
-    return barycentric_interpolate_jit(x, nodes, values, weights)
+    return barycentric_interpolate_jit(x, nodes, values, weights, skip_check)
+
+
+def _interpolation_basis(x, nodes, weights=None):
+    """Return an exact node index or a normalized vector for contraction."""
+    diff = x - nodes
+    nearest = np.abs(diff).argmin()
+    distance = abs(diff[nearest])
+    if distance == 0:
+        return int(nearest), None
+    if weights is None:
+        weights = _root_weights(nodes)
+    return None, normalized_weights(diff, weights, distance)
 
 
 def barycentric_derivative_analytical(x: float, nodes: np.ndarray, values: np.ndarray,
@@ -955,7 +963,7 @@ class ChebyshevApproximation:
                 if deriv == 0:
                     if coincident_idx is not None:
                         return float(current[coincident_idx])
-                    return barycentric_interpolate_jit(x, nodes, current, weights)
+                    return barycentric_interpolate_jit(x, nodes, current, weights, True)
                 else:
                     return barycentric_derivative_analytical(
                         x, nodes, current, weights, diff_matrix, deriv
@@ -971,7 +979,7 @@ class ChebyshevApproximation:
                             cache[idx] = values_1d[coincident_idx]
                         else:
                             cache[idx] = barycentric_interpolate_jit(
-                                x, nodes, values_1d, weights
+                                x, nodes, values_1d, weights, True
                             )
                     else:
                         cache[idx] = barycentric_derivative_analytical(
@@ -1049,13 +1057,8 @@ class ChebyshevApproximation:
                 for _ in range(deriv):
                     current = _matmul(current, D_T)
 
-            diff = x - self.nodes[d]
-            exact = np.where(diff == 0)[0]
-            if len(exact) > 0:
-                current = current[..., exact[0]]
-            else:
-                w_over_diff = self.weights[d] / diff
-                current = _matmul(current, w_over_diff) / np.sum(w_over_diff)
+            idx, basis = _interpolation_basis(x, self.nodes[d], self.weights[d])
+            current = current[..., idx] if idx is not None else _matmul(current, basis)
 
         return float(current)
 
@@ -1147,13 +1150,8 @@ class ChebyshevApproximation:
             current = tensor_with_derivs
             for d in range(self.num_dimensions - 1, -1, -1):
                 x = points[i, d]
-                diff = x - self.nodes[d]
-                exact = np.where(diff == 0)[0]
-                if len(exact) > 0:
-                    current = current[..., exact[0]]
-                else:
-                    w_over_diff = self.weights[d] / diff
-                    current = _matmul(current, w_over_diff) / np.sum(w_over_diff)
+                idx, basis = _interpolation_basis(x, self.nodes[d], self.weights[d])
+                current = current[..., idx] if idx is not None else _matmul(current, basis)
             results[i] = float(current)
         return results
 
@@ -1191,18 +1189,10 @@ class ChebyshevApproximation:
         if self.tensor_values is None:
             raise RuntimeError("Call build() first")
 
-        dim_info = []
-        for d in range(self.num_dimensions):
-            x = point[d]
-            diff = x - self.nodes[d]
-            abs_diff = np.abs(diff)
-            min_idx = np.argmin(abs_diff)
-            if abs_diff[min_idx] == 0:
-                dim_info.append((True, int(min_idx), None))
-            else:
-                w_over_diff = self.weights[d] / diff
-                w_norm = w_over_diff / np.sum(w_over_diff)
-                dim_info.append((False, None, w_norm))
+        dim_info = [
+            _interpolation_basis(point[d], self.nodes[d], self.weights[d])
+            for d in range(self.num_dimensions)
+        ]
 
         _matmul = self._matmul_last_axis
         results = []
@@ -1214,8 +1204,8 @@ class ChebyshevApproximation:
                     D_T = self.diff_matrices[d].T
                     for _ in range(deriv):
                         current = _matmul(current, D_T)
-                is_exact, exact_idx, w_norm = dim_info[d]
-                if is_exact:
+                exact_idx, w_norm = dim_info[d]
+                if exact_idx is not None:
                     current = current[..., exact_idx]
                 else:
                     current = _matmul(current, w_norm)

@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Evaluation and slicing now rescale barycentric terms near nodes. A finite
+  query just beside a root could otherwise produce infinity or NaN even
+  for a linear function.
 - Adaptive validation skips capped probes that round onto endpoints or nodes
   and rejects grids whose required roots round onto endpoints.
 - On narrow intervals, evaluation and slicing distinguish nearby points from
