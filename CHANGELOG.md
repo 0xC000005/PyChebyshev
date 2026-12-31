@@ -31,11 +31,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Adaptive validation skips capped probes that round onto endpoints or nodes
+  and rejects grids whose required roots round onto endpoints.
+- On narrow intervals, evaluation and slicing distinguish nearby points from
+  stored nodes. Splines distinguish knots from nearby points and integrate
+  partial pieces with the requested bounds.
 - ALS uses scaled least-squares targets and stable relative norms. Very small
   signals could stop at too low a rank, and large signals could overflow
   during a sweep or residual check.
 
-- Adaptive validation avoids exact boundaries, including at the node cap.
 - Atomic binary saves follow symbolic links and respect the Unix creation mask
   for new files.
 

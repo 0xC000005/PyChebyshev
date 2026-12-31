@@ -150,12 +150,11 @@ def _tt_cross(
 
     Optimizations over a naive implementation
     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    **Eval caching** (10x fewer evaluations):
+    **Eval caching**:
         Function evaluations are cached in a dictionary keyed by the grid
         index tuple ``(i_0, i_1, ..., i_{d-1})``. Many grid points are
         visited multiple times across sweeps and between L→R / R→L passes.
-        For 5D Black-Scholes with ``max_rank=15``, caching reduces unique
-        evaluations from ~85,000 to ~7,400.
+        Each distinct grid point is evaluated only once per build.
 
     **Per-mode rank caps** (prevents over-ranking):
         At bond k, the theoretical maximum TT rank is
@@ -224,8 +223,6 @@ def _tt_cross(
     # Function evaluations are cached by grid index tuple. When the same
     # grid point is requested again (e.g., during the R→L sweep, or in
     # a subsequent sweep), the cached value is returned immediately.
-    # This is the single largest optimization: for 5D BS with max_rank=15,
-    # caching reduces evaluations from ~85K to ~7.4K.
     _cache: dict[tuple, float] = {}
 
     def _eval_func(grid_indices):
@@ -250,8 +247,7 @@ def _tt_cross(
     # At bond k (between dims k-1 and k), the theoretical maximum TT rank
     # equals the rank of the k-th unfolding matrix, which is bounded by
     # min(prod(n[:k]), prod(n[k:])). For 5D with n=11, the boundary bonds
-    # can have rank at most 11 (not 14641), so setting max_rank > 11 has
-    # no effect.
+    # can have rank at most 11. Interior bonds can have higher ranks.
     rank_caps = [1] * (d + 1)
     # Cap each prefix and suffix as we go. No unfolding is materialized.
     for k in range(1, d):

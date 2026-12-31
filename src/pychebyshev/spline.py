@@ -547,7 +547,7 @@ class ChebyshevSpline:
         for d in range(self.num_dimensions):
             if derivative_order[d] > 0:
                 for k in self.knots[d]:
-                    if abs(point[d] - k) < 1e-14:
+                    if point[d] == k:
                         raise ValueError(
                             f"Derivative w.r.t. dimension {d} is not defined "
                             f"at knot x[{d}]={k}. The left and right "
@@ -1435,7 +1435,7 @@ class ChebyshevSpline:
         the slice value survive.  Each surviving piece is then sliced via
         :meth:`ChebyshevApproximation.slice`, which contracts the tensor
         along that axis using the barycentric interpolation formula.  When
-        the slice value coincides with a Chebyshev node (within 1e-14),
+        the slice value coincides with a Chebyshev node,
         the contraction reduces to an exact ``np.take`` (fast path).
 
         Parameters
@@ -1604,7 +1604,7 @@ class ChebyshevSpline:
                         if overlap_lo >= overlap_hi:
                             skip = True
                             break
-                        if abs(overlap_lo - piece_lo) < 1e-14 and abs(overlap_hi - piece_hi) < 1e-14:
+                        if overlap_lo == piece_lo and overlap_hi == piece_hi:
                             piece_bounds.append(None)
                         else:
                             piece_bounds.append((overlap_lo, overlap_hi))
@@ -1645,7 +1645,7 @@ class ChebyshevSpline:
                             overlap_hi = min(bd[1], piece_hi)
                             if overlap_lo >= overlap_hi:
                                 continue
-                            if abs(overlap_lo - piece_lo) < 1e-14 and abs(overlap_hi - piece_hi) < 1e-14:
+                            if overlap_lo == piece_lo and overlap_hi == piece_hi:
                                 integrated.append(p.integrate(dims=[d]))
                             else:
                                 integrated.append(p.integrate(dims=[d], bounds=[(overlap_lo, overlap_hi)]))
@@ -1667,7 +1667,7 @@ class ChebyshevSpline:
                         overlap_hi = min(bd[1], piece_hi)
                         if overlap_lo >= overlap_hi:
                             continue
-                        if abs(overlap_lo - piece_lo) < 1e-14 and abs(overlap_hi - piece_hi) < 1e-14:
+                        if overlap_lo == piece_lo and overlap_hi == piece_hi:
                             integrated.append(p.integrate(dims=[d]))
                         else:
                             integrated.append(p.integrate(dims=[d], bounds=[(overlap_lo, overlap_hi)]))

@@ -120,7 +120,7 @@ def barycentric_interpolate(x: float, nodes: np.ndarray, values: np.ndarray,
     """
     if not skip_check:
         diffs = np.abs(nodes - x)
-        if np.any(diffs < 1e-14):
+        if np.any(diffs == 0):
             return float(values[np.argmin(diffs)])
     return barycentric_interpolate_jit(x, nodes, values, weights)
 
@@ -623,10 +623,15 @@ class ChebyshevApproximation:
                 axis = lo + (hi - lo) * (0.5 - 0.5 * np.cos(np.pi * np.arange(n + 1) / n))
                 axis[0] = lo + (self.nodes[dim][0] - lo) / 2
                 axis[-1] = hi - (hi - self.nodes[dim][-1]) / 2
+                # A half-gap can round back onto an endpoint or a stored root.
+                axis = np.setdiff1d(axis[(lo < axis) & (axis < hi)], self.nodes[dim])
+                if not axis.size:
+                    raise ValueError("No distinct interior validation points at double precision")
                 axes[dim] = axis
             else:
                 nodes = chebpts1(min(2 * n, self.max_n))
                 axes[dim] = 0.5 * (lo + hi) + 0.5 * (hi - lo) * nodes
+                self._check_interior_roots(dim, axes[dim])
             shape = tuple(map(len, axes))
             points = [
                 [axis[i] for axis, i in zip(axes, idx, strict=True)]
@@ -651,6 +656,11 @@ class ChebyshevApproximation:
                 errors[min(auto_dims, key=self.n_nodes.__getitem__)] = diff
                 sampled = None
         return errors, calls, sampled
+
+    def _check_interior_roots(self, dim, roots):
+        lo, hi = self.domain[dim]
+        if roots[0] <= lo or roots[-1] >= hi:
+            raise ValueError("Adaptive grid lacks distinct interior coordinates at double precision")
 
     def _build_with_threshold(self, verbose: bool | int = True) -> None:
         """Iteratively double auto-dim Ns until error_estimate <= threshold.
@@ -682,6 +692,8 @@ class ChebyshevApproximation:
             self.n_nodes = list(current)
             self._cached_error_estimate = None
             self._generate_nodes()
+            for dim, roots in enumerate(self.nodes):
+                self._check_interior_roots(dim, roots)
             self._build_fixed_grid(verbose=verbose, sampled=sampled)
             sampled = None
             total_evals += self.n_evaluations
@@ -936,7 +948,7 @@ class ChebyshevApproximation:
             coincident_idx = None
             diffs = np.abs(x - nodes)
             min_idx = np.argmin(diffs)
-            if diffs[min_idx] < 1e-14:
+            if diffs[min_idx] == 0:
                 coincident_idx = int(min_idx)
 
             if d == 0:
@@ -1038,7 +1050,7 @@ class ChebyshevApproximation:
                     current = _matmul(current, D_T)
 
             diff = x - self.nodes[d]
-            exact = np.where(np.abs(diff) < 1e-14)[0]
+            exact = np.where(diff == 0)[0]
             if len(exact) > 0:
                 current = current[..., exact[0]]
             else:
@@ -1136,7 +1148,7 @@ class ChebyshevApproximation:
             for d in range(self.num_dimensions - 1, -1, -1):
                 x = points[i, d]
                 diff = x - self.nodes[d]
-                exact = np.where(np.abs(diff) < 1e-14)[0]
+                exact = np.where(diff == 0)[0]
                 if len(exact) > 0:
                     current = current[..., exact[0]]
                 else:
@@ -1185,7 +1197,7 @@ class ChebyshevApproximation:
             diff = x - self.nodes[d]
             abs_diff = np.abs(diff)
             min_idx = np.argmin(abs_diff)
-            if abs_diff[min_idx] < 1e-14:
+            if abs_diff[min_idx] == 0:
                 dim_info.append((True, int(min_idx), None))
             else:
                 w_over_diff = self.weights[d] / diff
@@ -2169,7 +2181,7 @@ class ChebyshevApproximation:
         barycentric interpolation formula: for each sliced axis the
         normalized weight vector ``w_i / (x - x_i) / sum(w_j / (x - x_j))``
         is contracted with the tensor via ``np.tensordot``.  When the
-        slice value coincides with a Chebyshev node (within 1e-14), the
+        slice value coincides with a Chebyshev node, the
         contraction reduces to an exact ``np.take`` (fast path).
 
         Parameters

@@ -79,12 +79,12 @@ def _extrude_tensor(tensor, axis, n_new):
 def _slice_tensor(tensor, axis, nodes, weights, value):
     """Contract tensor along axis at the given value via barycentric interpolation.
 
-    If value coincides with a node (within 1e-14), use np.take (exact).
+    If value coincides with a node, use np.take (exact).
     Otherwise use barycentric formula: tensordot with normalized weights.
     """
     diff = value - nodes
     exact_idx = np.argmin(np.abs(diff))
-    if np.abs(diff[exact_idx]) < 1e-14:
+    if diff[exact_idx] == 0:
         return np.take(tensor, exact_idx, axis=axis)
 
     w_over_diff = weights / diff
@@ -131,7 +131,7 @@ def _slice_tt_core(coeff_cores, dim_idx, value, lo, hi, nodes):
 
     diff = value - nodes
     exact_idx = int(np.argmin(np.abs(diff)))
-    if np.abs(diff[exact_idx]) < 1e-14:
+    if diff[exact_idx] == 0:
         # Fast path: value coincides with a node — exact pick
         M = value_core[:, exact_idx, :]  # shape (r_left, r_right)
     else:

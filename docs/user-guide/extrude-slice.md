@@ -92,8 +92,8 @@ $$
 
 The contracted values $\hat{v}$ define a valid $(d-1)$-dimensional CT.
 
-**Fast path**: When $x^*$ coincides with a Chebyshev node $x_m^{(k)}$
-(within tolerance $10^{-14}$), the basis function simplifies to
+**Fast path**: When $x^*$ exactly matches a stored Chebyshev node $x_m^{(k)}$,
+the basis function simplifies to
 $\ell_{i_k}^{(k)}(x_m) = \delta_{i_k,m}$, so
 $\hat{v} = v_{\ldots,m,\ldots}$ -- a simple `np.take` (no arithmetic
 needed).
@@ -230,7 +230,7 @@ result = cheb.slice(params)
     ```
 
 !!! tip "Fast path at exact nodes"
-    When the slice value coincides with a Chebyshev node (within $10^{-14}$),
+    When the slice value exactly matches a stored Chebyshev node,
     the contraction reduces to `np.take` -- a simple array index with no
     floating-point arithmetic.
 

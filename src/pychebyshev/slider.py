@@ -742,8 +742,7 @@ class ChebyshevSlider:
 
         - **Multi-dim group**: The slide's ``ChebyshevApproximation`` is
           sliced at the local dimension index via barycentric contraction.
-          When the slice value coincides with a Chebyshev node (within
-          1e-14), the contraction reduces to an exact ``np.take``
+          When the slice value coincides with a Chebyshev node, the contraction reduces to an exact ``np.take``
           (fast path).  The dimension is removed from the group.
         - **Single-dim group**: The slide is evaluated at the value,
           giving a constant ``s_val``.  The shift

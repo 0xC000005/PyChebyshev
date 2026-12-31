@@ -288,11 +288,10 @@ def _optimize_1d(values: np.ndarray, nodes: np.ndarray,
     # Vectorized barycentric evaluation at all candidates simultaneously.
     candidates_arr = np.asarray(candidates, dtype=float).reshape(-1)
     diff = candidates_arr[:, None] - nodes[None, :]   # shape (M, n)
-    abs_diff = np.abs(diff)
-    exact_mask = abs_diff < 1e-14                      # (M, n)
+    exact_mask = diff == 0                      # (M, n)
     has_exact = exact_mask.any(axis=1)                 # (M,)
     # Replace zero diffs with 1.0 to avoid division by zero; overwritten below.
-    safe_diff = np.where(abs_diff < 1e-14, 1.0, diff)
+    safe_diff = np.where(exact_mask, 1.0, diff)
     w_over_diff = bary_weights[None, :] / safe_diff    # (M, n)
     numer = (w_over_diff * values[None, :]).sum(axis=1)
     denom = w_over_diff.sum(axis=1)

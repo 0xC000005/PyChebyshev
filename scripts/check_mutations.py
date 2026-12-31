@@ -15,6 +15,7 @@ TESTS = (
     "cross_acceptance",
     "convergence",
     "review_regressions",
+    "precision_boundaries",
 )
 
 # Each edit must be unique and fail the named reference test.
@@ -183,9 +184,15 @@ MUTATIONS = [
     ),
     (
         "barycentric",
-        "lo + (self.nodes[dim][0] - lo) / 2",
-        "lo",
-        "adaptive_validation_stays_inside_open_domain",
+        "axis = np.setdiff1d(axis[(lo < axis) & (axis < hi)], self.nodes[dim])",
+        "axis = np.setdiff1d(axis, self.nodes[dim])",
+        "adaptive_timestamp_probes_stay_inside_domain",
+    ),
+    (
+        "barycentric",
+        "if np.any(diffs == 0):",
+        "if np.any(diffs < 1e-14):",
+        "narrow_interval_resolves_distinct_coordinates",
     ),
     (
         "barycentric",
