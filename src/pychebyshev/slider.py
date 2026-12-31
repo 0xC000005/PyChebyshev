@@ -672,7 +672,7 @@ class ChebyshevSlider:
         n_nodes = list(self.n_nodes)
         pivot_point = list(self.pivot_point)
         partition = [list(g) for g in self.partition]
-        slides = list(self.slides)
+        slides = [slide.slice([]) for slide in self.slides]
 
         for dim_idx, (lo, hi), n in sorted_params:
             # Remap partition indices: increment all indices >= dim_idx
@@ -700,7 +700,6 @@ class ChebyshevSlider:
             new_slide.build_time = 0.0
             new_slide.n_evaluations = 0
             new_slide._cached_error_estimate = None
-            new_slide._eval_cache = {}
 
             # Add new group and slide
             partition.append([dim_idx])
@@ -862,7 +861,10 @@ class ChebyshevSlider:
         obj.max_derivative_order = self.max_derivative_order
         obj.partition = partition
         obj.pivot_point = pivot_point
-        obj.slides = slides
+        # Slicing one group can leave other groups untouched. Give the result
+        # its own sample values before either slider is modified in place.
+        original = set(self.slides)
+        obj.slides = [slide.slice([]) if slide in original else slide for slide in slides]
         obj.pivot_value = pivot_value
         obj._dim_to_slide = dim_to_slide
         obj._built = True

@@ -1469,6 +1469,9 @@ class ChebyshevSpline:
 
         sorted_params = _normalize_slicing_params(params, self.num_dimensions)
 
+        if not sorted_params:
+            return self._from_pieces(self, [piece.slice([]) for piece in self._pieces])
+
         # Validate values within domain
         for dim_idx, value in sorted_params:
             lo, hi = self.domain[dim_idx]

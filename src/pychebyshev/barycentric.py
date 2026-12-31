@@ -448,7 +448,6 @@ class ChebyshevApproximation:
         self.diff_matrices: list[np.ndarray] | None = None
         self.build_time: float = 0.0
         self.n_evaluations: int = 0
-        self._eval_cache: dict = {}
         self._cached_error_estimate: float | None = None
 
         # Deferred-build path: grid metadata only, no function evaluation.
@@ -490,7 +489,7 @@ class ChebyshevApproximation:
             self.nodes.append(np.sort(nodes_scaled))
 
     def _initialize_grid_only(self) -> None:
-        """Populate nodes, weights, diff_matrices, and eval_cache without evaluating
+        """Populate nodes, weights, and diff_matrices without evaluating
         the function.  Called by ``__init__`` when ``defer_build=True``.
 
         Uses the same code path as :meth:`from_values` to guarantee bit-identical
@@ -512,12 +511,6 @@ class ChebyshevApproximation:
             self.diff_matrices.append(
                 compute_differentiation_matrix(self.nodes[d], self.weights[d])
             )
-
-        # Pre-allocate eval cache for deprecated fast_eval()
-        self._eval_cache = {}
-        for d in range(self.num_dimensions - 1, 0, -1):
-            shape = tuple(self.n_nodes[i] for i in range(d))
-            self._eval_cache[d] = np.zeros(shape)
 
     def set_original_function_values(self, values) -> None:
         """In-place mutator: populate this interpolant's tensor with explicit
@@ -820,11 +813,6 @@ class ChebyshevApproximation:
         self.n_evaluations = total if sampled is None else 0
         self.build_time = time.time() - start
 
-        # Pre-allocate evaluation cache for fast_eval() (deprecated)
-        for d in range(self.num_dimensions - 1, 0, -1):
-            shape = tuple(self.n_nodes[i] for i in range(d))
-            self._eval_cache[d] = np.zeros(shape)
-
         if verbose:
             total_weights = sum(len(w) for w in self.weights)
             print(f"  Built in {self.build_time:.3f}s "
@@ -909,80 +897,14 @@ class ChebyshevApproximation:
         *,
         derivative_id: int | None = None,
     ) -> float:
-        """Fast evaluation using pre-allocated cache (skips validation).
-
-        .. deprecated:: 0.3.0
-            Use :meth:`vectorized_eval` instead, which is ~150x faster via
-            BLAS GEMV and requires no optional dependencies.
-
-        Parameters
-        ----------
-        point : list of float
-            Query point.
-        derivative_order : list of int, optional
-            Derivative order per dimension. Provide exactly one of
-            ``derivative_order`` or ``derivative_id``.
-        derivative_id : int, optional
-            Stable session-local id returned by :meth:`get_derivative_id`.
-            Provide exactly one of ``derivative_order`` or ``derivative_id``.
-
-        Returns
-        -------
-        float
-            Interpolated value or derivative.
-        """
-        derivative_order = self._resolve_derivative_args(
-            derivative_order, derivative_id
-        )
+        """Deprecated alias for :meth:`vectorized_eval`."""
         warnings.warn(
             "fast_eval() is deprecated and will be removed in a future version. "
-            "Use vectorized_eval() instead — it is ~150x faster via BLAS GEMV "
-            "and requires no optional dependencies.",
+            "Use vectorized_eval() instead.",
             DeprecationWarning,
             stacklevel=2,
         )
-        current = self.tensor_values
-
-        for d in range(self.num_dimensions - 1, -1, -1):
-            x = point[d]
-            deriv = derivative_order[d]
-            nodes = self.nodes[d]
-            weights = self.weights[d]
-            diff_matrix = self.diff_matrices[d]
-
-            coincident_idx = None
-            diffs = np.abs(x - nodes)
-            min_idx = np.argmin(diffs)
-            if diffs[min_idx] == 0:
-                coincident_idx = int(min_idx)
-
-            if d == 0:
-                if deriv == 0:
-                    if coincident_idx is not None:
-                        return float(current[coincident_idx])
-                    return barycentric_interpolate_jit(x, nodes, current, weights, True)
-                else:
-                    return barycentric_derivative_analytical(
-                        x, nodes, current, weights, diff_matrix, deriv
-                    )
-            else:
-                shape = current.shape[:d]
-                cache = self._eval_cache[d]
-                for idx in np.ndindex(*shape):
-                    slice_idx = idx + (slice(None),) + (0,) * (len(current.shape) - d - 1)
-                    values_1d = current[slice_idx]
-                    if deriv == 0:
-                        if coincident_idx is not None:
-                            cache[idx] = values_1d[coincident_idx]
-                        else:
-                            cache[idx] = barycentric_interpolate_jit(
-                                x, nodes, values_1d, weights, True
-                            )
-                    else:
-                        cache[idx] = barycentric_derivative_analytical(
-                            x, nodes, values_1d, weights, diff_matrix, deriv
-                        )
-                current = cache
+        return self.vectorized_eval(point, derivative_order, derivative_id=derivative_id)
 
     @staticmethod
     def _matmul_last_axis(current: np.ndarray, rhs: np.ndarray) -> np.ndarray:
@@ -1622,17 +1544,16 @@ class ChebyshevApproximation:
     # ------------------------------------------------------------------
 
     def __getstate__(self) -> dict:
-        """Return picklable state, excluding the original function and eval cache."""
+        """Return picklable state, excluding the original function."""
         from pychebyshev._version import __version__
 
         state = self.__dict__.copy()
         state["function"] = None
-        state.pop("_eval_cache", None)
         state["_pychebyshev_version"] = __version__
         return state
 
     def __setstate__(self, state: dict) -> None:
-        """Restore state and reconstruct the eval cache."""
+        """Restore state from a saved model."""
         from pychebyshev._version import __version__
 
         saved_version = state.pop("_pychebyshev_version", None)
@@ -1666,13 +1587,6 @@ class ChebyshevApproximation:
             self.special_points = None
         if not hasattr(self, "n_workers"):
             self.n_workers = None
-
-        # Reconstruct pre-allocated eval cache for fast_eval() (deprecated)
-        self._eval_cache = {}
-        if self.tensor_values is not None:
-            for d in range(self.num_dimensions - 1, 0, -1):
-                shape = tuple(self.n_nodes[i] for i in range(d))
-                self._eval_cache[d] = np.zeros(shape)
 
     def save(
         self,
@@ -2025,12 +1939,6 @@ class ChebyshevApproximation:
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
 
-        # Pre-allocate eval cache for deprecated fast_eval()
-        obj._eval_cache = {}
-        for d in range(obj.num_dimensions - 1, 0, -1):
-            shape = tuple(obj.n_nodes[i] for i in range(d))
-            obj._eval_cache[d] = np.zeros(shape)
-
         return obj
 
     # ------------------------------------------------------------------
@@ -2063,11 +1971,6 @@ class ChebyshevApproximation:
         obj.n_workers = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
-        # Pre-allocate eval cache for deprecated fast_eval()
-        obj._eval_cache = {}
-        for d in range(obj.num_dimensions - 1, 0, -1):
-            shape = tuple(obj.n_nodes[i] for i in range(d))
-            obj._eval_cache[d] = np.zeros(shape)
         return obj
 
     # ------------------------------------------------------------------
@@ -2155,10 +2058,6 @@ class ChebyshevApproximation:
         obj._cached_error_estimate = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
-        obj._eval_cache = {}
-        for d in range(new_ndim - 1, 0, -1):
-            shape = tuple(n_nodes[i] for i in range(d))
-            obj._eval_cache[d] = np.zeros(shape)
         return obj
 
     def slice(self, params):
@@ -2247,10 +2146,6 @@ class ChebyshevApproximation:
         obj._cached_error_estimate = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
-        obj._eval_cache = {}
-        for d in range(new_ndim - 1, 0, -1):
-            shape = tuple(n_nodes[i] for i in range(d))
-            obj._eval_cache[d] = np.zeros(shape)
         return obj
 
     # ------------------------------------------------------------------
@@ -2365,10 +2260,6 @@ class ChebyshevApproximation:
         obj._cached_error_estimate = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
-        obj._eval_cache = {}
-        for d in range(new_ndim - 1, 0, -1):
-            shape = tuple(n_nodes[i] for i in range(d))
-            obj._eval_cache[d] = np.zeros(shape)
         return obj
 
     def roots(self, dim=None, fixed=None):
