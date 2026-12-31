@@ -54,7 +54,7 @@ result = cheb.sobol_indices()
 
 - `first_order[i]` — fraction of total variance driven by dimension `i` alone
 - `total_order[i]` — fraction including all interactions involving dimension `i`
-- `variance` — centered Chebyshev energy, using the unnormalized measure
+- `variance` — probability variance with independent Chebyshev inputs. On each normalized axis, X = cos(U) for U uniform on [0, π].
 
 For nonconstant functions, first-order indices sum to one for additive models.
 The deficit `1 − Σ S_i` measures interaction effects. Total-order indices
@@ -63,9 +63,8 @@ are available on `ChebyshevApproximation`, `ChebyshevSpline` and `ChebyshevTT`.
 
 For a spline, each axis chooses an interval in proportion to its length and
 uses the local Chebyshev weight within it. The variance includes the variation
-of the piece means. To obtain a probability variance, divide the spline energy
-by the domain volume times π raised to the number of dimensions. For example,
-a step from zero to one at 0.5 on [-1, 1] has probability variance 3/16,
+of the piece means. Adding knots can change the input distribution.
+For example, a step from zero to one at 0.5 on [-1, 1] has probability variance 3/16,
 even though each piece is constant. Its first- and total-order indices are one.
 
 ## Auto dim-reordering for Tensor Train

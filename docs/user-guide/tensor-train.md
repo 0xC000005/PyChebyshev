@@ -41,21 +41,22 @@ tt = ChebyshevTT(
     n_nodes=[11, 11, 11, 11, 11],
     max_rank=15,
 )
-tt.build()
+tt.build(seed=42)
 price = tt.eval([100, 100, 1.0, 0.25, 0.05])
 print(f"TT price: {price:.6f}")
 ```
 
-After building, `print(tt)` shows a summary including TT ranks and compression ratio:
+The quick start uses zero dividends. This sample output from `print(tt)`
+uses Python 3.13. Timings and pivot choices can vary across machines.
 
 ```
 ChebyshevTT (5D, built)
   Nodes:       [11, 11, 11, 11, 11]
-  TT ranks:    [1, 11, 11, 11, 7, 1]
-  Compression: 161,051 -> 3,707 elements (43.4x)
-  Build:       0.351s (7,419 function evals)
+  TT ranks:    [1, 11, 15, 15, 8, 1]
+  Compression: 161,051 -> 5,819 elements (27.7x)
+  Build:       1.017s (18,777 function evals)
   Domain:      [80, 120] x [90, 110] x [0.25, 1.0] x [0.15, 0.35] x [0.01, 0.08]
-  Error est:   1.23e-06
+  Error est:   1.86e-01
 ```
 
 ## How It Works
@@ -85,12 +86,13 @@ Oseledets 2011) evaluates at strategically selected grid points.
 For 5D with $n = 11$ and `max_rank=15`:
 
 - Full tensor: **161,051** evaluations
-- TT-Cross: **~7,400** unique evaluations (**21.7x fewer**)
+- TT-Cross: **18,777** unique evaluations (11.7% of the full grid)
 
 The algorithm performs alternating sweeps:
 
 **1. Initialize.** Randomly select multi-index sets $J_{\text{right}}[k]$ for each
 dimension, each containing $r_k$ multi-indices into the "right" dimensions $k+1, \ldots, d-1$.
+The first coordinate is sampled without replacement to keep columns distinct.
 
 **2. Left-to-right sweep.** For each dimension $k = 0, \ldots, d-2$:
 
@@ -103,7 +105,7 @@ dimension, each containing $r_k$ multi-indices into the "right" dimensions $k+1,
 
 - **SVD for rank selection.** Compute $C = U \Sigma V^T$ and determine the
   effective rank by counting singular values above a tight threshold
-  ($10^{-12} \cdot \sigma_{\max}$). This is further capped by the per-mode
+  (`min(1e-12, tolerance) * sigma_max`). This is further capped by the per-mode
   rank bound (see [Optimizations](#optimizations) below).
 
 - **Maxvol pivot selection.** Apply the maxvol algorithm (Goreinov,
@@ -120,10 +122,8 @@ dimension, each containing $r_k$ multi-indices into the "right" dimensions $k+1,
 - **Update left index set** for dimension $k+1$ by expanding each
   pivot into its constituent (left multi-index, node index) pair.
 
-**3. Convergence check.** After completing the L$\to$R sweep, evaluate the
-TT at 20 random grid points and compare against exact function values.
-If the relative error is below `tolerance`, stop immediately (skipping the
-R$\to$L sweep).
+**3. Convergence check.** After the forward sweep, skip the backward
+sweep if the selection residual is below `tolerance`.
 
 **4. Right-to-left sweep.** Analogous to L$\to$R but processes dimensions
 from $d-1$ down to 1. The transposed cross matrix $C^T$ is used, and
@@ -132,7 +132,10 @@ the maxvol pivots update the right index sets.
 **5. Convergence and plateau check.** After the R$\to$L sweep, evaluate error
 again. The algorithm tracks the best cores seen across all checks (see
 [Best-cores tracking](#best-cores-tracking)) and stops if no improvement
-has been observed for 3 consecutive checks.
+has been observed for three consecutive checks and the best error is below 0.001.
+If another sweep is needed, the point with the largest sampled residual
+supplies a candidate column at each bond below its rank cap. This can recover
+a missing direction. Check accuracy on separate points for your application.
 
 **6. Repeat** sweeps until converged, stale, or `max_sweeps` is reached.
 
@@ -229,8 +232,7 @@ reduce function evaluations by **10--20x** compared to a naive implementation.
 Function evaluations are cached in a dictionary keyed by the grid index tuple.
 When the same grid point is needed again -- whether during the R$\to$L sweep
 of the same iteration, or in subsequent sweeps -- the cached value is returned
-instantly. This is the single largest optimization: for 5D Black-Scholes with
-`max_rank=15`, caching reduces evaluations from ~85,000 to ~7,400.
+without another call to the pricing function.
 
 ### Per-mode rank caps
 
@@ -243,32 +245,33 @@ preventing the algorithm from attempting ranks that are mathematically impossibl
 ### SVD-based adaptive rank
 
 Instead of always using `max_rank` columns from a QR decomposition, the cross
-matrix is decomposed via SVD. Singular values below $10^{-12} \cdot \sigma_{\max}$
+matrix is decomposed via SVD. Singular values below `min(1e-12, tolerance) * sigma_max`
 are dropped, so dimensions where the function has low effective rank naturally
 get smaller cores. For the 5D Black-Scholes example, this produces adaptive ranks
-`[1, 11, 11, 11, 7, 1]` instead of a uniform `[1, 11, 11, 11, 11, 1]` -- the
-last bond only needs rank 7 because the interest rate dimension has simpler
-structure.
-
-### Half-sweep convergence
-
-Error is checked after the L$\to$R half-sweep. If the TT already reproduces
-the function to within `tolerance` at random test points, the R$\to$L sweep
-is skipped entirely. For separable functions like $\sin(x) + \sin(y) + \sin(z)$,
-this means convergence in a single L$\to$R pass with only 159 evaluations.
+`[1, 11, 15, 15, 8, 1]`. The first and last interior ranks cannot exceed 11.
+The middle two can reach the requested cap of 15.
 
 ### Best-cores tracking
 
-TT-Cross error can oscillate between L$\to$R and R$\to$L sweeps -- a good
-L$\to$R result may be partially degraded by R$\to$L rebalancing. PyChebyshev
-keeps a copy of the best cores (lowest error) seen across all convergence
-checks, and returns those when the algorithm stops. This prevents the final
-result from being worse than an intermediate result.
+Every half-sweep scores candidates on the same points. Grids with at most
+64 entries are checked exhaustively. On larger grids, 32 distinct random points
+guide selection and enrichment. Another 32 points outside that set check the
+winning fit once. Either set can overlap sampled fibers. Caching limits the
+extra function calls for these checks to 64.
 
-The algorithm also counts "stale checks" -- consecutive convergence checks
-that fail to improve the best error by at least 10%. After 3 stale checks
-(and best error below $10^{-3}$), the algorithm stops early, returning the
-best cores found.
+Inspect `tt.cross_diagnostics` after a cross build. The residual is the L2 norm of the error
+divided by the L2 norm of the function on the check set, or the absolute L2
+error when that denominator is zero. It measures the selected value cores
+before the coefficient transform. The stop reason is one of the following.
+
+- `tolerance` means all applicable grid checks passed.
+- `verification_failed` means the second sample rejected an apparent success.
+- `stagnation` means three checks without a 10% improvement while the best
+  error was below 0.001.
+- `sweep_limit` means the sweep budget ran out.
+
+The best candidate is retained even when its improvement is below 10%.
+Check the fit on separate physical inputs before relying on it off the grid.
 
 ### TT-SVD (validation build)
 
@@ -309,29 +312,30 @@ capture. Higher rank means more accurate, but more expensive to build and store.
     large, increase to 15 or 20. Smooth functions like Black-Scholes options
     typically converge well with ranks of 5--15.
 
-The table below shows how `max_rank` affects the 5D Black-Scholes approximation
-(11 nodes per dimension, `seed=42`):
+The quick start uses 11 nodes per dimension and build seed 42. The
+table gives the largest absolute price error against `black_scholes_5d`
+on 50 held-out points generated with
+`np.random.default_rng(42).uniform([80,90,.25,.15,.01], [120,110,1,.35,.08], (50,5))`.
 
-| `max_rank` | Unique evals | Max price error | TT ranks |
-|------------|-------------|-----------------|----------|
-| 8 | ~4,500 | 0.58% | [1, 8, 8, 8, 6, 1] |
-| 10 | ~7,500 | 0.09% | [1, 10, 10, 10, 7, 1] |
-| 15 | ~7,400 | 0.19% | [1, 11, 11, 11, 7, 1] |
+| `max_rank` | Unique evals | Max absolute price error | TT ranks |
+|------------|-------------|--------------------------|----------|
+| 8 | 4,797 | 0.0101233 | [1, 8, 8, 8, 7, 1] |
+| 10 | 6,738 | 0.0032940 | [1, 10, 10, 10, 7, 1] |
+| 15 | 18,777 | 0.0001372 | [1, 11, 15, 15, 8, 1] |
 
-Note that `max_rank=15` and `max_rank=10` use a similar number of evaluations
-because per-mode rank caps limit interior ranks to at most $n = 11$.
+The trailing-core diagnostic in the printed summary measures a different
+quantity from the observed price error. Check held-out prices directly.
 
 ### `tolerance`
 
-The convergence tolerance for TT-Cross. The algorithm checks relative error
-at random grid points after each half-sweep. When the error drops below this
+TT-Cross requires a finite, positive convergence tolerance. Zero raises `ValueError`. The algorithm checks relative error
+on a fixed set of grid points after each half-sweep. When the error drops below this
 threshold, iteration stops. The default `1e-6` is appropriate for most problems.
 
-!!! note "Tolerance does not control SVD truncation"
-    The `tolerance` parameter only controls when the sweep loop stops. Rank
-    selection within each mode uses a fixed threshold of $10^{-12}$ to drop
-    only numerically zero singular values. Rank is primarily controlled by
-    `max_rank` and the per-mode caps.
+Both sweep directions use a relative singular value cutoff of
+`min(1e-12, tolerance)`. This retains weak interactions above tight
+targets, subject to `max_rank` and the per-mode caps. Tightening the
+tolerance cannot recover information lost to floating-point rounding.
 
 ### `max_sweeps`
 
@@ -445,48 +449,10 @@ constructed:
 | **Eval implementation** | Vectorized NumPy (einsum, BLAS) | Python loops + deep copies |
 | **Coefficient cores** | Pre-computed via DCT-II | Recomputed on every eval call |
 
-The following benchmarks are from 5D Black-Scholes $V(S, K, T, \sigma, r)$ with
-11 Chebyshev nodes per dimension, dividend yield $q = 0.02$.
-
-#### Build comparison
-
-| Metric | PyChebyshev | MoCaX |
-|--------|-------------|-------|
-| Build time | 0.35s | 5.73s |
-| Function evaluations | 7,419 | 8,000 |
-
-PyChebyshev uses slightly fewer evaluations (TT-Cross adaptively selects the
-most informative points) and builds **16x faster** (no Python-level ALS
-optimization loop).
-
-#### Accuracy (50 random test points)
-
-| Metric | PyChebyshev | MoCaX |
-|--------|-------------|-------|
-| Mean price error | 0.002% | 0.093% |
-| Max price error | 0.014% | 0.712% |
-| Median price error | 0.001% | 0.045% |
-
-PyChebyshev is **40--50x more accurate** at comparable evaluation budgets.
-
-#### Evaluation speed (1000 random points)
-
-| Method | PyChebyshev | MoCaX |
-|--------|-------------|-------|
-| Single eval | 0.065 ms/query | -- |
-| Batch eval | 0.004 ms/query | 0.246 ms/query |
-
-PyChebyshev batch evaluation is **58x faster** than MoCaX.
-
-#### Greeks accuracy (10 scenarios vs analytical)
-
-| Greek | PyChebyshev avg error | MoCaX avg error |
-|-------|-----------------------|-----------------|
-| Delta | 0.029% | 0.379% |
-| Gamma | 0.019% | 1.604% |
-
-Both use central finite differences. PyChebyshev's advantage comes from its
-more accurate underlying interpolant.
+The [benchmark results](../benchmarks.md#tensor-train-tt-vs-mocax-extend)
+use a dividend yield of 0.02. This changes the function and the samples
+selected by TT-Cross. The seeded benchmark used 17,567 evaluations, while
+the zero-dividend quick start used 18,777.
 
 ### Reproducing the comparison
 
@@ -505,7 +471,7 @@ repository root.
 
 !!! note "MoCaX results are nondeterministic"
     MoCaX uses a random subgrid for its ALS optimization, so its accuracy
-    varies between runs. The numbers above are representative of typical runs.
+    varies between runs. The benchmark page identifies the historical MoCaX run.
 
 ## Comparison with Other PyChebyshev Methods
 

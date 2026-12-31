@@ -24,7 +24,7 @@ from collections.abc import Callable
 import numpy as np
 from numpy.polynomial.chebyshev import chebpts1
 
-from pychebyshev._jit import barycentric_interpolate_jit
+from pychebyshev._jit import barycentric_interpolate_jit, normalized_weights
 
 
 def compute_barycentric_weights(nodes: np.ndarray) -> np.ndarray:
@@ -46,6 +46,25 @@ def compute_barycentric_weights(nodes: np.ndarray) -> np.ndarray:
         for j in range(n):
             if j != i:
                 weights[i] /= (nodes[i] - nodes[j])
+    return weights
+
+
+def _root_weights(nodes: np.ndarray) -> np.ndarray:
+    """Barycentric weights for the stored (rounded) first-kind grid."""
+    if len(nodes) == 1:
+        return np.ones(1)
+    if np.any(np.diff(nodes) == 0):
+        raise ValueError("Grid nodes coincide at double precision.")
+    # The ideal sine weights lose accuracy when a large offset rounds the
+    # roots. Scale the span to four and accumulate products in log space.
+    span = nodes[-1] - nodes[0]
+    logs = np.empty(len(nodes))
+    for i, x in enumerate(nodes):
+        distances = 4 * (np.abs(x - nodes) / span)
+        distances[i] = 1
+        logs[i] = -np.log(distances).sum()
+    weights = np.exp(logs - logs.max())
+    weights[1::2] *= -1
     return weights
 
 
@@ -99,11 +118,19 @@ def barycentric_interpolate(x: float, nodes: np.ndarray, values: np.ndarray,
     float
         Interpolated value p(x).
     """
-    if not skip_check:
-        diffs = np.abs(nodes - x)
-        if np.any(diffs < 1e-14):
-            return float(values[np.argmin(diffs)])
-    return barycentric_interpolate_jit(x, nodes, values, weights)
+    return barycentric_interpolate_jit(x, nodes, values, weights, skip_check)
+
+
+def _interpolation_basis(x, nodes, weights=None):
+    """Return an exact node index or a normalized vector for contraction."""
+    diff = x - nodes
+    nearest = np.abs(diff).argmin()
+    distance = abs(diff[nearest])
+    if distance == 0:
+        return int(nearest), None
+    if weights is None:
+        weights = _root_weights(nodes)
+    return None, normalized_weights(diff, weights, distance)
 
 
 def barycentric_derivative_analytical(x: float, nodes: np.ndarray, values: np.ndarray,
@@ -144,6 +171,18 @@ def barycentric_derivative_analytical(x: float, nodes: np.ndarray, values: np.nd
         return barycentric_interpolate(x, nodes, deriv_values, weights)
     else:
         raise ValueError(f"Derivative order {order} not supported (use 1 or 2)")
+
+
+def _validate_refinement(threshold, max_n):
+    if threshold is not None and (not np.isfinite(threshold) or threshold <= 0):
+        raise ValueError("error_threshold must be finite and positive")
+    if not isinstance(max_n, (int, np.integer)) or max_n < 3:
+        raise ValueError(f"max_n must be at least 3 and an integer, got {max_n}")
+
+
+def _validate_counts(counts):
+    if any(n is not None and (not isinstance(n, (int, np.integer)) or n <= 0) for n in counts):
+        raise ValueError("Expected positive int n_nodes entries for fixed axes")
 
 
 def _validate_special_points_shape(
@@ -366,14 +405,8 @@ class ChebyshevApproximation:
         self.function = function
         self.num_dimensions = num_dimensions
         self.domain = domain
+        _validate_refinement(error_threshold, max_n)
         self.error_threshold = error_threshold
-        if max_n < 3:
-            raise ValueError(
-                f"max_n must be at least 3 (the initial N of the doubling "
-                f"loop), got max_n={max_n}. For a grid smaller than 3 per "
-                f"dimension, pass n_nodes explicitly instead of using "
-                f"error-threshold auto-calibration."
-            )
         self.max_n = max_n
         self.max_derivative_order = max_derivative_order
         self.special_points = special_points
@@ -400,6 +433,9 @@ class ChebyshevApproximation:
                     "(auto-N mode)."
                 )
 
+        if error_threshold is not None and len(n_nodes) != num_dimensions:
+            raise ValueError("n_nodes must have one entry per dimension")
+        _validate_counts(n_nodes)
         self.n_nodes = n_nodes
         # Preserve the user's original intent (None sentinels intact) so
         # a second build() call after the doubling loop has resolved all
@@ -469,7 +505,7 @@ class ChebyshevApproximation:
 
         self.weights = []
         for d in range(self.num_dimensions):
-            self.weights.append(compute_barycentric_weights(self.nodes[d]))
+            self.weights.append(_root_weights(self.nodes[d]))
 
         self.diff_matrices = []
         for d in range(self.num_dimensions):
@@ -562,15 +598,83 @@ class ChebyshevApproximation:
                 "This object was created via from_values() or load()."
             )
         if any(n is None for n in self._original_n_nodes):
-            self._build_with_threshold(verbose=verbose)
+            try:
+                self._build_with_threshold(verbose=verbose)
+            except Exception:
+                self.tensor_values = None
+                self._cached_error_estimate = None
+                raise
         else:
             self._build_fixed_grid(verbose=verbose)
+
+    def _validate_auto_grid(self, auto_dims):
+        """Check the next grid, retaining only the worst growable axis's samples."""
+        from pychebyshev._parallel import _evaluate_in_parallel
+
+        errors = [0.0] * self.num_dimensions
+        orders = [0] * self.num_dimensions
+        worst, sampled, calls = -1.0, None, 0
+
+        def residual(point, expected):
+            diff = abs(float(expected) - self.vectorized_eval(point, orders))
+            if not np.isfinite(diff):
+                raise ValueError("Non-finite residual during adaptive validation")
+            return diff
+
+        for dim in auto_dims:
+            n = self.n_nodes[dim]
+            lo, hi = self.domain[dim]
+            capped = n >= self.max_n
+            axes = self.nodes.copy()
+            if capped:
+                # Interlace the roots without sampling either boundary.
+                axis = lo + (hi - lo) * (0.5 - 0.5 * np.cos(np.pi * np.arange(n + 1) / n))
+                axis[0] = lo + (self.nodes[dim][0] - lo) / 2
+                axis[-1] = hi - (hi - self.nodes[dim][-1]) / 2
+                # A half-gap can round back onto an endpoint or a stored root.
+                axis = np.setdiff1d(axis[(lo < axis) & (axis < hi)], self.nodes[dim])
+                if not axis.size:
+                    raise ValueError("No distinct interior validation points at double precision")
+                axes[dim] = axis
+            else:
+                nodes = chebpts1(min(2 * n, self.max_n))
+                axes[dim] = 0.5 * (lo + hi) + 0.5 * (hi - lo) * nodes
+                self._check_interior_roots(dim, axes[dim])
+            shape = tuple(map(len, axes))
+            points = [
+                [axis[i] for axis, i in zip(axes, idx, strict=True)]
+                for idx in np.ndindex(shape)
+            ]
+            values = _evaluate_in_parallel(
+                self.function, points, self.additional_data, self.n_workers
+            )
+            calls += len(points)
+            errors[dim] = max(
+                residual(pt, y) for pt, y in zip(points, values, strict=True)
+            )
+            if not capped and errors[dim] > worst:
+                worst, sampled = errors[dim], values.reshape(shape)
+
+        # A product of hidden modes can vanish on every single-axis probe.
+        if len(auto_dims) > 1 and max(errors) <= self.error_threshold:
+            probe = [0.25 * lo + 0.75 * hi for lo, hi in self.domain]
+            diff = residual(probe, self.function(probe, self.additional_data))
+            calls += 1
+            if diff > self.error_threshold:
+                errors[min(auto_dims, key=self.n_nodes.__getitem__)] = diff
+                sampled = None
+        return errors, calls, sampled
+
+    def _check_interior_roots(self, dim, roots):
+        lo, hi = self.domain[dim]
+        if roots[0] <= lo or roots[-1] >= hi:
+            raise ValueError("Adaptive grid lacks distinct interior coordinates at double precision")
 
     def _build_with_threshold(self, verbose: bool | int = True) -> None:
         """Iteratively double auto-dim Ns until error_estimate <= threshold.
 
-        The dim with the largest per-dimension last-coefficient
-        magnitude is doubled each iteration (capped at ``max_n``).
+        Refine the largest coefficient tail, then check off-grid residuals.
+        A failed probe can trigger further refinement up to max_n.
         Accumulates ``n_evaluations`` and ``build_time`` across
         iterations so the post-build counters reflect the *total*
         work done, not just the final iteration.
@@ -591,11 +695,15 @@ class ChebyshevApproximation:
         total_evals = 0
         total_build_time = 0.0
 
+        sampled = None
         while True:
             self.n_nodes = list(current)
             self._cached_error_estimate = None
             self._generate_nodes()
-            self._build_fixed_grid(verbose=verbose)
+            for dim, roots in enumerate(self.nodes):
+                self._check_interior_roots(dim, roots)
+            self._build_fixed_grid(verbose=verbose, sampled=sampled)
+            sampled = None
             total_evals += self.n_evaluations
             total_build_time += self.build_time
 
@@ -610,7 +718,14 @@ class ChebyshevApproximation:
                 print(f"[auto-N] n_nodes={current}, error={err:.3e}")
 
             if err <= self.error_threshold:
-                break
+                start = time.perf_counter()
+                per_dim, calls, sampled = self._validate_auto_grid(auto_dims)
+                total_evals += calls
+                total_build_time += time.perf_counter() - start
+                err = max(err, max(per_dim))
+                self._cached_error_estimate = err
+                if err <= self.error_threshold:
+                    break
 
             # Pick worst auto dim not yet at max_n
             candidates = [
@@ -646,7 +761,7 @@ class ChebyshevApproximation:
         self.n_evaluations = total_evals
         self.build_time = total_build_time
 
-    def _build_fixed_grid(self, verbose: bool | int = True) -> None:
+    def _build_fixed_grid(self, verbose: bool | int = True, sampled=None) -> None:
         """Build tensor values on the already-resolved (all-int) grid.
 
         Original body of build() — now called by the public build()
@@ -662,8 +777,10 @@ class ChebyshevApproximation:
         start = time.time()
         self._cached_error_estimate = None
 
-        # Step 1: Evaluate at all node combinations
-        if self.n_workers is None or self.n_workers == 1:
+        # Reuse an already evaluated probe grid when that axis wins.
+        if sampled is not None:
+            self.tensor_values = sampled
+        elif self.n_workers is None or self.n_workers == 1:
             # Fast path: in-place fill (original behavior, no intermediate list)
             self.tensor_values = np.zeros(self.n_nodes)
             for idx in np.ndindex(*self.n_nodes):
@@ -682,7 +799,7 @@ class ChebyshevApproximation:
                 self.function, points, self.additional_data, self.n_workers
             )
             self.tensor_values = flat.reshape(self.n_nodes)
-        self.n_evaluations = total
+        self.n_evaluations = total if sampled is None else 0
 
         # Guard: reject NaN / Inf before proceeding with weight computation.
         if not np.isfinite(self.tensor_values).all():
@@ -695,7 +812,7 @@ class ChebyshevApproximation:
         # Step 2: Pre-compute barycentric weights
         self.weights = []
         for d in range(self.num_dimensions):
-            self.weights.append(compute_barycentric_weights(self.nodes[d]))
+            self.weights.append(_root_weights(self.nodes[d]))
 
         # Step 3: Pre-compute differentiation matrices
         self.diff_matrices = []
@@ -839,14 +956,14 @@ class ChebyshevApproximation:
             coincident_idx = None
             diffs = np.abs(x - nodes)
             min_idx = np.argmin(diffs)
-            if diffs[min_idx] < 1e-14:
+            if diffs[min_idx] == 0:
                 coincident_idx = int(min_idx)
 
             if d == 0:
                 if deriv == 0:
                     if coincident_idx is not None:
                         return float(current[coincident_idx])
-                    return barycentric_interpolate_jit(x, nodes, current, weights)
+                    return barycentric_interpolate_jit(x, nodes, current, weights, True)
                 else:
                     return barycentric_derivative_analytical(
                         x, nodes, current, weights, diff_matrix, deriv
@@ -862,7 +979,7 @@ class ChebyshevApproximation:
                             cache[idx] = values_1d[coincident_idx]
                         else:
                             cache[idx] = barycentric_interpolate_jit(
-                                x, nodes, values_1d, weights
+                                x, nodes, values_1d, weights, True
                             )
                     else:
                         cache[idx] = barycentric_derivative_analytical(
@@ -940,13 +1057,8 @@ class ChebyshevApproximation:
                 for _ in range(deriv):
                     current = _matmul(current, D_T)
 
-            diff = x - self.nodes[d]
-            exact = np.where(np.abs(diff) < 1e-14)[0]
-            if len(exact) > 0:
-                current = current[..., exact[0]]
-            else:
-                w_over_diff = self.weights[d] / diff
-                current = _matmul(current, w_over_diff) / np.sum(w_over_diff)
+            idx, basis = _interpolation_basis(x, self.nodes[d], self.weights[d])
+            current = current[..., idx] if idx is not None else _matmul(current, basis)
 
         return float(current)
 
@@ -1038,13 +1150,8 @@ class ChebyshevApproximation:
             current = tensor_with_derivs
             for d in range(self.num_dimensions - 1, -1, -1):
                 x = points[i, d]
-                diff = x - self.nodes[d]
-                exact = np.where(np.abs(diff) < 1e-14)[0]
-                if len(exact) > 0:
-                    current = current[..., exact[0]]
-                else:
-                    w_over_diff = self.weights[d] / diff
-                    current = _matmul(current, w_over_diff) / np.sum(w_over_diff)
+                idx, basis = _interpolation_basis(x, self.nodes[d], self.weights[d])
+                current = current[..., idx] if idx is not None else _matmul(current, basis)
             results[i] = float(current)
         return results
 
@@ -1082,18 +1189,10 @@ class ChebyshevApproximation:
         if self.tensor_values is None:
             raise RuntimeError("Call build() first")
 
-        dim_info = []
-        for d in range(self.num_dimensions):
-            x = point[d]
-            diff = x - self.nodes[d]
-            abs_diff = np.abs(diff)
-            min_idx = np.argmin(abs_diff)
-            if abs_diff[min_idx] < 1e-14:
-                dim_info.append((True, int(min_idx), None))
-            else:
-                w_over_diff = self.weights[d] / diff
-                w_norm = w_over_diff / np.sum(w_over_diff)
-                dim_info.append((False, None, w_norm))
+        dim_info = [
+            _interpolation_basis(point[d], self.nodes[d], self.weights[d])
+            for d in range(self.num_dimensions)
+        ]
 
         _matmul = self._matmul_last_axis
         results = []
@@ -1105,8 +1204,8 @@ class ChebyshevApproximation:
                     D_T = self.diff_matrices[d].T
                     for _ in range(deriv):
                         current = _matmul(current, D_T)
-                is_exact, exact_idx, w_norm = dim_info[d]
-                if is_exact:
+                exact_idx, w_norm = dim_info[d]
+                if exact_idx is not None:
                     current = current[..., exact_idx]
                 else:
                     current = _matmul(current, w_norm)
@@ -1312,6 +1411,9 @@ class ChebyshevApproximation:
     def error_estimate(self) -> float:
         """Estimate the supremum-norm interpolation error.
 
+        After adaptive construction the cached estimate also includes the
+        largest validation residual on the accepted or capped grid.
+
         Computes Chebyshev expansion coefficients via DCT-II for each
         1-D slice of the tensor, and returns the sum of per-dimension
         maximum last-coefficient magnitudes:
@@ -1350,7 +1452,7 @@ class ChebyshevApproximation:
         -------
         dict
             ``{"first_order": {dim: index}, "total_order": {dim: index},
-            "variance": float}``
+            "variance": float}`` (variance under the Chebyshev probability law)
 
         Raises
         ------
@@ -1619,8 +1721,7 @@ class ChebyshevApproximation:
                 pickle.dump(self, f, protocol=pickle.HIGHEST_PROTOCOL)
         elif format == "binary":
             from pychebyshev import _binary
-            with open(path, "wb") as f:
-                _binary.write_approx(f, self)
+            _binary.write_atomically(path, _binary.write_approx, self)
         else:
             raise ValueError(
                 f"format must be 'pickle' or 'binary', got {format!r}"
@@ -1908,7 +2009,7 @@ class ChebyshevApproximation:
         # Barycentric weights
         obj.weights = []
         for d in range(num_dimensions):
-            obj.weights.append(compute_barycentric_weights(obj.nodes[d]))
+            obj.weights.append(_root_weights(obj.nodes[d]))
 
         # Differentiation matrices
         obj.diff_matrices = []
@@ -2029,7 +2130,7 @@ class ChebyshevApproximation:
         for dim_idx, (lo, hi), n in sorted_params:
             tensor = _extrude_tensor(tensor, dim_idx, n)
             new_nodes = _make_nodes_for_dim(lo, hi, n)
-            new_weights = compute_barycentric_weights(new_nodes)
+            new_weights = _root_weights(new_nodes)
             new_diff_mat = compute_differentiation_matrix(new_nodes, new_weights)
             nodes.insert(dim_idx, new_nodes)
             weights.insert(dim_idx, new_weights)
@@ -2070,7 +2171,7 @@ class ChebyshevApproximation:
         barycentric interpolation formula: for each sliced axis the
         normalized weight vector ``w_i / (x - x_i) / sum(w_j / (x - x_j))``
         is contracted with the tensor via ``np.tensordot``.  When the
-        slice value coincides with a Chebyshev node (within 1e-14), the
+        slice value coincides with a Chebyshev node, the
         contraction reduces to an exact ``np.take`` (fast path).
 
         Parameters

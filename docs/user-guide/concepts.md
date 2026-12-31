@@ -44,6 +44,12 @@ $$p(x) = \frac{\sum_{i=0}^{n} \frac{w_i f_i}{x - x_i}}{\sum_{i=0}^{n} \frac{w_i}
 
 where the barycentric weights $w_i = 1 / \prod_{j \neq i}(x_i - x_j)$ depend **only on node positions**, not on function values. This enables full pre-computation.
 
+For the library's ascending first-kind roots, the implementation uses
+$w_j = (-1)^j \sin((j+1/2)\pi/n)$. Differentiating $T_n(\cos\theta)=\cos(n\theta)$
+at each root gives these weights up to a common factor. That factor cancels
+in the interpolation quotient and the differentiation matrix. Omitting it
+avoids overflow and underflow in products of physical node differences.
+
 ## Multi-Dimensional Extension
 
 For a $d$-dimensional function, PyChebyshev uses **dimensional decomposition**:

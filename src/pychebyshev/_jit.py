@@ -1,58 +1,28 @@
-"""Barycentric interpolation kernel used by the deprecated fast_eval() path.
-
-.. deprecated:: 0.3.0
-    The Numba JIT path is deprecated. The vectorized_eval() method using
-    BLAS GEMV is ~150x faster and requires no optional dependencies.
-    This module will be removed in a future version.
-
-If Numba is not installed, falls back to a pure NumPy implementation.
-"""
+"""Barycentric interpolation shared by NumPy and optional Numba builds."""
 
 import numpy as np
 
+
+def normalized_weights(diff, weights, distance):
+    """Use the nearest gap as a common factor before dividing by node gaps."""
+    terms = weights * (distance / diff)
+    return terms / terms.sum()
+
+
+def barycentric_interpolate_jit(x, nodes, values, weights, skip_check=False):
+    diff = x - nodes
+    nearest = np.abs(diff).argmin()
+    distance = abs(diff[nearest])
+    if not skip_check and distance == 0:
+        return float(values[nearest])
+    return float(np.dot(normalized_weights(diff, weights, distance), values))
+
+
 try:
     from numba import njit
-
-    @njit(cache=True, fastmath=True)
-    def barycentric_interpolate_jit(x: float, nodes: np.ndarray, values: np.ndarray,
-                                    weights: np.ndarray) -> float:
-        """JIT-compiled barycentric interpolation (no node coincidence check).
-
-        Parameters
-        ----------
-        x : float
-            Evaluation point.
-        nodes : ndarray
-            Chebyshev nodes.
-        values : ndarray
-            Function values at nodes.
-        weights : ndarray
-            Barycentric weights.
-
-        Returns
-        -------
-        float
-            Interpolated value.
-        """
-        sum_numerator = 0.0
-        sum_denominator = 0.0
-
-        for i in range(len(nodes)):
-            w_i = weights[i] / (x - nodes[i])
-            sum_numerator += w_i * values[i]
-            sum_denominator += w_i
-
-        return sum_numerator / sum_denominator
-
-    HAS_NUMBA = True
-
 except ImportError:
-
-    def barycentric_interpolate_jit(x: float, nodes: np.ndarray, values: np.ndarray,
-                                    weights: np.ndarray) -> float:
-        """Pure Python barycentric interpolation fallback (no Numba)."""
-        diff = x - nodes
-        w_over_diff = weights / diff
-        return float(np.dot(w_over_diff, values) / np.sum(w_over_diff))
-
     HAS_NUMBA = False
+else:
+    HAS_NUMBA = True
+    normalized_weights = njit(cache=True)(normalized_weights)
+    barycentric_interpolate_jit = njit(cache=True)(barycentric_interpolate_jit)

@@ -28,7 +28,7 @@ def _normalize_extrusion_params(params, ndim):
             raise ValueError(f"Duplicate dim_index {dim_idx}")
         seen.add(dim_idx)
         lo, hi = bounds
-        if lo >= hi:
+        if not np.isfinite([lo, hi]).all() or lo >= hi:
             raise ValueError(f"Domain bounds must satisfy lo < hi, got [{lo}, {hi}]")
         if not isinstance(n, (int, np.integer)) or n < 2:
             raise ValueError(f"n_nodes must be int >= 2, got {n}")
@@ -79,16 +79,14 @@ def _extrude_tensor(tensor, axis, n_new):
 def _slice_tensor(tensor, axis, nodes, weights, value):
     """Contract tensor along axis at the given value via barycentric interpolation.
 
-    If value coincides with a node (within 1e-14), use np.take (exact).
+    If value coincides with a node, use np.take (exact).
     Otherwise use barycentric formula: tensordot with normalized weights.
     """
-    diff = value - nodes
-    exact_idx = np.argmin(np.abs(diff))
-    if np.abs(diff[exact_idx]) < 1e-14:
-        return np.take(tensor, exact_idx, axis=axis)
+    from pychebyshev.barycentric import _interpolation_basis
 
-    w_over_diff = weights / diff
-    w_norm = w_over_diff / np.sum(w_over_diff)
+    exact_idx, w_norm = _interpolation_basis(value, nodes, weights)
+    if exact_idx is not None:
+        return np.take(tensor, exact_idx, axis=axis)
     return np.tensordot(tensor, w_norm, axes=([axis], [0]))
 
 
@@ -123,21 +121,16 @@ def _slice_tt_core(coeff_cores, dim_idx, value, lo, hi, nodes):
         New cores list with the sliced core removed and its contribution
         absorbed into a neighbor.
     """
-    from pychebyshev.barycentric import compute_barycentric_weights
+    from pychebyshev.barycentric import _interpolation_basis
     from pychebyshev.tensor_train import _coeff_core_to_value_core
 
     coeff_core = coeff_cores[dim_idx]
     value_core = _coeff_core_to_value_core(coeff_core)  # shape (r_left, n, r_right)
 
-    diff = value - nodes
-    exact_idx = int(np.argmin(np.abs(diff)))
-    if np.abs(diff[exact_idx]) < 1e-14:
-        # Fast path: value coincides with a node — exact pick
-        M = value_core[:, exact_idx, :]  # shape (r_left, r_right)
+    exact_idx, w_norm = _interpolation_basis(value, nodes)
+    if exact_idx is not None:
+        M = value_core[:, exact_idx, :]
     else:
-        bary_w = compute_barycentric_weights(nodes)
-        w_over_diff = bary_w / diff
-        w_norm = w_over_diff / np.sum(w_over_diff)
         # Contract along node dimension: M[r,s] = sum_j w_norm[j] * value_core[r,j,s]
         M = np.einsum("rjs,j->rs", value_core, w_norm)  # shape (r_left, r_right)
 

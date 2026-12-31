@@ -186,7 +186,7 @@ PyChebyshev uses **Chebyshev tensor interpolation** to pre-compute fast approxim
 
 **Barycentric interpolation** (`ChebyshevApproximation`): The barycentric formula separates *node positions* from *function values* — weights $w_i = 1/\prod_{j \neq i}(x_i - x_j)$ depend only on nodes and can be fully pre-computed. This enables $O(N)$ evaluation for all dimensions (vs. $O(N \log N)$ for polynomial coefficient approaches) and **analytical derivatives** via spectral differentiation matrices — no finite differences needed.
 
-**Tensor Train decomposition** (`ChebyshevTT`): The full $n^d$ tensor is never formed. Instead, TT-Cross builds a chain of small 3D cores from strategically selected function evaluations (maxvol pivot selection), reducing 161,051 evaluations to ~7,400 for 5D Black-Scholes.
+**Tensor Train decomposition** (`ChebyshevTT`): TT-Cross builds a chain of small 3D cores by sampling selected grid points. The [seeded 5D Black–Scholes example](docs/user-guide/tensor-train.md) uses 18,777 evaluations out of 161,051 grid points. Counts depend on the function, seed and build settings.
 
 **BLAS vectorization**: All evaluation paths route tensor contractions through optimized BLAS routines (`numpy.dot`, `numpy.einsum`), achieving ~150x speedup over scalar loops.
 

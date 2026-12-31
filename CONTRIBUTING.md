@@ -15,6 +15,21 @@ and explain how you obtained the expected value. For benchmark changes,
 record the dependency versions, input points and error metric. See the
 [benchmark instructions](docs/benchmarks.md).
 
+## Targeted mutation checks
+
+On Linux, run `uv run --locked python scripts/check_mutations.py`. CI runs
+this once on Python 3.13. A clean control must pass first. Each edit in a
+temporary copy must then fail its designated numerical or file-handling
+assertion. The script stops on a surviving mutation, an outdated source
+match or a broken test run. The checkout remains untouched.
+
+If a refactor changes a source match, update the edit to reproduce the same
+fault. Favor errors with an independent expected result, such as a wrong
+mixed derivative denominator or omitted interval weights. Removing division
+by the total mass of a complete normalized partition is equivalent in exact
+arithmetic. Avoid requiring an assertion to detect rounding differences.
+These selected cases give no whole-library mutation percentage.
+
 ## Binary fixtures
 
 Run `uv run --locked python scripts/generate_test_fixtures.py` only when

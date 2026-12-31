@@ -7,8 +7,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- TT-Cross requires a finite, positive tolerance. Passing `tolerance=0`
+  now raises `ValueError` during the cross build.
+
+- **Compatibility change.** Arithmetic and TT inner products now use the same
+  scale- and width-dependent domain comparison. Reuse identical bounds when
+  building models to combine. Previously accepted grid shifts may now raise an
+  error, while small rounding differences can pass formerly exact comparisons.
+- Adaptive construction checks values at interior points off the build
+  grid. Evaluation counts and selected grid sizes may increase.
+
+- Raised the minimum Python version to 3.11 and added Python 3.14 and 3.15 to CI.
+- **Breaking numerical change.** Sobol variance now uses a probability measure.
+  To convert prior dense or TT results, divide by π^d for d dimensions.
+  For a single-piece spline, also divide by the domain volume. Recompute
+  multi-piece spline results from 0.21.1 because they omitted between-piece
+  variance. Normalization itself leaves index ratios unchanged.
+- TT-Cross now starts with distinct columns and can recover missing directions
+  using the largest sampled residual on later sweeps. A fixed seed can produce
+  a different fit and evaluation count than in earlier versions.
+
 ### Fixed
 
+- Evaluation and slicing now rescale barycentric terms near nodes. A finite
+  query just beside a root could otherwise produce infinity or NaN even
+  for a linear function.
+- Adaptive validation skips capped probes that round onto endpoints or nodes
+  and rejects grids whose required roots round onto endpoints.
+- On narrow intervals, evaluation and slicing distinguish nearby points from
+  stored nodes. Splines distinguish knots from nearby points and integrate
+  partial pieces with the requested bounds.
+- ALS uses scaled least-squares targets and stable relative norms. Very small
+  signals could stop at too low a rank, and large signals could overflow
+  during a sweep or residual check.
+
+- Atomic binary saves follow symbolic links and respect the Unix creation mask
+  for new files.
+
+- TT-Cross preserves weak interactions at tight tolerances by lowering the
+  relative singular value cutoff when the requested tolerance is below 1e-12.
+- Adaptive builds check capped axes and multi-axis aliasing, reject invalid
+  mixed node counts and include validation calls in the reported cost.
+- Binary saves reject non-finite tensor values and replace the destination
+  only after the complete file has been written and closed. Saves refuse
+  read-only targets and preserve existing Unix access bits.
+- Failed adaptive validation clears the unfinished fit. Dense and spline
+  constructors reject invalid refinement thresholds and non-integer caps.
+- Tensor-train extrusion rejects non-finite interval endpoints.
+- Barycentric weights use scaled distances between the stored nodes.
+  This preserves values and derivatives on short intervals far from zero
+  and avoids overflowing products on very wide or narrow intervals.
+- TT-Cross compares candidates on a fixed set, keeps small improvements
+  and checks every entry on grids of up to 64 points. Larger grids use a
+  second sample for verification. Inspect `tt.cross_diagnostics` for residuals and stop reason.
+
+- TT Sobol variance and total effects now accumulate nonconstant modes directly to avoid cancellation from large offsets.
 - Slider diagnostics now report the exact full grid size beyond 64 bits.
 - All four integration methods pair bounds with distinct dimensions in caller order.
   Callers that sorted bounds separately should now pass both lists in the same order.
@@ -17,10 +72,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - TT-Cross caps ranks without fixed-width overflow. Grid counts use Python integers
   even when the full tensor would exceed 64-bit indexing. Dense builds and
   exports raise `OverflowError` before allocating an unaddressable array (issue #24).
-
-### Changed
-
-- Raised the minimum Python version to 3.11 and added Python 3.14 and 3.15 to CI.
 
 ## [0.21.1] - 2026-04-27
 

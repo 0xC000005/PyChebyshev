@@ -24,11 +24,13 @@ import pickle
 import time
 import warnings
 from collections.abc import Callable
+from typing import NamedTuple
 
 import numpy as np
 from numpy.polynomial.chebyshev import chebpts1
 from scipy.fft import dct, idct
 
+from pychebyshev._algebra import _same_domain
 from pychebyshev._progress import _maybe_progress
 
 # ======================================================================
@@ -120,6 +122,16 @@ def _maxvol(A: np.ndarray, tol: float = 1.05, max_iters: int = 100) -> np.ndarra
     return idx
 
 
+class CrossDiagnostics(NamedTuple):
+    """Residuals of the returned value cores before the coefficient transform."""
+
+    stop_reason: str
+    selection_error: float
+    selection_count: int
+    verification_error: float | None
+    verification_count: int
+
+
 def _tt_cross(
     func: Callable,
     grids: list[np.ndarray],
@@ -128,7 +140,7 @@ def _tt_cross(
     max_sweeps: int,
     verbose: bool | int,
     seed: int | None = None,
-) -> tuple[list[np.ndarray], int]:
+) -> tuple[list[np.ndarray], int, CrossDiagnostics]:
     """Build TT cores from a callable via alternating TT-Cross.
 
     Uses the DMRG-style cross approximation algorithm with maxvol pivot
@@ -138,12 +150,11 @@ def _tt_cross(
 
     Optimizations over a naive implementation
     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    **Eval caching** (10x fewer evaluations):
+    **Eval caching**:
         Function evaluations are cached in a dictionary keyed by the grid
         index tuple ``(i_0, i_1, ..., i_{d-1})``. Many grid points are
         visited multiple times across sweeps and between L→R / R→L passes.
-        For 5D Black-Scholes with ``max_rank=15``, caching reduces unique
-        evaluations from ~85,000 to ~7,400.
+        Each distinct grid point is evaluated only once per build.
 
     **Per-mode rank caps** (prevents over-ranking):
         At bond k, the theoretical maximum TT rank is
@@ -155,7 +166,7 @@ def _tt_cross(
     **SVD-based adaptive rank** (smaller cores where possible):
         Instead of always using ``max_rank`` columns from a QR factorization,
         the cross matrix is decomposed via SVD. Only singular values above
-        ``1e-12 * sigma_max`` are kept, so dimensions where the function
+        ``min(1e-12, tolerance) * sigma_max`` are kept, so dimensions where the function
         has low effective rank naturally get smaller cores. The interest rate
         dimension in Black-Scholes, for example, often needs lower rank
         than the spot price dimension.
@@ -170,7 +181,7 @@ def _tt_cross(
         TT-Cross error can oscillate between L→R and R→L sweeps. The
         algorithm keeps a copy of the best cores (lowest test error) seen
         across all convergence checks, and returns those when stopping.
-        Stops early after 3 consecutive checks without ≥10% improvement.
+        Stops after 3 checks without ≥10% improvement if the best error is below 0.001.
 
     Parameters
     ----------
@@ -181,7 +192,7 @@ def _tt_cross(
     max_rank : int
         Maximum TT rank.
     tol : float
-        Convergence tolerance (relative error at random test points).
+        Convergence tolerance on fixed grid points.
     max_sweeps : int
         Maximum number of full (L→R + R→L) sweeps.
     verbose : bool
@@ -199,7 +210,11 @@ def _tt_cross(
         DCT-II.
     total_evals : int
         Number of **unique** function evaluations performed (cache size).
+    diagnostics : CrossDiagnostics
+        Check counts, residuals and reason for stopping.
     """
+    if max_sweeps < 1 or not math.isfinite(tol) or tol <= 0:
+        raise ValueError("TT-Cross requires positive max_sweeps and finite positive tolerance")
     rng = np.random.default_rng(seed)
     d = len(grids)
     n = [len(g) for g in grids]
@@ -208,8 +223,6 @@ def _tt_cross(
     # Function evaluations are cached by grid index tuple. When the same
     # grid point is requested again (e.g., during the R→L sweep, or in
     # a subsequent sweep), the cached value is returned immediately.
-    # This is the single largest optimization: for 5D BS with max_rank=15,
-    # caching reduces evaluations from ~85K to ~7.4K.
     _cache: dict[tuple, float] = {}
 
     def _eval_func(grid_indices):
@@ -227,12 +240,14 @@ def _tt_cross(
             v = v @ cores[dim][:, grid_indices[dim], :]
         return v[0, 0]
 
+    # A fixed cutoff can erase modes above a tighter residual target.
+    rank_cutoff = min(1e-12, tol)
+
     # --- Per-mode rank caps ---
     # At bond k (between dims k-1 and k), the theoretical maximum TT rank
     # equals the rank of the k-th unfolding matrix, which is bounded by
     # min(prod(n[:k]), prod(n[k:])). For 5D with n=11, the boundary bonds
-    # can have rank at most 11 (not 14641), so setting max_rank > 11 has
-    # no effect.
+    # can have rank at most 11. Interior bonds can have higher ranks.
     rank_caps = [1] * (d + 1)
     # Cap each prefix and suffix as we go. No unfolding is materialized.
     for k in range(1, d):
@@ -256,13 +271,12 @@ def _tt_cross(
     for k in range(d - 1):
         rk = r[k + 1]
         n_right = d - k - 1
-        if n_right == 0:
-            J_right[k] = np.zeros((1, 0), dtype=np.intp)
-        else:
-            J_right[k] = np.column_stack([
-                rng.integers(0, n[k + 1 + j], size=rk)
-                for j in range(n_right)
-            ])
+        # rk <= n[k+1]. Distinct leading coordinates prevent repeated
+        # columns from permanently reducing the rank on the first sweep.
+        J_right[k] = np.column_stack([
+            rng.choice(n[k + 1], size=rk, replace=False),
+            *(rng.integers(0, n[k + 1 + j], size=rk) for j in range(1, n_right)),
+        ])
     J_right[d - 1] = np.zeros((1, 0), dtype=np.intp)
 
     # J_left[k] holds left multi-indices for dimension k. Shape (r_k, k).
@@ -272,32 +286,40 @@ def _tt_cross(
     J_left: list[np.ndarray | None] = [None] * d
     J_left[0] = np.zeros((1, 0), dtype=np.intp)
 
-    # --- Best-cores tracking ---
-    # TT-Cross error can oscillate between L→R and R→L sweeps (a good
-    # L→R result may be partially degraded by R→L rebalancing). We keep
-    # a copy of whichever cores gave the lowest test error, and return
-    # those when the algorithm stops.
-    best_error = float("inf")
+    # A fixed comparison set makes scores comparable across sweeps. Reserve
+    # a disjoint sample for the winner only. Tiny grids can be checked exactly.
+    if math.prod(n) <= 64:
+        selection = list(np.ndindex(*n))
+        verification = []
+    else:
+        points = {}
+        while len(points) < 64:
+            points[tuple(rng.integers(n))] = None
+        selection, verification = list(points)[:32], list(points)[32:]
+
+    def _check_error(candidate, points):
+        exact = [_eval_func(p) for p in points]
+        residual = [abs(_eval_tt(candidate, p) - y) for p, y in zip(points, exact, strict=True)]
+        error = math.hypot(*residual) / (math.hypot(*exact) or 1.0)
+        return error, points[int(np.argmax(residual))]
+
+    best_error = math.inf
     best_cores = None
-    stale_checks = 0  # consecutive checks without ≥10% improvement
+    stale_checks = 0
+    reason = "sweep_limit"
 
-    # --- Convergence check ---
-    # Evaluate the TT at random grid points and compare against exact
-    # function values. Uses the eval cache, so test-point function
-    # evaluations are free if those points were already evaluated.
-    n_test = min(20, max(5, d))
-
-    def _check_error(cores_list):
-        """Relative error of TT vs exact function at random grid points."""
-        pts = np.column_stack([
-            rng.integers(0, n[dim], size=n_test) for dim in range(d)
-        ])
-        tt_v = np.array([_eval_tt(cores_list, pts[t]) for t in range(n_test)])
-        ex_v = np.array([_eval_func(pts[t]) for t in range(n_test)])
-        ref = np.linalg.norm(ex_v)
-        if ref > 0:
-            return float(np.linalg.norm(tt_v - ex_v) / ref)
-        return float(np.linalg.norm(tt_v - ex_v))
+    def consider(candidate, error):
+        nonlocal best_error, best_cores, stale_checks, reason
+        # The 10% threshold controls patience only. Keep every improvement.
+        stale_checks = 0 if error < 0.9 * best_error else stale_checks + 1
+        if best_cores is None or error < best_error:
+            best_error = error
+            best_cores = [c.copy() for c in candidate]
+        if best_error < tol:
+            reason = "tolerance"
+        elif stale_checks >= 3 and best_error < 1e-3:
+            reason = "stagnation"
+        return reason != "sweep_limit"
 
     # --- Sweep loop ---
     cores = [None] * d
@@ -334,11 +356,11 @@ def _tt_cross(
 
             # Step 2: SVD-based adaptive rank selection.
             # Decompose C = U @ diag(S) @ Vt. Keep singular values above
-            # 1e-12 * sigma_max (only dropping numerically zero modes).
+            # min(1e-12, tol) * sigma_max.
             # The effective rank is further capped by per-mode bounds.
             U, S, Vt = np.linalg.svd(C, full_matrices=False)
             if S[0] > 0:
-                effective = int(np.sum(S > 1e-12 * S[0]))
+                effective = int(np.sum(S > rank_cutoff * S[0]))
             else:
                 effective = 1
             rank = max(1, min(cap, effective, U.shape[1]))
@@ -395,33 +417,14 @@ def _tt_cross(
         # ============================================================
         # Half-sweep convergence check (after L→R, before R→L)
         # ============================================================
-        rel_error_lr = _check_error(cores)
+        rel_error_lr, _ = _check_error(cores, selection)
 
         if verbose:
             ranks_str = str([1] + [c.shape[2] for c in cores])
             print(f"    Sweep {sweep + 1} L->R: rel error = {rel_error_lr:.2e}, "
                   f"unique evals = {len(_cache):,}, ranks = {ranks_str}")
 
-        # Track best
-        if rel_error_lr < best_error * 0.9:  # 10% improvement threshold
-            best_error = rel_error_lr
-            best_cores = [c.copy() for c in cores]
-            stale_checks = 0
-        else:
-            stale_checks += 1
-
-        if rel_error_lr < tol:
-            if verbose:
-                print(f"    Converged after {sweep + 1} sweeps (L->R)")
-            cores = best_cores
-            break
-
-        # Stale check: stop if no improvement in 3 consecutive checks
-        if stale_checks >= 3 and best_error < 1e-3:
-            if verbose:
-                print(f"    No improvement in {stale_checks} checks "
-                      f"(best = {best_error:.2e}) — stopping")
-            cores = best_cores
+        if consider(cores, rel_error_lr):
             break
 
         # ============================================================
@@ -455,7 +458,7 @@ def _tt_cross(
             Ct = C.T
             U, S, Vt = np.linalg.svd(Ct, full_matrices=False)
             if S[0] > 0:
-                effective = int(np.sum(S > 1e-12 * S[0]))
+                effective = int(np.sum(S > rank_cutoff * S[0]))
             else:
                 effective = 1
             rank = max(1, min(cap, effective, U.shape[1]))
@@ -508,39 +511,34 @@ def _tt_cross(
         # ============================================================
         # Full convergence check after R→L
         # ============================================================
-        rel_error = _check_error(cores)
+        rel_error, worst = _check_error(cores, selection)
 
         if verbose:
             print(f"    Sweep {sweep + 1} R->L: rel error = {rel_error:.2e}, "
                   f"unique evals = {len(_cache):,}")
 
-        # Track best
-        if rel_error < best_error * 0.9:
-            best_error = rel_error
-            best_cores = [c.copy() for c in cores]
-            stale_checks = 0
-        else:
-            stale_checks += 1
-
-        if rel_error < tol:
-            if verbose:
-                print(f"    Converged after {sweep + 1} sweeps")
-            cores = best_cores
+        if consider(cores, rel_error):
             break
 
-        # Stale check
-        if stale_checks >= 3 and best_error < 1e-3:
-            if verbose:
-                print(f"    No improvement in {stale_checks} checks "
-                      f"(best = {best_error:.2e}) — stopping")
-            cores = best_cores
-            break
-    else:
-        # max_sweeps exhausted — use best cores found
-        if best_cores is not None:
-            cores = best_cores
-
-    return cores, len(_cache)
+        # A deficient cross can only shrink on subsequent SVDs. Give the
+        # next sweep one extra column from the largest observed residual.
+        if sweep + 1 < max_sweeps:
+            for k in range(d - 1):
+                right = J_right[k]
+                suffix = worst[k + 1:]
+                if len(right) < rank_caps[k + 1] and not np.any(np.all(right == suffix, axis=1)):
+                    J_right[k] = np.vstack((right, suffix))
+    verification_error = None
+    if verification:
+        verification_error, _ = _check_error(best_cores, verification)
+        if reason == "tolerance" and not verification_error < tol:
+            reason = "verification_failed"
+    diagnostics = CrossDiagnostics(
+        reason, best_error, len(selection), verification_error, len(verification)
+    )
+    if verbose:
+        print(f"    TT-Cross: {diagnostics}")
+    return best_cores, len(_cache), diagnostics
 
 
 def _tt_svd(
@@ -738,6 +736,15 @@ def _orth_right_core(
     return new_core_k_minus_1, new_core_k
 
 
+def _relative_difference(current, reference):
+    """Relative Frobenius change without squaring unscaled entries."""
+    difference = np.hypot.reduce((current - reference).ravel())
+    norm = np.hypot.reduce(reference.ravel())
+    if norm == 0:
+        return 0.0 if difference == 0 else math.inf
+    return float(difference / norm)
+
+
 def _als_fixed_rank_sweeps(
     cores: list[np.ndarray],
     evals_at: Callable[[tuple[int, ...]], float],
@@ -801,6 +808,11 @@ def _als_fixed_rank_sweeps(
             T = np.einsum("...i,ijk->...jk", T, c)
         return T.squeeze(axis=0).squeeze(axis=-1)  # (n_0, n_1, ..., n_{d-1})
 
+    if max_iter <= 0:
+        return cores
+    # Scale the common right-hand side once for all local solves.
+    scale = float(np.max(np.abs(b))) or 1.0
+    b /= scale
     prev_T = reconstruct(cores)
     for outer in range(max_iter):
         for direction in ("left_to_right", "right_to_left"):
@@ -866,16 +878,16 @@ def _als_fixed_rank_sweeps(
                 cores[k] = c_vec.reshape(r_left, n_k, r_right)
 
         # Check convergence via reconstruction norm
-        T_new = reconstruct(cores)
-        num = np.linalg.norm(T_new - prev_T)
-        den = np.linalg.norm(prev_T) + 1e-30
-        rel_change = num / den
+        T_new = reconstruct(cores) * scale
+        rel_change = _relative_difference(T_new, prev_T)
         if verbose:
             print(f"  ALS iter {outer + 1}: rel_change = {rel_change:.3e}")
         if rel_change < tolerance:
             break
         prev_T = T_new
 
+    # The reverse sweep leaves the amplitude in the first core.
+    cores[0] *= scale
     return cores
 
 
@@ -946,7 +958,6 @@ def _tt_als(
     target = np.empty(n_nodes, dtype=float)
     for idx in np.ndindex(*n_nodes):
         target[idx] = evals_at(idx)
-    target_norm = max(float(np.linalg.norm(target)), 1e-30)
 
     def make_cores(rank: int) -> list[np.ndarray]:
         shapes = []
@@ -964,7 +975,7 @@ def _tt_als(
 
     def grid_residual(cores_list: list[np.ndarray]) -> float:
         T = reconstruct(cores_list)
-        return float(np.linalg.norm(T - target) / target_norm)
+        return _relative_difference(T, target)
 
     rank = 1
     cores = make_cores(rank)
@@ -1088,6 +1099,8 @@ class ChebyshevTT:
     0.8764...
     """
 
+    cross_diagnostics: CrossDiagnostics | None = None
+
     def __init__(
         self,
         function: Callable,
@@ -1163,6 +1176,9 @@ class ChebyshevTT:
            evaluation at arbitrary (non-grid) points via the Chebyshev
            polynomial inner product.
 
+        Inspect ``cross_diagnostics`` after a cross build. Only a stop reason
+        of ``tolerance`` means the selected fit passed all grid checks.
+
         Parameters
         ----------
         verbose : bool or int, optional
@@ -1197,6 +1213,7 @@ class ChebyshevTT:
         if method != "cross":
             self._check_dense_size()
         self.method = method
+        self.cross_diagnostics = None
 
         start = time.time()
         self._cached_error_estimate = None
@@ -1228,7 +1245,7 @@ class ChebyshevTT:
         if method == "cross":
             if verbose:
                 print("  Running TT-Cross...")
-            value_cores, n_evals = _tt_cross(
+            value_cores, n_evals, self.cross_diagnostics = _tt_cross(
                 _func_with_data,
                 grids,
                 max_rank=self.max_rank,
@@ -1477,10 +1494,7 @@ class ChebyshevTT:
                 f"other must be a ChebyshevTT, got {type(other).__name__}"
             )
         other._check_built()
-        if not np.allclose(
-            np.asarray(self.domain, dtype=float),
-            np.asarray(other.domain, dtype=float),
-        ):
+        if not _same_domain(self.domain, other.domain):
             raise ValueError(
                 "inner_product requires matching domains; "
                 f"got {self.domain} vs {other.domain}"
@@ -2836,7 +2850,7 @@ class ChebyshevTT:
         -------
         dict
             ``{"first_order": {dim: index}, "total_order": {dim: index},
-            "variance": float}`` -- keyed by user-frame dim indices.
+            "variance": float}`` (variance under the Chebyshev probability law) -- keyed by user-frame dim indices.
 
         Raises
         ------
@@ -3311,10 +3325,7 @@ class ChebyshevTT:
             raise ValueError(
                 f"n_nodes mismatch: {self.n_nodes} vs {other.n_nodes}"
             )
-        if not np.allclose(
-            np.asarray(self.domain, dtype=float),
-            np.asarray(other.domain, dtype=float),
-        ):
+        if not _same_domain(self.domain, other.domain):
             raise ValueError(
                 f"domain mismatch: {self.domain} vs {other.domain}"
             )

@@ -24,7 +24,11 @@ from collections.abc import Callable
 import numpy as np
 
 from pychebyshev._progress import _maybe_progress
-from pychebyshev.barycentric import ChebyshevApproximation
+from pychebyshev.barycentric import (
+    ChebyshevApproximation,
+    _validate_counts,
+    _validate_refinement,
+)
 
 
 def _is_nested_n_nodes(n_nodes: list) -> bool:
@@ -127,14 +131,8 @@ class ChebyshevSpline:
         self.function = function
         self.num_dimensions = num_dimensions
         self.domain = domain
+        _validate_refinement(error_threshold, max_n)
         self.error_threshold = error_threshold
-        if max_n < 3:
-            raise ValueError(
-                f"max_n must be at least 3 (the initial N of the doubling "
-                f"loop), got max_n={max_n}. For a grid smaller than 3 per "
-                f"dimension, pass n_nodes explicitly instead of using "
-                f"error-threshold auto-calibration."
-            )
         self.max_n = max_n
         from pychebyshev._parallel import _normalize_n_workers
         self.n_workers = _normalize_n_workers(n_workers)
@@ -158,12 +156,19 @@ class ChebyshevSpline:
 
         # Detect and validate nested form (v0.12): List[List[int | None]]
         self._n_nodes_nested = _is_nested_n_nodes(n_nodes)
+        if error_threshold is not None and len(n_nodes) != num_dimensions:
+            raise ValueError("n_nodes must have one entry per dimension")
         if self._n_nodes_nested:
             if not all(isinstance(x, (list, tuple)) for x in n_nodes):
                 raise ValueError(
                     "n_nodes must be fully nested (all dims as lists) when any "
                     "dim is nested; got mixed form"
                 )
+
+            for counts in n_nodes:
+                _validate_counts(counts)
+        else:
+            _validate_counts(n_nodes)
 
         self.n_nodes = n_nodes
         if knots is None:
@@ -542,7 +547,7 @@ class ChebyshevSpline:
         for d in range(self.num_dimensions):
             if derivative_order[d] > 0:
                 for k in self.knots[d]:
-                    if abs(point[d] - k) < 1e-14:
+                    if point[d] == k:
                         raise ValueError(
                             f"Derivative w.r.t. dimension {d} is not defined "
                             f"at knot x[{d}]={k}. The left and right "
@@ -738,7 +743,7 @@ class ChebyshevSpline:
         Each axis selects an interval in proportion to its length, then
         uses the local Chebyshev measure within the interval. Conditional
         means include differences between pieces. The returned variance
-        is the centered energy under the unnormalized measure.
+        uses the normalized probability measure.
 
         Returns
         -------
@@ -1005,8 +1010,7 @@ class ChebyshevSpline:
                 pickle.dump(self, f, protocol=pickle.HIGHEST_PROTOCOL)
         elif format == "binary":
             from pychebyshev import _binary
-            with open(path, "wb") as f:
-                _binary.write_spline(f, self)
+            _binary.write_atomically(path, _binary.write_spline, self)
         else:
             raise ValueError(
                 f"format must be 'pickle' or 'binary', got {format!r}"
@@ -1431,7 +1435,7 @@ class ChebyshevSpline:
         the slice value survive.  Each surviving piece is then sliced via
         :meth:`ChebyshevApproximation.slice`, which contracts the tensor
         along that axis using the barycentric interpolation formula.  When
-        the slice value coincides with a Chebyshev node (within 1e-14),
+        the slice value coincides with a Chebyshev node,
         the contraction reduces to an exact ``np.take`` (fast path).
 
         Parameters
@@ -1600,7 +1604,7 @@ class ChebyshevSpline:
                         if overlap_lo >= overlap_hi:
                             skip = True
                             break
-                        if abs(overlap_lo - piece_lo) < 1e-14 and abs(overlap_hi - piece_hi) < 1e-14:
+                        if overlap_lo == piece_lo and overlap_hi == piece_hi:
                             piece_bounds.append(None)
                         else:
                             piece_bounds.append((overlap_lo, overlap_hi))
@@ -1641,7 +1645,7 @@ class ChebyshevSpline:
                             overlap_hi = min(bd[1], piece_hi)
                             if overlap_lo >= overlap_hi:
                                 continue
-                            if abs(overlap_lo - piece_lo) < 1e-14 and abs(overlap_hi - piece_hi) < 1e-14:
+                            if overlap_lo == piece_lo and overlap_hi == piece_hi:
                                 integrated.append(p.integrate(dims=[d]))
                             else:
                                 integrated.append(p.integrate(dims=[d], bounds=[(overlap_lo, overlap_hi)]))
@@ -1663,7 +1667,7 @@ class ChebyshevSpline:
                         overlap_hi = min(bd[1], piece_hi)
                         if overlap_lo >= overlap_hi:
                             continue
-                        if abs(overlap_lo - piece_lo) < 1e-14 and abs(overlap_hi - piece_hi) < 1e-14:
+                        if overlap_lo == piece_lo and overlap_hi == piece_hi:
                             integrated.append(p.integrate(dims=[d]))
                         else:
                             integrated.append(p.integrate(dims=[d], bounds=[(overlap_lo, overlap_hi)]))

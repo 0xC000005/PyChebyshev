@@ -659,7 +659,7 @@ class ChebyshevSlider:
             _normalize_extrusion_params,
         )
         from pychebyshev.barycentric import (
-            compute_barycentric_weights,
+            _root_weights,
             compute_differentiation_matrix,
         )
 
@@ -680,7 +680,7 @@ class ChebyshevSlider:
 
             # Create new 1-dim slide: constant at pivot_value
             new_nodes = _make_nodes_for_dim(lo, hi, n)
-            new_weights = compute_barycentric_weights(new_nodes)
+            new_weights = _root_weights(new_nodes)
             new_diff_mat = compute_differentiation_matrix(new_nodes, new_weights)
             new_tensor = np.full(n, self.pivot_value)
 
@@ -742,8 +742,7 @@ class ChebyshevSlider:
 
         - **Multi-dim group**: The slide's ``ChebyshevApproximation`` is
           sliced at the local dimension index via barycentric contraction.
-          When the slice value coincides with a Chebyshev node (within
-          1e-14), the contraction reduces to an exact ``np.take``
+          When the slice value coincides with a Chebyshev node, the contraction reduces to an exact ``np.take``
           (fast path).  The dimension is removed from the group.
         - **Single-dim group**: The slide is evaluated at the value,
           giving a constant ``s_val``.  The shift

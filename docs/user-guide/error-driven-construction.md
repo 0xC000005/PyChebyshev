@@ -20,7 +20,7 @@ the grid until the built-in error estimate meets the threshold.
 !!! tip "Cross-reference"
     This page builds directly on
     [Error Estimation](error-estimation.md). The doubling loop reuses
-    the same DCT-II last-coefficient bound documented there; it is
+    the same DCT-II coefficient estimate documented there; it is
     worth reading that page first if you want to understand *why* the
     loop converges.
 
@@ -76,15 +76,38 @@ The doubling loop is simple:
 1. Start with $n_d = 3$ for every *auto* dim (dims passed as `None`).
    Fixed dims keep their user-supplied value.
 2. Build the interpolant on the current grid.
-3. Compute `error_estimate()`. If it meets the threshold, **stop**.
-4. Otherwise, pick the auto dim with the largest per-dim
-   last-coefficient magnitude -- the worst contributor to the sum --
-   and double its $n_d$, capped at `max_n`.
-5. If every auto dim is already at `max_n`, emit a
-   `RuntimeWarning` and stop with whatever grid is built.
+3. If the sum of coefficient tails exceeds the target, grow the worst
+   eligible auto dimension. Otherwise run the validation checks below.
+4. Accept only when both checks pass. On failure, double the eligible
+   dimension with the largest contribution to the failed check, up to
+   `max_n`. If no dimension can grow, emit a `RuntimeWarning` and retain
+   the capped fit.
 
-The error estimate reused here is the same DCT-II last-coefficient
-bound documented in [Error Estimation](error-estimation.md) (Ruiz &
+A small coefficient tail can hide a mode such as T₃(x) = 4x³ − 3x,
+which vanishes at all three initial roots. Before accepting a grid, the
+builder varies one automatic axis at a time over its next set of roots.
+At the cap it checks the interior extrema and the midpoints between each
+outermost root and its boundary. It skips probes that round to a boundary
+or a grid node. If double precision cannot represent the required interior
+roots or any distinct interior probe on a capped axis, construction raises
+an error before calling the function at an endpoint. If multiple automatic axes pass, the
+builder also checks a point three quarters along every interval to catch
+products such as T₃(x)T₃(y). The function must be finite at these points.
+
+The coefficient check uses the sum of the per-axis tails. The validation
+check uses the largest observed residual. A value equal to the threshold
+passes. The largest failing contribution among axes that can still grow
+determines the next grid, with ties going to the lowest index. If only the
+mixed probe fails, grow the automatic axis with the fewest nodes first.
+
+The cached estimate after construction includes the larger of the tail sum
+and the maximum observed validation residual. Probes count toward total
+function calls. When a failed axis probe selects the next grid, its samples
+are reused. Finite checks can still miss features between probes. Validate
+important results at independent points.
+
+The first check uses the DCT-II last-coefficient
+estimate documented in [Error Estimation](error-estimation.md) (Ruiz &
 Zeron 2021, Section 3.4):
 
 $$

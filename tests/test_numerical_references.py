@@ -1,7 +1,5 @@
 """Closed-form checks independent of the other implementation."""
 
-import math
-
 import pytest
 
 from pychebyshev import (
@@ -36,8 +34,8 @@ def test_symmetric_product_has_only_interaction_energy(offset):
     result = s.sobol_indices()
     assert result["first_order"] == pytest.approx({0: 0, 1: 0}, abs=1e-10)
     assert result["total_order"] == pytest.approx({0: 1, 1: 1}, abs=1e-10)
-    # On either half E[X²] = (1/2)² + (1/2)²/2. The unnormalized mass is (2π)².
-    assert result["variance"] == pytest.approx((2 * math.pi * 3 / 8) ** 2, rel=1e-6)
+    # On either half E[X²] = (1/2)² + (1/2)²/2.
+    assert result["variance"] == pytest.approx((3 / 8) ** 2, rel=1e-6)
 
 
 def test_piecewise_step_has_between_piece_variance():
@@ -45,7 +43,7 @@ def test_piecewise_step_has_between_piece_variance():
     s = ChebyshevSpline(lambda x, _: float(x[0] > 0.5), 1, [[-1, 1]], [4], [[0.5]])
     s.build(verbose=False)
     result = s.sobol_indices()
-    assert result["variance"] == pytest.approx(2 * math.pi * 3 / 16)
+    assert result["variance"] == pytest.approx(3 / 16)
     assert result["first_order"][0] == pytest.approx(1)
     assert result["total_order"][0] == pytest.approx(1)
 
@@ -96,7 +94,7 @@ def test_univariate_absolute_value_energy():
     spline = ChebyshevSpline(lambda x, _: abs(x[0]), 1, [[-1, 1]], [[8, 8]], [[0]])
     spline.build(verbose=False)
     result = spline.sobol_indices()
-    assert result["variance"] == pytest.approx(math.pi / 4)
+    assert result["variance"] == pytest.approx(1 / 8)
     assert result["first_order"] == result["total_order"] == {0: 1}
 
 
@@ -156,3 +154,53 @@ def test_slider_reports_exact_full_grid_without_materializing_it(capsys):
     assert slider.total_build_evals == 22 * 8
     assert f"{8**22:,} for full tensor" in capsys.readouterr().out
     assert f"{8**22:,} full tensor" in str(slider)
+
+
+@pytest.mark.parametrize("kind", [ChebyshevApproximation, ChebyshevSpline, ChebyshevTT])
+def test_probability_variance_on_rectangular_domain(kind):
+    # X=3+2cos(U), Y=1+3cos(V), U,V independent uniform angles on [0, pi].
+    # Var(X+2Y) = 4/2 + 36/2, regardless of the rectangle's volume.
+    options = {"knots": [[], []]} if kind is ChebyshevSpline else {}
+    model = kind(lambda x, _: x[0] + 2 * x[1], 2, [[1, 5], [-2, 4]], [6, 6], **options)
+    model.build(verbose=False, **({"method": "svd"} if kind is ChebyshevTT else {}))
+    result = model.sobol_indices()
+    assert result["variance"] == pytest.approx(20, abs=1e-10)
+    assert result["first_order"] == pytest.approx({0: 0.1, 1: 0.9})
+
+
+def test_tt_variance_survives_constant_shift():
+    model = ChebyshevTT(lambda x, _: 1e8 + x[0], 2, [[-1, 1]] * 2, [6, 6])
+    model.build(method="svd", verbose=False)
+    result = model.sobol_indices()
+    assert result["variance"] == pytest.approx(0.5, abs=1e-6)
+    assert result["total_order"][0] == pytest.approx(1)
+
+
+@pytest.mark.parametrize("seed", [0, 1, 96])
+def test_cross_preserves_four_independent_polynomial_modes(seed):
+    # Any four distinct columns give an invertible Vandermonde system.
+    def polynomial(x, _):
+        z = x[0] * x[1]
+        return 1 + z + z**2 + z**3
+
+    model = ChebyshevTT(polynomial, 2, [[-1, 1]] * 2, [6, 6], max_rank=4)
+    model.build(seed=seed, verbose=False)
+    for point in [[0.3, -0.4], [-1, 1], [1, 1]]:
+        assert model.eval(point) == pytest.approx(polynomial(point, None), abs=1e-11)
+
+
+@pytest.mark.parametrize("seed", [7, 42, 88])
+def test_cross_recovers_missing_direction_in_additive_tensor(seed):
+    model = ChebyshevTT(lambda x, _: sum(x), 7, [[-1, 1]] * 7, [3] * 7, max_rank=3)
+    model.build(seed=seed, verbose=False)
+    point = [0.5, -0.3, 0.1, 0.7, -0.9, 0.2, -0.4]
+    assert model.eval(point) == pytest.approx(sum(point), abs=1e-11)
+
+
+@pytest.mark.parametrize("width", [1e6, 1e-6])
+def test_affine_rescaling_preserves_quadratic_and_slope(width):
+    a = ChebyshevApproximation(lambda x, _: (x[0] / width)**2, 1, [[0, width]], [64])
+    a.build(verbose=False)
+    point = [0.3 * width]
+    assert a.eval(point, [0]) == pytest.approx(0.09, abs=1e-12)
+    assert width * a.eval(point, [1]) == pytest.approx(0.6, abs=1e-9)

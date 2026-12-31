@@ -59,43 +59,43 @@ Within PyChebyshev, multiple evaluation paths exist:
 
 ## Tensor Train (TT) vs MoCaX Extend
 
-This earlier experiment uses its own sample sizes and error summaries.
-
-`ChebyshevTT` and MoCaX `MocaxExtend` both build Chebyshev interpolants in TT
-format for the same 5D Black-Scholes problem. PyChebyshev uses TT-Cross (maxvol
-pivoting); MoCaX uses rank-adaptive ALS on a random subgrid. Both use ~7,400--8,000
-function evaluations.
+The PyChebyshev column comes from `compare_tensor_train.py` on Python 3.13
+with 11 nodes per dimension, rank cap 15, cross seed 42 and dividend yield
+0.02. The [quick start](user-guide/tensor-train.md#quick-start) uses zero
+dividends and has a different evaluation count. The MoCaX column records
+an earlier run with a random subgrid. Its budget and timing environment
+differ, so these figures do not establish a speedup at equal cost.
 
 ### Build
 
 | Metric | PyChebyshev TT | MoCaX TT |
 |--------|----------------|----------|
-| Build time | 0.35s | 5.73s |
-| Function evaluations | 7,419 | 8,000 |
-| TT ranks | [1, 11, 11, 11, 7, 1] | (not exposed) |
-| Compression ratio | 43.4x | N/A |
+| Build time | 1.55s | 5.73s |
+| Function evaluations | 17,567 | 8,000 |
+| TT ranks | [1, 11, 15, 15, 8, 1] | (not exposed) |
+| Compression ratio | 27.7x | N/A |
 
 ### Price Accuracy (50 random test points)
 
 | Metric | PyChebyshev TT | MoCaX TT |
 |--------|----------------|----------|
-| Mean error | 0.002% | 0.093% |
-| Max error | 0.014% | 0.712% |
-| Median error | 0.001% | 0.045% |
+| Mean error | 0.0003% | 0.093% |
+| Max error | 0.0039% | 0.712% |
+| Median error | 0.0002% | 0.045% |
 
 ### Evaluation Speed (1000 random points)
 
 | Method | PyChebyshev TT | MoCaX TT |
 |--------|----------------|----------|
-| Single eval | 0.065 ms | -- |
-| Batch eval | 0.004 ms | 0.246 ms |
+| Single eval | 0.127 ms | -- |
+| Batch eval | 0.0092 ms | 0.246 ms |
 
 ### Greeks Accuracy (10 scenarios, FD vs analytical)
 
 | Greek | PyChebyshev avg error | MoCaX avg error |
 |-------|-----------------------|-----------------|
-| Delta | 0.029% | 0.379% |
-| Gamma | 0.019% | 1.604% |
+| Delta | 0.0010% | 0.379% |
+| Gamma | 0.0058% | 1.604% |
 
 To reproduce: `uv run --with tqdm --with blackscholes python compare_tensor_train.py`
 (requires MoCaX C++ library; PyChebyshev results are shown regardless).
