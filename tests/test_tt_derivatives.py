@@ -68,3 +68,18 @@ def test_negative_order_is_rejected():
     tt = fit(lambda p, _: p[0] + p[1], [[-1, 1], [-1, 1]], [3, 3])
     with pytest.raises(ValueError):
         tt.eval_multi([0.2, 0.5], [[-1, 0]])
+
+
+def test_narrow_domain_derivative_stays_finite():
+    # (2 / w)^2 overflows, but f'' = 0.03 / w^2 = 3e306 does not.
+    w = 1e-154
+    tt = fit(lambda p, _: 0.015 * (p[0] / w) ** 2 + p[1], [[0, w], [-1, 1]], [4, 3])
+    actual = tt.eval_multi([0.4 * w, 0.5], [[2, 0]])[0]
+    assert actual / 3e306 == pytest.approx(1, rel=1e-9)
+
+
+@pytest.mark.parametrize("order", [[0], [0, 0, 0], [0, 0, 1]])
+def test_wrong_order_length_is_rejected(order):
+    tt = fit(lambda p, _: p[0] + p[1], [[-1, 1], [-1, 1]], [3, 3])
+    with pytest.raises(ValueError, match="length"):
+        tt.eval_multi([0.2, 0.5], [order])
