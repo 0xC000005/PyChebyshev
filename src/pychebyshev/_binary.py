@@ -17,12 +17,10 @@ dtype and C-contiguity.
 
 from __future__ import annotations
 
+import io
 import os
 import pickle
-import secrets
-import stat
 import struct
-from pathlib import Path
 from typing import BinaryIO
 
 import numpy as np
@@ -212,53 +210,13 @@ def write_pickle(stream: BinaryIO, model) -> None:
     pickle.dump(model, stream, protocol=pickle.HIGHEST_PROTOCOL)
 
 
-def _new_file_target(path):
-    # stat() has already checked for link cycles. Follow dangling final links
-    # relative to their containing directory, preserving the raw path.
-    while os.path.islink(path):
-        path = os.path.join(os.path.dirname(path), os.readlink(path))
-    parent, name = os.path.split(path)
-    if name in ("", ".", "..") or not os.path.isdir(parent or "."):
-        raise FileNotFoundError(path)
-    return Path(parent or ".").resolve(strict=True) / name
-
-
-def write_atomically(path, writer, model):
-    """Close a complete sibling file before replacing the destination."""
-    # Let the OS validate the raw path before any normalization can erase
-    # a trailing separator or a missing directory followed by "..".
-    try:
-        info = os.stat(path)
-    except FileNotFoundError:
-        # Only the final filename may be missing, including behind a link.
-        target = _new_file_target(os.fspath(path))
-        mode = None
-    else:
-        if not stat.S_ISREG(info.st_mode):
-            raise OSError(f"Expected a regular file: {path}")
-        target = Path(path).resolve(strict=True)
-        mode = stat.S_IMODE(info.st_mode) & 0o777
-        if not mode & 0o222 or not os.access(target, os.W_OK):
-            raise PermissionError(f"Read-only destination: {target}")
-    temp = target.with_name(f".{secrets.token_hex(12)}.tmp")
-    # Exclusive creation applies the process umask just like an ordinary save.
-    stream = os.fdopen(
-        os.open(
-            temp,
-            os.O_CREAT | os.O_EXCL | os.O_WRONLY,
-            0o600 if mode is not None else 0o666,
-        ),
-        "wb",
-    )
-    try:
-        with stream:
-            writer(stream, model)
-        if mode is not None:
-            temp.chmod(mode)
-        temp.replace(target)
-    except BaseException:
-        temp.unlink(missing_ok=True)
-        raise
+def write_file(path, writer, model) -> None:
+    """Serialize once before opening the destination for writing."""
+    with io.BytesIO() as buffer:
+        writer(buffer, model)
+        data = buffer.getvalue()
+    with open(path, "wb") as stream:
+        stream.write(data)
 
 
 # --- ChebyshevApproximation ---------------------------------------------

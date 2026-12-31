@@ -1,8 +1,7 @@
-"""A failed write or rebuild must never expose a partial approximation."""
+"""A serialization failure or failed rebuild must never expose a partial approximation."""
 
 import math
 import os
-import socket
 import threading
 
 import pytest
@@ -24,6 +23,28 @@ def make_fit(kind, function):
     if kind == "slider":
         return ChebyshevSlider(*args, [[0], [1]], [0, 0])
     return ChebyshevTT(*args)
+
+
+class _SingleUseMetadata:
+    def __init__(self):
+        self.calls = 0
+
+    def __getstate__(self):
+        self.calls += 1
+        assert self.calls == 1, "metadata was serialized more than once"
+        return {"calls": self.calls}
+
+
+@pytest.mark.parametrize("kind", ["dense", "spline", "slider", "tt"])
+def test_pickle_serializes_metadata_once(kind, tmp_path):
+    fit = make_fit(kind, lambda p, _: sum(p))
+    fit.build(verbose=False, **({"method": "svd"} if kind == "tt" else {}))
+    path = tmp_path / "fit.pkl"
+    fit.save(path)
+    fit.additional_data = _SingleUseMetadata()
+    fit.save(path)
+    assert fit.additional_data.calls == 1
+    assert type(fit).load(path).additional_data.calls == 1
 
 
 @pytest.mark.parametrize("kind", ["dense", "spline", "slider", "tt"])
@@ -151,23 +172,6 @@ def test_invalid_save_path_preserves_file(tmp_path, route):
     with pytest.raises(OSError):
         fit.save(os.path.join(tmp_path, route))
     assert target.read_bytes() == b"keep"
-
-
-@pytest.mark.skipif(os.name != "posix", reason="Unix special files")
-def test_save_rejects_special_files(tmp_path):
-    fit = make_fit("dense", lambda p, _: sum(p))
-    fit.build(verbose=False)
-    fifo = tmp_path / "pipe"
-    os.mkfifo(fifo)
-    with pytest.raises(OSError):
-        fit.save(fifo)
-    assert fifo.is_fifo()
-    with socket.socket(socket.AF_UNIX) as sock:
-        path = tmp_path / "socket"
-        sock.bind(str(path))
-        with pytest.raises(OSError):
-            fit.save(path, format="binary")
-        assert path.is_socket()
 
 
 @pytest.mark.parametrize("invalid", [math.nan, math.inf, -math.inf])

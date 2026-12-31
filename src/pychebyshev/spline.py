@@ -1010,9 +1010,9 @@ class ChebyshevSpline:
         from pychebyshev import _binary
 
         if format == "pickle":
-            _binary.write_atomically(path, _binary.write_pickle, self)
+            _binary.write_file(path, _binary.write_pickle, self)
         elif format == "binary":
-            _binary.write_atomically(path, _binary.write_spline, self)
+            _binary.write_file(path, _binary.write_spline, self)
         else:
             raise ValueError(
                 f"format must be 'pickle' or 'binary', got {format!r}"

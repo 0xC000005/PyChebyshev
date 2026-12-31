@@ -3200,7 +3200,7 @@ class ChebyshevTT:
         self._check_built()
         from pychebyshev import _binary
 
-        _binary.write_atomically(path, _binary.write_pickle, self)
+        _binary.write_file(path, _binary.write_pickle, self)
 
     @classmethod
     def load(cls, path: str | os.PathLike) -> ChebyshevTT:

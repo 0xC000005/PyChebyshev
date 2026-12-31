@@ -42,9 +42,9 @@ with the original function and re-save before relying on those results.
 
 ### Fixed
 
-- Failed pickle saves leave existing models intact. Both pickle and `.pcb`
-  saves require a writable directory and a regular file destination.
-  Invalid paths and Unix special files are rejected before replacement.
+- Saves serialize the model once in memory before opening the destination.
+  Serialization errors leave existing files intact. A failed or interrupted
+  write can leave a partial file.
 - Slider builds reject a non-finite pivot with `ValueError` before sampling
   the slides. A failed rebuild keeps the previous fit.
 - Failed fixed-grid builds no longer expose partial samples. Fixed-grid,
