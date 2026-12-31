@@ -345,7 +345,6 @@ class ChebyshevSpline:
                 "This object was created via from_values() or load()."
             )
         start = time.time()
-        self._cached_error_estimate = None
         total_pieces = int(np.prod(self._shape))
 
         if verbose:
@@ -372,6 +371,7 @@ class ChebyshevSpline:
                     f"{total_evals:,} total evaluations)..."
                 )
 
+        pieces = []
         piece_indices = list(itertools.product(*[range(s) for s in self._shape]))
         for flat_idx, multi_idx in enumerate(
             _maybe_progress(piece_indices, desc="Building spline pieces", verbose=verbose)
@@ -402,7 +402,7 @@ class ChebyshevSpline:
                 n_workers=self.n_workers,
             )
             piece.build(verbose=False)
-            self._pieces[flat_idx] = piece
+            pieces.append(piece)
 
             if verbose:
                 print(
@@ -410,7 +410,9 @@ class ChebyshevSpline:
                     f"domain {sub_domain}, n_nodes={piece.n_nodes}"
                 )
 
+        self._pieces = pieces
         self._build_time = time.time() - start
+        self._cached_error_estimate = None
         self._built = True
 
         if verbose:
@@ -1005,12 +1007,12 @@ class ChebyshevSpline:
                 "Cannot save an unbuilt ChebyshevSpline. Call build() first."
             )
 
+        from pychebyshev import _binary
+
         if format == "pickle":
-            with open(path, "wb") as f:
-                pickle.dump(self, f, protocol=pickle.HIGHEST_PROTOCOL)
+            _binary.write_file(path, _binary.write_pickle, self)
         elif format == "binary":
-            from pychebyshev import _binary
-            _binary.write_atomically(path, _binary.write_spline, self)
+            _binary.write_file(path, _binary.write_spline, self)
         else:
             raise ValueError(
                 f"format must be 'pickle' or 'binary', got {format!r}"
@@ -1466,6 +1468,9 @@ class ChebyshevSpline:
         from pychebyshev._extrude_slice import _normalize_slicing_params
 
         sorted_params = _normalize_slicing_params(params, self.num_dimensions)
+
+        if not sorted_params:
+            return self._from_pieces(self, [piece.slice([]) for piece in self._pieces])
 
         # Validate values within domain
         for dim_idx, value in sorted_params:

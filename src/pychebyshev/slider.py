@@ -139,10 +139,11 @@ class ChebyshevSlider:
             progress bar (requires ``pychebyshev[viz]``). Default is True.
         """
         start = time.time()
-        self._cached_error_estimate = None
 
         # Evaluate pivot value
-        self.pivot_value = self.function(self.pivot_point, self.additional_data)
+        pivot_value = float(self.function(self.pivot_point, self.additional_data))
+        if not math.isfinite(pivot_value):
+            raise ValueError("Slider pivot value must be finite")
 
         if verbose:
             total_evals = self.total_build_evals
@@ -152,7 +153,7 @@ class ChebyshevSlider:
                 f"vs {math.prod(map(int, self.n_nodes)):,} for full tensor)..."
             )
 
-        self.slides = []
+        slides = []
         for slide_idx, group in enumerate(
             _maybe_progress(self.partition, desc="Building slides", verbose=verbose)
         ):
@@ -182,7 +183,7 @@ class ChebyshevSlider:
                 additional_data=self.additional_data,
             )
             slide.build(verbose=False)
-            self.slides.append(slide)
+            slides.append(slide)
 
             if verbose:
                 slide_evals = math.prod(map(int, slide_n_nodes))
@@ -193,6 +194,9 @@ class ChebyshevSlider:
         if verbose:
             print(f"Build complete in {elapsed:.3f}s")
 
+        self.pivot_value = pivot_value
+        self.slides = slides
+        self._cached_error_estimate = None
         self._built = True
 
     def get_derivative_id(self, derivative_order: list[int]) -> int:
@@ -545,8 +549,9 @@ class ChebyshevSlider:
             raise RuntimeError(
                 "Cannot save an unbuilt slider. Call build() first."
             )
-        with open(os.fspath(path), "wb") as f:
-            pickle.dump(self, f, protocol=pickle.HIGHEST_PROTOCOL)
+        from pychebyshev import _binary
+
+        _binary.write_file(path, _binary.write_pickle, self)
 
     @classmethod
     def load(cls, path: str | os.PathLike) -> ChebyshevSlider:
@@ -669,7 +674,7 @@ class ChebyshevSlider:
         n_nodes = list(self.n_nodes)
         pivot_point = list(self.pivot_point)
         partition = [list(g) for g in self.partition]
-        slides = list(self.slides)
+        slides = [slide.slice([]) for slide in self.slides]
 
         for dim_idx, (lo, hi), n in sorted_params:
             # Remap partition indices: increment all indices >= dim_idx
@@ -697,7 +702,6 @@ class ChebyshevSlider:
             new_slide.build_time = 0.0
             new_slide.n_evaluations = 0
             new_slide._cached_error_estimate = None
-            new_slide._eval_cache = {}
 
             # Add new group and slide
             partition.append([dim_idx])
@@ -859,7 +863,10 @@ class ChebyshevSlider:
         obj.max_derivative_order = self.max_derivative_order
         obj.partition = partition
         obj.pivot_point = pivot_point
-        obj.slides = slides
+        # Slicing one group can leave other groups untouched. Give the result
+        # its own sample values before either slider is modified in place.
+        original = set(self.slides)
+        obj.slides = [slide.slice([]) if slide in original else slide for slide in slides]
         obj.pivot_value = pivot_value
         obj._dim_to_slide = dim_to_slide
         obj._built = True

@@ -14,9 +14,9 @@ Saving a built interpolant lets you:
 
 ## Saving a Built Interpolant
 
-All three public classes -- [`ChebyshevApproximation`](usage.md),
-[`ChebyshevSlider`](sliding.md), and [`ChebyshevTT`](tensor-train.md) -- provide
-`save()` and `load()` methods:
+[`ChebyshevApproximation`](usage.md), [`ChebyshevSpline`](spline.md),
+[`ChebyshevSlider`](sliding.md) and [`ChebyshevTT`](tensor-train.md) all
+support `save()` and `load()`. The default format is pickle.
 
 ```python
 import math
@@ -54,10 +54,20 @@ For a [`ChebyshevTT`](tensor-train.md):
 ```python
 from pychebyshev import ChebyshevTT
 
-tt = ChebyshevTT(my_func, 5, domain, [11]*5, max_rank=10)
+tt = ChebyshevTT(my_func, 2, [[-1, 1], [0, 2]], [15, 15], max_rank=10)
 tt.build()
 tt.save("tt_model.pkl")
 ```
+
+### Replacing an existing model
+
+Save to an ordinary file. The model is serialized once in memory before the
+destination is opened. If serialization fails, the old file stays intact.
+Allow enough memory for the serialized model.
+
+The write is not atomic. A crash or a full disk can leave a partial file, and
+readers can see an incomplete model. To protect an existing file, save under a
+new name in the same directory and replace the old file after the save succeeds.
 
 ## Loading an Interpolant
 
@@ -121,9 +131,8 @@ before using it.
 
 ## Limitations
 
-- **The original function is not saved.** Only the numerical data needed for
-  evaluation (nodes, weights, tensor values, differentiation matrices) is persisted.
-  After loading, `obj.function` is `None`.
+- **The original function is not saved.** After loading, `obj.function`
+  is `None`. Pickle saves include `additional_data`, which must be picklable.
 
 - **Calling `build()` on a loaded object requires reassigning a function first:**
 
@@ -139,6 +148,6 @@ before using it.
 
 !!! warning "Security"
 
-    `load()` uses Python's `pickle` module internally. Pickle can execute arbitrary
+    Loading a pickle file uses Python's `pickle` module. Pickle can execute arbitrary
     code during deserialization. **Only load files you trust.** Do not load
     interpolants from untrusted or unverified sources.

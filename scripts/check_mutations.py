@@ -16,21 +16,40 @@ TESTS = (
     "convergence",
     "review_regressions",
     "precision_boundaries",
+    "state_integrity",
 )
 
 # Each edit must be unique and fail the named reference test.
 MUTATIONS = [
     (
+        "_binary",
+        "writer(buffer, model)",
+        "writer(buffer, model); writer(buffer, model)",
+        "pickle_serializes_metadata_once",
+    ),
+    (
+        "slider",
+        "pivot_value = float(self.function(self.pivot_point, self.additional_data))",
+        "self.pivot_value = pivot_value = float(self.function(self.pivot_point, self.additional_data))",
+        "nonfinite_pivot_cannot_replace_good_slider",
+    ),
+    (
+        "slider",
+        "slides = [slide.slice([]) for slide in self.slides]",
+        "slides = list(self.slides)",
+        "scaling_derived_fit_leaves_parent_unchanged",
+    ),
+    (
+        "barycentric",
+        "_binary.write_file(path, _binary.write_pickle, self)",
+        'with open(path, "wb") as stream: _binary.write_pickle(stream, self)',
+        "failed_pickle_save_preserves_previous_fit",
+    ),
+    (
         "barycentric",
         "weights = np.exp(logs - logs.max())",
         "weights = np.sin(np.pi * (np.arange(len(nodes)) + 0.5) / len(nodes))",
         "timestamp_grid_reproduces_exponential",
-    ),
-    (
-        "_binary",
-        "temp.chmod(mode)",
-        "temp.chmod(mode & 0o644)",
-        "binary_save_respects_existing_permissions",
     ),
     (
         "tensor_train",
@@ -211,18 +230,6 @@ MUTATIONS = [
         "len(auto_dims) > 1",
         "len(auto_dims) > 2",
         "hidden_modes_refine_without_repeating_evaluations",
-    ),
-    (
-        "_binary",
-        "temp.replace(target)",
-        "temp.replace(path)",
-        "binary_save_follows_relative_link",
-    ),
-    (
-        "_binary",
-        "with stream:",
-        "with stream:\n            temp.chmod(0o600)",
-        "binary_save_respects_creation_mask_and_existing_mode",
     ),
 ]
 

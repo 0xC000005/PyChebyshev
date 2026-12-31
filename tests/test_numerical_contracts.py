@@ -153,17 +153,17 @@ def test_rectangular_factorization_reconstructs_polynomial(monkeypatch):
     assert t.eval([0.3, -0.2, 0.4]) == pytest.approx(0.22, abs=1e-12)
 
 
-def test_interrupted_write(tmp_path):
+def test_failed_serialization_preserves_previous_file(tmp_path):
     from pychebyshev import _binary
 
-    def interrupt(stream, _):
+    def fail(stream, _):
         stream.write(b"partial")
-        raise OSError("Interrupted")
+        raise OSError("Failed")
 
     path = tmp_path / "fit.pcb"
     path.write_bytes(b"previous")
-    with pytest.raises(OSError, match="Interrupted"):
-        _binary.write_atomically(path, interrupt, None)
+    with pytest.raises(OSError, match="Failed"):
+        _binary.write_file(path, fail, None)
     assert path.read_bytes() == b"previous"
     assert list(tmp_path.iterdir()) == [path]
 
