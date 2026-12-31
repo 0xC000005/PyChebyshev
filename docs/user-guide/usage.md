@@ -27,13 +27,9 @@ PyChebyshev provides several evaluation methods with different speed/safety trad
 | `vectorized_eval_multi()` | Fastest (multi) | Full validation | Price + Greeks at same point |
 
 !!! note "Why no JIT?"
-    Earlier versions offered a Numba JIT `fast_eval()` path, but `vectorized_eval()`
-    is **~150x faster** because it routes N-D tensor contractions through BLAS GEMV
-    — a single optimized matrix-vector multiply per dimension, exploiting the
-    barycentric formula's linear-in-values structure (Berrut & Trefethen 2004). JIT
-    compilation cannot beat BLAS for this workload. `fast_eval()` is deprecated and
-    will be removed in a future version. See `compare_methods_time_accuracy.py` in
-    the repository for benchmarks.
+    The deprecated `fast_eval()` calls `vectorized_eval()`. Each call uses its own
+    temporary arrays, so simultaneous evaluations of a built fit no longer
+    overwrite each other's intermediate results.
 
 ### `vectorized_eval()` — Recommended
 

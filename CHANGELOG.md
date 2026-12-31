@@ -31,6 +31,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A failed pickle save leaves the existing file intact for all four model
+  types. Replacement requires write access to the destination directory.
+- Failed fixed-grid builds no longer expose partial samples. Fixed-grid,
+  spline, slider and tensor-train rebuilds retain the previous fit if sampling
+  fails. TT diagnostics still describe that fit.
+- Scaling a sliced or extruded slider or an empty slice of a spline no longer
+  changes its parent. The deprecated `fast_eval()` now delegates to
+  `vectorized_eval()` so overlapping evaluations use independent storage.
+
 - Evaluation and slicing now rescale barycentric terms near nodes. A finite
   query just beside a root could otherwise produce infinity or NaN even
   for a linear function.

@@ -10,8 +10,9 @@ sections, raw little-endian `f64` blobs. A C reference reader at
 
 ## Replacing an existing file
 
-Dense and spline binary saves write a temporary file in the destination
-directory. The writer checks the tensor size and rejects non-finite values.
+All four model types write pickle saves to a temporary file in the destination
+directory. Dense and spline `.pcb` saves do the same and also check the tensor
+size and reject non-finite samples.
 Only a successful close allows replacement of the named path. An interrupted
 write leaves the previous file intact. Allow space for both files and write
 access to the directory. A symbolic link stays in place. The writer replaces
