@@ -124,3 +124,13 @@ def test_fast_eval_overlapping_calls_use_independent_scratch():
 
     with pytest.warns(DeprecationWarning):
         assert fit.fast_eval(Overlap([0.25, 0.5]), [0, 0]) == pytest.approx(0.75)
+
+
+def test_scaling_parent_leaves_unsliced_slide_unchanged():
+    parent = ChebyshevSlider(
+        lambda p, _: sum(p), 3, [[-1, 1]] * 3, [4] * 3, [[0, 1], [2]], [0] * 3
+    )
+    parent.build(verbose=False)
+    child = parent.slice((1, 0.5))
+    parent *= 2
+    assert child.eval([0.25, 0.125], [0, 0]) == pytest.approx(0.875)
