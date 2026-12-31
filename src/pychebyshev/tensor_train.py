@@ -3202,8 +3202,9 @@ class ChebyshevTT:
             If ``build()`` has not been called.
         """
         self._check_built()
-        with open(os.fspath(path), "wb") as f:
-            pickle.dump(self, f, protocol=pickle.HIGHEST_PROTOCOL)
+        from pychebyshev import _binary
+
+        _binary.write_atomically(path, _binary.write_pickle, self)
 
     @classmethod
     def load(cls, path: str | os.PathLike) -> ChebyshevTT:

@@ -545,8 +545,9 @@ class ChebyshevSlider:
             raise RuntimeError(
                 "Cannot save an unbuilt slider. Call build() first."
             )
-        with open(os.fspath(path), "wb") as f:
-            pickle.dump(self, f, protocol=pickle.HIGHEST_PROTOCOL)
+        from pychebyshev import _binary
+
+        _binary.write_atomically(path, _binary.write_pickle, self)
 
     @classmethod
     def load(cls, path: str | os.PathLike) -> ChebyshevSlider:

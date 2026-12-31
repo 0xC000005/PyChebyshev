@@ -18,6 +18,7 @@ dtype and C-contiguity.
 from __future__ import annotations
 
 import os
+import pickle
 import secrets
 import stat
 import struct
@@ -207,7 +208,8 @@ def detect_format(path) -> str:
     return "pickle"
 
 
-# --- ChebyshevApproximation ---------------------------------------------
+def write_pickle(stream: BinaryIO, model) -> None:
+    pickle.dump(model, stream, protocol=pickle.HIGHEST_PROTOCOL)
 
 
 def write_atomically(path, writer, model):
@@ -239,6 +241,9 @@ def write_atomically(path, writer, model):
     except BaseException:
         temp.unlink(missing_ok=True)
         raise
+
+
+# --- ChebyshevApproximation ---------------------------------------------
 
 
 def write_approx(f: BinaryIO, cheb) -> None:

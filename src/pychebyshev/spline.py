@@ -1005,11 +1005,11 @@ class ChebyshevSpline:
                 "Cannot save an unbuilt ChebyshevSpline. Call build() first."
             )
 
+        from pychebyshev import _binary
+
         if format == "pickle":
-            with open(path, "wb") as f:
-                pickle.dump(self, f, protocol=pickle.HIGHEST_PROTOCOL)
+            _binary.write_atomically(path, _binary.write_pickle, self)
         elif format == "binary":
-            from pychebyshev import _binary
             _binary.write_atomically(path, _binary.write_spline, self)
         else:
             raise ValueError(
