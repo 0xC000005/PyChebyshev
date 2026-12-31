@@ -345,7 +345,6 @@ class ChebyshevSpline:
                 "This object was created via from_values() or load()."
             )
         start = time.time()
-        self._cached_error_estimate = None
         total_pieces = int(np.prod(self._shape))
 
         if verbose:
@@ -372,6 +371,7 @@ class ChebyshevSpline:
                     f"{total_evals:,} total evaluations)..."
                 )
 
+        pieces = []
         piece_indices = list(itertools.product(*[range(s) for s in self._shape]))
         for flat_idx, multi_idx in enumerate(
             _maybe_progress(piece_indices, desc="Building spline pieces", verbose=verbose)
@@ -402,7 +402,7 @@ class ChebyshevSpline:
                 n_workers=self.n_workers,
             )
             piece.build(verbose=False)
-            self._pieces[flat_idx] = piece
+            pieces.append(piece)
 
             if verbose:
                 print(
@@ -410,7 +410,9 @@ class ChebyshevSpline:
                     f"domain {sub_domain}, n_nodes={piece.n_nodes}"
                 )
 
+        self._pieces = pieces
         self._build_time = time.time() - start
+        self._cached_error_estimate = None
         self._built = True
 
         if verbose:

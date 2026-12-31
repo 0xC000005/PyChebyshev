@@ -775,17 +775,16 @@ class ChebyshevApproximation:
                   f"({total:,} evaluations)...")
 
         start = time.time()
-        self._cached_error_estimate = None
 
         # Reuse an already evaluated probe grid when that axis wins.
         if sampled is not None:
-            self.tensor_values = sampled
+            tensor_values = sampled
         elif self.n_workers is None or self.n_workers == 1:
             # Fast path: in-place fill (original behavior, no intermediate list)
-            self.tensor_values = np.zeros(self.n_nodes)
+            tensor_values = np.zeros(self.n_nodes)
             for idx in np.ndindex(*self.n_nodes):
                 point = [self.nodes[d][idx[d]] for d in range(self.num_dimensions)]
-                self.tensor_values[idx] = float(
+                tensor_values[idx] = float(
                     self.function(point, self.additional_data)
                 )
         else:
@@ -798,29 +797,27 @@ class ChebyshevApproximation:
             flat = _evaluate_in_parallel(
                 self.function, points, self.additional_data, self.n_workers
             )
-            self.tensor_values = flat.reshape(self.n_nodes)
-        self.n_evaluations = total if sampled is None else 0
+            tensor_values = flat.reshape(self.n_nodes)
 
         # Guard: reject NaN / Inf before proceeding with weight computation.
-        if not np.isfinite(self.tensor_values).all():
-            n_bad = int(np.sum(~np.isfinite(self.tensor_values)))
+        if not np.isfinite(tensor_values).all():
+            n_bad = int(np.sum(~np.isfinite(tensor_values)))
             raise ValueError(
                 f"function returned non-finite values at {n_bad} grid point(s); "
                 "build cannot proceed with NaN/Inf in tensor_values"
             )
 
-        # Step 2: Pre-compute barycentric weights
-        self.weights = []
-        for d in range(self.num_dimensions):
-            self.weights.append(_root_weights(self.nodes[d]))
+        weights = [_root_weights(axis) for axis in self.nodes]
+        diff_matrices = [
+            compute_differentiation_matrix(axis, w)
+            for axis, w in zip(self.nodes, weights, strict=True)
+        ]
 
-        # Step 3: Pre-compute differentiation matrices
-        self.diff_matrices = []
-        for d in range(self.num_dimensions):
-            self.diff_matrices.append(
-                compute_differentiation_matrix(self.nodes[d], self.weights[d])
-            )
-
+        self.tensor_values = tensor_values
+        self.weights = weights
+        self.diff_matrices = diff_matrices
+        self._cached_error_estimate = None
+        self.n_evaluations = total if sampled is None else 0
         self.build_time = time.time() - start
 
         # Pre-allocate evaluation cache for fast_eval() (deprecated)

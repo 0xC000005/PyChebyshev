@@ -139,10 +139,9 @@ class ChebyshevSlider:
             progress bar (requires ``pychebyshev[viz]``). Default is True.
         """
         start = time.time()
-        self._cached_error_estimate = None
 
         # Evaluate pivot value
-        self.pivot_value = self.function(self.pivot_point, self.additional_data)
+        pivot_value = self.function(self.pivot_point, self.additional_data)
 
         if verbose:
             total_evals = self.total_build_evals
@@ -152,7 +151,7 @@ class ChebyshevSlider:
                 f"vs {math.prod(map(int, self.n_nodes)):,} for full tensor)..."
             )
 
-        self.slides = []
+        slides = []
         for slide_idx, group in enumerate(
             _maybe_progress(self.partition, desc="Building slides", verbose=verbose)
         ):
@@ -182,7 +181,7 @@ class ChebyshevSlider:
                 additional_data=self.additional_data,
             )
             slide.build(verbose=False)
-            self.slides.append(slide)
+            slides.append(slide)
 
             if verbose:
                 slide_evals = math.prod(map(int, slide_n_nodes))
@@ -193,6 +192,9 @@ class ChebyshevSlider:
         if verbose:
             print(f"Build complete in {elapsed:.3f}s")
 
+        self.pivot_value = pivot_value
+        self.slides = slides
+        self._cached_error_estimate = None
         self._built = True
 
     def get_derivative_id(self, derivative_order: list[int]) -> int:

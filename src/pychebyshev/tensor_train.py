@@ -1212,11 +1212,9 @@ class ChebyshevTT:
             )
         if method != "cross":
             self._check_dense_size()
-        self.method = method
-        self.cross_diagnostics = None
+        cross_diagnostics = None
 
         start = time.time()
-        self._cached_error_estimate = None
 
         full_tensor_size = self.get_num_evaluation_points()
         if verbose:
@@ -1245,7 +1243,7 @@ class ChebyshevTT:
         if method == "cross":
             if verbose:
                 print("  Running TT-Cross...")
-            value_cores, n_evals, self.cross_diagnostics = _tt_cross(
+            value_cores, n_evals, cross_diagnostics = _tt_cross(
                 _func_with_data,
                 grids,
                 max_rank=self.max_rank,
@@ -1273,7 +1271,6 @@ class ChebyshevTT:
                 random_state=seed,
                 verbose=verbose,
             )
-        self._total_build_evals = n_evals
 
         # Step 3: Convert value cores to Chebyshev coefficient cores via DCT-II.
         #
@@ -1292,13 +1289,12 @@ class ChebyshevTT:
         # _chebyshev_coefficients_1d(), extended to 3D cores.
         coeff_cores = [_value_core_to_coeff_core(core) for core in value_cores]
 
+        self._tt_ranks = [1] + [core.shape[2] for core in coeff_cores]
         self._coeff_cores = coeff_cores
-
-        # Step 4: Extract TT ranks
-        self._tt_ranks = [1]
-        for core in self._coeff_cores:
-            self._tt_ranks.append(core.shape[2])
-
+        self._total_build_evals = n_evals
+        self.method = method
+        self.cross_diagnostics = cross_diagnostics
+        self._cached_error_estimate = None
         self._build_time = time.time() - start
         self._built = True
 
