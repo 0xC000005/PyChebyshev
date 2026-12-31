@@ -212,14 +212,32 @@ def write_pickle(stream: BinaryIO, model) -> None:
     pickle.dump(model, stream, protocol=pickle.HIGHEST_PROTOCOL)
 
 
+def _new_file_target(path):
+    # stat() has already checked for link cycles. Follow dangling final links
+    # relative to their containing directory, preserving the raw path.
+    while os.path.islink(path):
+        path = os.path.join(os.path.dirname(path), os.readlink(path))
+    parent, name = os.path.split(path)
+    if name in ("", ".", "..") or not os.path.isdir(parent or "."):
+        raise FileNotFoundError(path)
+    return Path(parent or ".").resolve(strict=True) / name
+
+
 def write_atomically(path, writer, model):
     """Close a complete sibling file before replacing the destination."""
-    target = Path(path).resolve()
-    if target.is_symlink():
-        raise OSError(f"Unresolved symbolic link: {path}")
-    mode = None
-    if target.is_file():
-        mode = stat.S_IMODE(target.stat().st_mode) & 0o777
+    # Let the OS validate the raw path before any normalization can erase
+    # a trailing separator or a missing directory followed by "..".
+    try:
+        info = os.stat(path)
+    except FileNotFoundError:
+        # Only the final filename may be missing, including behind a link.
+        target = _new_file_target(os.fspath(path))
+        mode = None
+    else:
+        if not stat.S_ISREG(info.st_mode):
+            raise OSError(f"Expected a regular file: {path}")
+        target = Path(path).resolve(strict=True)
+        mode = stat.S_IMODE(info.st_mode) & 0o777
         if not mode & 0o222 or not os.access(target, os.W_OK):
             raise PermissionError(f"Read-only destination: {target}")
     temp = target.with_name(f".{secrets.token_hex(12)}.tmp")

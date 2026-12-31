@@ -16,10 +16,29 @@ TESTS = (
     "convergence",
     "review_regressions",
     "precision_boundaries",
+    "state_integrity",
 )
 
 # Each edit must be unique and fail the named reference test.
 MUTATIONS = [
+    (
+        "slider",
+        "pivot_value = float(self.function(self.pivot_point, self.additional_data))",
+        "self.pivot_value = pivot_value = float(self.function(self.pivot_point, self.additional_data))",
+        "nonfinite_pivot_cannot_replace_good_slider",
+    ),
+    (
+        "slider",
+        "slides = [slide.slice([]) for slide in self.slides]",
+        "slides = list(self.slides)",
+        "scaling_derived_fit_leaves_parent_unchanged",
+    ),
+    (
+        "barycentric",
+        "_binary.write_atomically(path, _binary.write_pickle, self)",
+        'with open(path, "wb") as stream: _binary.write_pickle(stream, self)',
+        "failed_pickle_save_preserves_previous_fit",
+    ),
     (
         "barycentric",
         "weights = np.exp(logs - logs.max())",

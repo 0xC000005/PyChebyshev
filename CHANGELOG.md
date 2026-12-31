@@ -7,20 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Rebuild automatically sized models from 0.21.1.** Automatic grid selection
+could accept an inaccurate fit and report zero error, especially for even
+or odd functions. Loading a saved model keeps the old samples. Rebuild
+with the original function and re-save before relying on those results.
+
+### Added
+
+- `cross_diagnostics` records TT-Cross residuals and the reason the build stopped.
+
 ### Changed
 
 - TT-Cross requires a finite, positive tolerance. Passing `tolerance=0`
   now raises `ValueError` during the cross build.
 
 - **Compatibility change.** Arithmetic and TT inner products now use the same
-  scale- and width-dependent domain comparison. Reuse identical bounds when
-  building models to combine. Previously accepted grid shifts may now raise an
-  error, while small rounding differences can pass formerly exact comparisons.
-- Adaptive construction checks values at interior points off the build
-  grid. Evaluation counts and selected grid sizes may increase.
+  domain comparison. Endpoint differences must be at most both 8ε times
+  the largest absolute endpoint and √ε times the smaller interval width,
+  where ε is double-precision machine epsilon. Reuse identical bounds when
+  combining models.
+- Automatic sizing now checks interior points off the grid. Evaluation
+  counts and selected grid sizes may increase.
 
 - Raised the minimum Python version to 3.11 and added Python 3.14 and 3.15 to CI.
-- **Breaking numerical change.** Sobol variance now uses a probability measure.
+- **Breaking numerical change.** Sobol variance now uses the normalized
+  arcsine distribution on each interval.
   To convert prior dense or TT results, divide by π^d for d dimensions.
   For a single-piece spline, also divide by the domain volume. Recompute
   multi-piece spline results from 0.21.1 because they omitted between-piece
@@ -31,8 +42,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A failed pickle save leaves the existing file intact for all four model
-  types. Replacement requires write access to the destination directory.
+- Failed pickle saves leave existing models intact. Both pickle and `.pcb`
+  saves require a writable directory and a regular file destination.
+  Invalid paths and Unix special files are rejected before replacement.
+- Slider builds reject a non-finite pivot with `ValueError` before sampling
+  the slides. A failed rebuild keeps the previous fit.
 - Failed fixed-grid builds no longer expose partial samples. Fixed-grid,
   spline, slider and tensor-train rebuilds retain the previous fit if sampling
   fails. TT diagnostics still describe that fit.
@@ -51,9 +65,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ALS uses scaled least-squares targets and stable relative norms. Very small
   signals could stop at too low a rank, and large signals could overflow
   during a sweep or residual check.
-
-- Atomic binary saves follow symbolic links and respect the Unix creation mask
-  for new files.
 
 - TT-Cross preserves weak interactions at tight tolerances by lowering the
   relative singular value cutoff when the requested tolerance is below 1e-12.
@@ -75,7 +86,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - TT Sobol variance and total effects now accumulate nonconstant modes directly to avoid cancellation from large offsets.
 - Slider diagnostics now report the exact full grid size beyond 64 bits.
 - All four integration methods pair bounds with distinct dimensions in caller order.
-  Callers that sorted bounds separately should now pass both lists in the same order.
+  Recompute integrals that used unsorted dimensions with explicit bounds.
+  Keep each bound paired with its dimension when sorting.
 - Spline Sobol indices include changes in piece means and use global conditional
   expectations for main effects and interactions.
 - TT-Cross caps ranks without fixed-width overflow. Grid counts use Python integers

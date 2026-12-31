@@ -61,6 +61,9 @@ tt.save("tt_model.pkl")
 
 ### Replacing an existing model
 
+Save to a regular file in an existing directory. A symbolic link can name
+the file. Unix pipes, sockets and devices cannot be replaced by a model.
+
 For both pickle and `.pcb`, the writer closes a temporary file before replacing
 the destination. A failed write leaves the previous model in place. Allow
 space for both files and write access to the destination directory. See
