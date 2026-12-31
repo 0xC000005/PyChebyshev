@@ -89,3 +89,35 @@ def test_spline_pickle_retains_piece_validation_error(tmp_path):
     s.save(tmp_path / "fit")
     restored = ChebyshevSpline.load(tmp_path / "fit")
     assert restored.error_estimate() == pytest.approx(observed, abs=1e-12)
+
+
+@pytest.mark.parametrize("scale,n", [(1.0, 5), (1e300, 8)])
+def test_near_node_linear_reference(scale, n):
+    a = ChebyshevApproximation(lambda p, _: scale * (1 + p[0] / 4), 1, [[-1, 1]], [n])
+    a.build(verbose=False)
+    root = a.nodes[0][n // 2]
+    for x in (root, math.nextafter(root, -1), math.nextafter(root, 1)):
+        expected = pytest.approx(1 + x / 4, abs=2e-15)
+        assert a.eval([x], [0]) / scale == expected
+        assert a.vectorized_eval([x], [0]) / scale == expected
+        assert a.vectorized_eval_batch(np.array([[x]]), [0])[0] / scale == expected
+        assert a.vectorized_eval_multi([x], [[0]])[0] / scale == expected
+        with pytest.warns(DeprecationWarning):
+            assert a.fast_eval([x], [0]) / scale == expected
+
+
+@pytest.mark.parametrize("kind", ["dense", "tt"])
+def test_slice_next_to_zero_node(kind):
+    def linear(p, _):
+        return 1 + p[0] + p[1]
+
+    args = (linear, 2, [[-1, 1]] * 2, [5, 4])
+    if kind == "dense":
+        a = ChebyshevApproximation(*args)
+        a.build(verbose=False)
+    else:
+        a = ChebyshevTT(*args)
+        a.build(method="svd", verbose=False)
+    sliced = a.slice((0, 1e-310))
+    value = sliced.eval([0.25], [0]) if kind == "dense" else sliced.eval([0.25])
+    assert value == pytest.approx(1.25, abs=1e-12)
