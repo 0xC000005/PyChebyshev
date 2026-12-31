@@ -266,3 +266,35 @@ def test_binary_save_respects_creation_mask_and_existing_mode(tmp_path):
     path.chmod(0o640)
     a.save(path, format="binary")
     assert stat.S_IMODE(path.stat().st_mode) == 0o640
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Creating links can require elevation")
+@pytest.mark.parametrize("decoy_exists", [False, True])
+def test_binary_save_resolves_parent_relative_to_physical_directory(
+    tmp_path, decoy_exists
+):
+    links = tmp_path / "real" / "links"
+    links.mkdir(parents=True)
+    target = tmp_path / "real" / "models" / "fit.pcb"
+    target.parent.mkdir()
+    target.write_bytes(b"old")
+    alias = tmp_path / "alias"
+    alias.symlink_to("real/links", target_is_directory=True)
+    (links / "fit.pcb").symlink_to("../models/fit.pcb")
+    decoy = tmp_path / "models" / "fit.pcb"
+    if decoy_exists:
+        decoy.parent.mkdir()
+        decoy.write_bytes(b"unrelated")
+
+    a = ChebyshevApproximation(lambda p, _: p[0], 1, [[0, 1]], [4])
+    a.build(verbose=False)
+    path = alias / "fit.pcb"
+    a.save(path, format="binary")
+
+    if decoy_exists:
+        assert decoy.read_bytes() == b"unrelated"
+    else:
+        assert not decoy.exists()
+    assert os.readlink(alias) == "real/links"
+    assert os.readlink(path) == "../models/fit.pcb"
+    assert ChebyshevApproximation.load(target).eval([0.25], [0]) == pytest.approx(0.25)
