@@ -740,6 +740,15 @@ def _orth_right_core(
     return new_core_k_minus_1, new_core_k
 
 
+def _relative_difference(current, reference):
+    """Relative Frobenius change without squaring unscaled entries."""
+    difference = np.hypot.reduce((current - reference).ravel())
+    norm = np.hypot.reduce(reference.ravel())
+    if norm == 0:
+        return 0.0 if difference == 0 else math.inf
+    return float(difference / norm)
+
+
 def _als_fixed_rank_sweeps(
     cores: list[np.ndarray],
     evals_at: Callable[[tuple[int, ...]], float],
@@ -803,6 +812,11 @@ def _als_fixed_rank_sweeps(
             T = np.einsum("...i,ijk->...jk", T, c)
         return T.squeeze(axis=0).squeeze(axis=-1)  # (n_0, n_1, ..., n_{d-1})
 
+    if max_iter <= 0:
+        return cores
+    # Scale the common right-hand side once for all local solves.
+    scale = float(np.max(np.abs(b))) or 1.0
+    b /= scale
     prev_T = reconstruct(cores)
     for outer in range(max_iter):
         for direction in ("left_to_right", "right_to_left"):
@@ -868,16 +882,16 @@ def _als_fixed_rank_sweeps(
                 cores[k] = c_vec.reshape(r_left, n_k, r_right)
 
         # Check convergence via reconstruction norm
-        T_new = reconstruct(cores)
-        num = np.linalg.norm(T_new - prev_T)
-        den = np.linalg.norm(prev_T) + 1e-30
-        rel_change = num / den
+        T_new = reconstruct(cores) * scale
+        rel_change = _relative_difference(T_new, prev_T)
         if verbose:
             print(f"  ALS iter {outer + 1}: rel_change = {rel_change:.3e}")
         if rel_change < tolerance:
             break
         prev_T = T_new
 
+    # The reverse sweep leaves the amplitude in the first core.
+    cores[0] *= scale
     return cores
 
 
@@ -948,7 +962,6 @@ def _tt_als(
     target = np.empty(n_nodes, dtype=float)
     for idx in np.ndindex(*n_nodes):
         target[idx] = evals_at(idx)
-    target_norm = max(float(np.linalg.norm(target)), 1e-30)
 
     def make_cores(rank: int) -> list[np.ndarray]:
         shapes = []
@@ -966,7 +979,7 @@ def _tt_als(
 
     def grid_residual(cores_list: list[np.ndarray]) -> float:
         T = reconstruct(cores_list)
-        return float(np.linalg.norm(T - target) / target_norm)
+        return _relative_difference(T, target)
 
     rank = 1
     cores = make_cores(rank)

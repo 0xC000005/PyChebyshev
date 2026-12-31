@@ -36,7 +36,18 @@ where $\mathbf{c}_k$ is the flattened core at position $k$, $A_k$ is the
 design matrix built from the canonicalized neighbors, and $\mathbf{b}$ is
 the vector of target values on the Chebyshev grid. The rank-adaptive
 outer loop starts at rank 1 and increments by 1 per iteration until the
-sampled error estimate falls below `tolerance` or `max_rank` is reached.
+relative full-grid residual falls below `tolerance` or `max_rank` is reached.
+
+At a fixed rank, ALS measures the Frobenius norm of the change between
+successive reconstructions relative to the previous reconstruction.
+A small change can mean the current rank cannot improve further. The rank
+decision therefore uses a separate comparison against the original grid
+values. A zero reference passes only for an exact zero difference.
+
+The solver scales the target by its largest absolute value for the local
+least-squares solves, then restores the original units. Relative norms
+avoid squaring unscaled entries. A small grid residual still leaves
+interpolation error between nodes.
 
 Reference: Holtz, Rohwedder, and Schneider (2012), *The Alternating
 Linear Scheme for Tensor Optimization in the Tensor Train Format*.
