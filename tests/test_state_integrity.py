@@ -1,6 +1,8 @@
 """A failed write or rebuild must never expose a partial approximation."""
 
 import math
+import os
+import socket
 import threading
 
 import pytest
@@ -134,3 +136,54 @@ def test_scaling_parent_leaves_unsliced_slide_unchanged():
     child = parent.slice((1, 0.5))
     parent *= 2
     assert child.eval([0.25, 0.125], [0, 0]) == pytest.approx(0.875)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Unix path traversal")
+@pytest.mark.parametrize("route", ["fit/", "fit/.", "missing/../fit", "plain/../fit", "broken"])
+def test_invalid_save_path_preserves_file(tmp_path, route):
+    fit = make_fit("dense", lambda p, _: sum(p))
+    fit.build(verbose=False)
+    target = tmp_path / "fit"
+    target.write_bytes(b"keep")
+    (tmp_path / "plain").touch()
+    (tmp_path / "broken").symlink_to("missing/../fit")
+    # Passing a string retains the trailing separator.
+    with pytest.raises(OSError):
+        fit.save(os.path.join(tmp_path, route))
+    assert target.read_bytes() == b"keep"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Unix special files")
+def test_save_rejects_special_files(tmp_path):
+    fit = make_fit("dense", lambda p, _: sum(p))
+    fit.build(verbose=False)
+    fifo = tmp_path / "pipe"
+    os.mkfifo(fifo)
+    with pytest.raises(OSError):
+        fit.save(fifo)
+    assert fifo.is_fifo()
+    with socket.socket(socket.AF_UNIX) as sock:
+        path = tmp_path / "socket"
+        sock.bind(str(path))
+        with pytest.raises(OSError):
+            fit.save(path, format="binary")
+        assert path.is_socket()
+
+
+@pytest.mark.parametrize("invalid", [math.nan, math.inf, -math.inf])
+def test_nonfinite_pivot_cannot_replace_good_slider(invalid):
+    bad = True
+
+    def sample(p, _):
+        return invalid if bad and p[0] == p[1] == 0 else 2 + p[0] - 3 * p[1]
+
+    fit = make_fit("slider", sample)
+    with pytest.raises(ValueError, match="pivot"):
+        fit.build(verbose=False)
+    assert not fit.is_construction_finished()
+    bad = False
+    fit.build(verbose=False)
+    bad = True
+    with pytest.raises(ValueError, match="pivot"):
+        fit.build(verbose=False)
+    assert fit.eval([0.25, -0.5], [0, 0]) == pytest.approx(3.75)
