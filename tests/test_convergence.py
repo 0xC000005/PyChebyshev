@@ -78,6 +78,7 @@ def test_mixed_probe_refines_smaller_grid_first():
     samples = []
 
     def f(p, _):
+        assert all(2 < x < 6 for x in p)
         samples.append(tuple(p))
         x, y = [(a - 4) / 2 for a in p]
         return x * x + (2 * t3(x) ** 2 - 1) * t3(y)
@@ -128,3 +129,37 @@ def test_validation_accepts_exact_threshold_hit():
     fit.build(verbose=False)
     assert fit.n_nodes == [3]
     assert fit.error_estimate() == 1
+
+
+def test_seed_selects_reproducible_rank_one_projection():
+    # The two singular values of I are equal. Check the projector, not its direction.
+    def project():
+        cores, _ = _tt_als(
+            lambda p, _: float(p[0] == p[1]),
+            [np.arange(2)] * 2,
+            max_rank=1,
+            tol=1e-8,
+            random_state=17,
+            verbose=False,
+        )
+        return np.outer(*cores)
+
+    fit = project()
+    assert np.trace(fit) == pytest.approx(1)
+    np.testing.assert_allclose(fit, fit.T, atol=1e-12)
+    np.testing.assert_allclose(fit, project(), atol=1e-12)
+
+
+def test_tied_probes_keep_first_grid():
+    fit = ChebyshevApproximation(
+        lambda p, _: t3(p[0]) - t3(p[1]),
+        2,
+        [[-1, 1]] * 2,
+        [3, 3],
+        error_threshold=1e-8,
+        max_n=12,
+    )
+    fit.build(verbose=False)
+    errors, _, samples = fit._validate_auto_grid([0, 1])
+    assert errors[0] == errors[1]
+    assert samples.shape == (6, 3)

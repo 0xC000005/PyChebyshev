@@ -13,10 +13,89 @@ TESTS = (
     "numerical_contracts",
     "kernel_references",
     "cross_acceptance",
+    "convergence",
 )
 
 # Each edit must be unique and fail the named reference test.
 MUTATIONS = [
+    (
+        "tensor_train",
+        'range(d) if direction == "left_to_right" else range(d - 1, -1, -1)',
+        "range(d)",
+        "fixed_rank_stops_at_expected_projection",
+    ),
+    (
+        "tensor_train",
+        "if err < tol:",
+        "if err > tol:",
+        "grid_residual_uses_target_scale",
+    ),
+    (
+        "barycentric",
+        "not capped and errors[dim] > worst",
+        "not capped or errors[dim] > worst",
+        "tied_probes_keep_first_grid",
+    ),
+    (
+        "barycentric",
+        "max(errors) <= self.error_threshold",
+        "min(errors) <= self.error_threshold",
+        "selected_axis_reuses_its_own_samples",
+    ),
+    (
+        "tensor_train",
+        "if rel_change < tolerance:",
+        "if rel_change > tolerance:",
+        "fixed_rank_stops_at_expected_projection",
+    ),
+    (
+        "tensor_train",
+        "range(max_iter):",
+        "range(max_iter + 1):",
+        "fixed_rank_stops_at_expected_projection",
+    ),
+    (
+        "tensor_train",
+        "float(difference / norm)",
+        "float(difference * norm)",
+        "fixed_rank_stops_at_expected_projection",
+    ),
+    (
+        "tensor_train",
+        "float(difference / norm)",
+        "float(difference / max(norm, 1e-30))",
+        "grid_residual_uses_target_scale",
+    ),
+    (
+        "tensor_train",
+        "tolerance=tol * 0.1, max_iter=5",
+        "tolerance=tol / 0.1, max_iter=5",
+        "rank_one_stops_only_after_meeting_grid_budget",
+    ),
+    (
+        "barycentric",
+        "err = float(sum(per_dim))",
+        "err = float(max(per_dim))",
+        "tail_budget_is_shared_across_axes",
+    ),
+    (
+        "barycentric",
+        "not capped and errors[dim] > worst",
+        "not capped and errors[dim] >= worst",
+        "tied_probes_keep_first_grid",
+    ),
+    (
+        "barycentric",
+        "min(auto_dims, key=self.n_nodes.__getitem__)",
+        "max(auto_dims, key=self.n_nodes.__getitem__)",
+        "mixed_probe_refines_smaller_grid_first",
+    ),
+    (
+        "barycentric",
+        "if err <= self.error_threshold:\n                    break",
+        "if err < self.error_threshold:\n                    break",
+        "validation_accepts_exact_threshold_hit",
+    ),
     (
         "_calculus",
         "list(dict.fromkeys(dims))",
