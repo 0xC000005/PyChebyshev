@@ -45,7 +45,7 @@ with the original function and re-save before relying on those results.
 - `ChebyshevTT.eval_multi()` differentiates the interpolant exactly instead of
   using finite differences. Rounding error could previously swamp high-order
   mixed derivatives, and points near the domain edge were shifted inward.
-  Negative derivative orders now raise `ValueError`.
+  Negative orders and entries of the wrong length now raise `ValueError`.
 - Saves serialize the model once in memory before opening the destination.
   Serialization errors leave existing files intact. A failed or interrupted
   write can leave a partial file.

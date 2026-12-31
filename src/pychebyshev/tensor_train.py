@@ -2220,17 +2220,23 @@ class ChebyshevTT:
             # Map point_storage[d] from [a, b] to [-1, 1]
             a, b = self.domain[d]
             scaled = 2.0 * (point_storage[d] - a) / (b - a) - 1.0
-            # Column j holds the coefficients of T_j, or of its derivative in x.
+            # Column j holds the coefficients of T_j, or of its derivative.
             basis = np.eye(self.n_nodes[d])
             if order:
-                basis = np.polynomial.chebyshev.chebder(basis, order, scl=2.0 / (b - a))
+                basis = np.polynomial.chebyshev.chebder(basis, order)
             q = np.polynomial.chebyshev.chebval(scaled, basis)  # shape (n_d,)
             # Contract polynomial values with coefficient core:
             # v[i,k] = sum_j q[j] * core[i,j,k]  →  shape (r_{d-1}, r_d)
             v = np.einsum("j,ijk->ik", q, self._coeff_cores[d])
             # Chain multiply: result = result @ v
             result = result @ v
-        return float(result[0, 0])
+        value = float(result[0, 0])
+        # Apply the chain rule last, one factor at a time: a power of 2 / (b - a)
+        # can overflow when the derivative itself does not.
+        for (a, b), order in zip(self.domain, derivative_order_storage, strict=True):
+            for _ in range(order):
+                value *= 2.0 / (b - a)
+        return value
 
     def eval_batch(self, points: np.ndarray) -> np.ndarray:
         """Evaluate at multiple points simultaneously.
@@ -2311,9 +2317,16 @@ class ChebyshevTT:
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If a derivative order is negative or greater than 2.
+            If a derivative-order entry has the wrong length, or an order is
+            negative or greater than 2.
         """
         self._check_built()
+        for orders in derivative_orders:
+            if len(orders) != self.num_dimensions:
+                raise ValueError(
+                    f"derivative_orders entry length {len(orders)} does not "
+                    f"match num_dimensions={self.num_dimensions}"
+                )
 
         # Structural fix (issue #19): permute user-frame coords ONCE into
         # storage frame, then call :meth:`_eval_storage_frame` for each
