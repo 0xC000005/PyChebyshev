@@ -1,22 +1,35 @@
 """Reference projections and adaptive sampling contracts."""
 
+import warnings
+
 import numpy as np
 import pytest
 
 from pychebyshev import ChebyshevApproximation, ChebyshevTT
-from pychebyshev.tensor_train import _als_fixed_rank_sweeps, _tt_als
+from pychebyshev.tensor_train import (
+    _als_fixed_rank_sweeps,
+    _relative_difference,
+    _tt_als,
+)
 
 
 @pytest.mark.parametrize(
-    "scale,limit,sweeps", [(1, 1, 1), (1, 5, 3), (1e-60, 5, 3), (1e160, 5, 3)]
+    "scale,limit,sweeps,tolerance",
+    [
+        (1, 1, 1, 0.15),
+        (1, 5, 3, 0.15),
+        (1e60, 5, 1, 0.85),
+        (1e-60, 5, 3, 0.15),
+        (1e160, 5, 3, 0.15),
+    ],
 )
-def test_fixed_rank_stops_at_expected_projection(scale, limit, sweeps):
+def test_fixed_rank_stops_at_expected_projection(scale, limit, sweeps, tolerance):
     # One full rank-one sweep multiplies the right direction by AᵀA.
     # From the all-ones start, changes are .7952, .2076, .0524.
     a = np.diag([2.0, 1.0])
     start = [np.full((1, 2, 1), float(scale)), np.ones((1, 2, 1))]
     left, right = _als_fixed_rank_sweeps(
-        start, lambda i: scale * a[i], [2, 2], 0.15, limit
+        start, lambda i: scale * a[i], [2, 2], tolerance, limit
     )
     v = np.array([4**sweeps, 1])
     reference = a @ np.outer(v, v) / (v @ v)
@@ -163,3 +176,53 @@ def test_tied_probes_keep_first_grid():
     errors, _, samples = fit._validate_auto_grid([0, 1])
     assert errors[0] == errors[1]
     assert samples.shape == (6, 3)
+
+
+def test_reverse_sweep_revisits_middle_factor():
+    # For diagonal entries 2 and 1 each factor's direction ratio becomes
+    # twice the product of the others. Forward gives (2,4,16), reverse (2048,64,16).
+    def target(i):
+        return 2 - i[0] if i[0] == i[1] == i[2] else 0
+
+    cores = _als_fixed_rank_sweeps(
+        [np.ones((1, 2, 1)) for _ in range(3)], target, [2] * 3, 1e-8, 1
+    )
+    expected = np.einsum("i,j,k->ijk", [2048.0, 1], [64.0, 1], [16.0, 1]) / (
+        (64**2 + 1) * (16**2 + 1)
+    )
+    actual = np.einsum("i,j,k->ijk", *(c.ravel() for c in cores))
+    np.testing.assert_allclose(actual, expected, rtol=0, atol=1e-11)
+
+
+def test_exact_axis_threshold_still_checks_interaction():
+    def f(p, _):
+        if all(abs(x - 0.5) < 0.1 for x in p):
+            return 3
+        return float(abs(p[0]) > 0.9)
+
+    fit = ChebyshevApproximation(f, 2, [[-1, 1]] * 2, error_threshold=1, max_n=3)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        fit.build(verbose=False)
+    assert fit.error_estimate() == 3
+    assert any("max_n" in str(w.message) for w in caught)
+
+
+def test_nonzero_fit_against_zero_has_infinite_relative_error():
+    assert _relative_difference(np.array([1e-60, 0]), np.zeros(2)) == np.inf
+
+
+def test_exact_tail_threshold_allows_validation_without_growth():
+    def square(p, _):
+        return p[0] ** 2
+
+    # The exact T2 coefficient is 1/2. Use the measured last bit for equality.
+    fixed = ChebyshevApproximation(square, 1, [[-1, 1]], [3])
+    fixed.build(verbose=False)
+    assert fixed.error_estimate() == pytest.approx(0.5)
+    fit = ChebyshevApproximation(
+        square, 1, [[-1, 1]], error_threshold=fixed.error_estimate(), max_n=6
+    )
+    fit.build(verbose=False)
+    assert fit.n_nodes == [3]
+    assert fit.n_evaluations == 9

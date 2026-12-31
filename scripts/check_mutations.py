@@ -20,6 +20,36 @@ TESTS = (
 MUTATIONS = [
     (
         "tensor_train",
+        "else range(d - 1, -1, -1)",
+        "else range(0, -1, -1)",
+        "reverse_sweep_revisits_middle_factor",
+    ),
+    (
+        "tensor_train",
+        "T_new = reconstruct(cores) * scale",
+        "T_new = reconstruct(cores)",
+        "fixed_rank_stops_at_expected_projection",
+    ),
+    (
+        "tensor_train",
+        "return 0.0 if difference == 0 else math.inf",
+        "return 0.0",
+        "nonzero_fit_against_zero_has_infinite_relative_error",
+    ),
+    (
+        "barycentric",
+        "max(errors) <= self.error_threshold",
+        "max(errors) < self.error_threshold",
+        "exact_axis_threshold_still_checks_interaction",
+    ),
+    (
+        "barycentric",
+        "if err <= self.error_threshold:\n                start",
+        "if err < self.error_threshold:\n                start",
+        "exact_tail_threshold_allows_validation_without_growth",
+    ),
+    (
+        "tensor_train",
         'range(d) if direction == "left_to_right" else range(d - 1, -1, -1)',
         "range(d)",
         "fixed_rank_stops_at_expected_projection",
