@@ -428,6 +428,18 @@ class TestSliderExtrude:
                     f"Slider extrude mismatch at {p}+[{new_coord}]"
                 )
 
+    @pytest.mark.parametrize("position", [0, 1])
+    def test_slider_extrude_before_existing_dims(self, position):
+        slider = ChebyshevSlider(
+            lambda x, _: math.sin(x[0]) + x[1] ** 2,
+            2, [[-1, 1], [-2, 3]], [12, 5], partition=[[0], [1]], pivot_point=[0, 0],
+        )
+        slider.build(verbose=False)
+        point = [0.3, 2]
+        point.insert(position, 1)
+        value = slider.extrude((position, (0, 5), 4)).eval(point, [0, 0, 0])
+        assert value == pytest.approx(math.sin(0.3) + 4, abs=1e-10)
+
     def test_slider_extrude_derivative_new_dim_zero(self, algebra_slider_f):
         """Derivative along new dim is zero."""
         sl4 = algebra_slider_f.extrude((3, (0, 5), 9))
