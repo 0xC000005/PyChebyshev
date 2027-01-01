@@ -226,9 +226,9 @@ results = spline.eval_multi(
 
 ### Derivatives at knot boundaries
 
-Derivatives are **not defined** at knot boundaries.  At a kink, the left and right
-polynomial pieces have different derivative values.  Requesting a derivative at a
-knot raises `ValueError`:
+At a kink, the left and right pieces have different slopes. Requesting a derivative along
+a dimension that sits on a knot therefore raises `ValueError`, in `eval()`, `eval_multi()`
+and `eval_batch()`:
 
 ```python
 # This raises ValueError:
@@ -237,6 +237,9 @@ spline.eval([100.0, 0.5], [1, 0])
 
 # Function values are fine at knots:
 spline.eval([100.0, 0.5], [0, 0])  # OK
+
+# So are derivatives along other dimensions. They come from the right-hand piece:
+spline.eval([100.0, 0.5], [0, 1])  # OK
 ```
 
 !!! tip "Evaluate near the knot instead"

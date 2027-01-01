@@ -90,6 +90,8 @@ with the original function and re-save before relying on those results.
 
 ### Fixed
 
+- `ChebyshevSpline.eval_batch()` raises `ValueError` for a derivative along a dimension that
+  sits on a knot, as `eval()` does. It used to return the slope on the right.
 - `ChebyshevTT.tt_ranks` is right after `orth_left()` and `orth_right()`, which can lower ranks.
 - Scaling or negating a `ChebyshevSlider` that is not built raises `RuntimeError`. The result
   claimed to be built but could not be evaluated.

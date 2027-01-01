@@ -567,33 +567,16 @@ class ChebyshevSpline:
             return list(self._derivative_id_to_orders[derivative_id])
         return _check_orders(derivative_order, self)
 
-    def _check_knot_boundary(
-        self, point: list[float], derivative_order: list[int]
-    ) -> None:
-        """Raise ``ValueError`` if point is at a knot and derivatives requested.
+    def _check_knot_boundary(self, coordinates, derivative_order) -> None:
+        """Raise ``ValueError`` for a derivative along an axis that sits on a knot.
 
-        Derivatives are not defined at knot boundaries because the left and
-        right polynomial pieces may have different derivative values there.
-
-        Parameters
-        ----------
-        point : list of float
-            Query point.
-        derivative_order : list of int
-            Derivative order per dimension.
-
-        Raises
-        ------
-        ValueError
-            If the point coincides with a knot in a dimension where a
-            non-zero derivative is requested.
+        ``coordinates`` has one entry per dimension: a number, or an array with
+        the coordinate of every point.
         """
-        if all(d == 0 for d in derivative_order):
-            return  # Pure function value is fine at knots
-        for d in range(self.num_dimensions):
-            if derivative_order[d] > 0:
+        for d, order in enumerate(derivative_order):
+            if order > 0:
                 for k in self.knots[d]:
-                    if point[d] == k:
+                    if np.any(coordinates[d] == k):
                         raise ValueError(
                             f"Derivative w.r.t. dimension {d} is not defined "
                             f"at knot x[{d}]={k}. The left and right "
@@ -632,7 +615,7 @@ class ChebyshevSpline:
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If the point is at a knot and a non-zero derivative is requested,
+            If a derivative is requested along a dimension that sits on a knot,
             if an order is not an integer from 0 to ``max_derivative_order``,
             or if the point is outside the domain.
         KeyError
@@ -671,7 +654,7 @@ class ChebyshevSpline:
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If the point is at a knot and a non-zero derivative is requested,
+            If a derivative is requested along a dimension that sits on a knot,
             if an order is not an integer from 0 to ``max_derivative_order``,
             or if the point is outside the domain.
         """
@@ -717,7 +700,8 @@ class ChebyshevSpline:
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If an order is not an integer from 0 to ``max_derivative_order``,
+            If a derivative is requested along a dimension in which a point sits on
+            a knot, if an order is not an integer from 0 to ``max_derivative_order``,
             or if any point is outside the domain.
         KeyError
             If ``derivative_id`` is not registered.
@@ -726,6 +710,7 @@ class ChebyshevSpline:
             raise RuntimeError("Call build() before eval_batch().")
         derivative_order = self._resolve_derivative_args(derivative_order, derivative_id)
         points = _check_points(points, self.domain)
+        self._check_knot_boundary(points.T, derivative_order)
         N = points.shape[0]
         results = np.empty(N)
 
