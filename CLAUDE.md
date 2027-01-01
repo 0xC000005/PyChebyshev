@@ -24,10 +24,6 @@ uv build
 # Build and preview docs locally
 uv run mkdocs serve          # http://127.0.0.1:8000
 uv run mkdocs build --strict # Verify docs build
-
-
-# Run benchmark scripts (not part of library)
-uv run python compare_methods_time_accuracy.py
 ```
 
 ## Architecture
@@ -86,24 +82,6 @@ The installable package. Public classes: `ChebyshevApproximation`, `ChebyshevSpl
   returns user-frame columns; `eval_multi` no longer mutates `_dim_order`.
   Perf: vectorized `_optimize_1d` and `vectorized_eval_batch` derivative
   hoist. Adds `ChebyshevTT.sobol_indices()` parity (native TT contraction).
-
-### Benchmark Scripts (project root)
-
-Not part of the library. Compare Chebyshev barycentric against alternative methods:
-
-- `chebyshev_baseline.py` — NumPy polynomial coefficient approach
-- `fdm_baseline.py` — Finite difference PDE solver
-- `mocax_baseline.py`, `mocax_tt.py`, `mocax_sliding.py` — MoCaX C++ library tests (require `mocaxextend_lib/`)
-- `compare_methods_time_accuracy.py` — Fair time/accuracy comparison across all methods
-- `compare_tensor_train.py` — PyChebyshev TT vs MoCaX TT comparison (requires `mocaxextend_lib/`)
-- `compare_tensor_train_als.py` — PyChebyshev TT ALS + algebra (ALS build, `run_completion`, `inner_product`, `orth_left`/`orth_right`) vs MoCaX TT comparison (requires `mocaxextend_lib/`)
-- `compare_spline.py` — PyChebyshev ChebyshevSpline vs MoCaX spine comparison (requires `mocaxextend_lib/`)
-- `compare_algebra.py` — PyChebyshev Chebyshev algebra vs MoCaX comparison (requires `mocaxextend_lib/`)
-- `compare_extrude_slice.py` — PyChebyshev extrusion/slicing vs MoCaX comparison (requires `mocaxextend_lib/`)
-- `compare_from_values.py` — PyChebyshev nodes()/from_values() vs MoCaX Extend comparison (requires `mocaxextend_lib/`)
-- `compare_special_points.py` — PyChebyshev special_points vs MoCaX MocaxSpecialPoints + MocaxNs comparison (requires `mocax_lib/`)
-- `compare_v016_polish.py` — PyChebyshev v0.16 polish surface vs MoCaX 4.3.1 cosmetic API (requires `mocaxpy`; gracefully skips MoCaX side if not installed)
-- `compare_v018_tt_parity.py` — PyChebyshev v0.18 TT surface (extrude/slice/algebra/from_values/to_dense) vs MoCaX 4.3.1
 
 ### Tests (`tests/`)
 

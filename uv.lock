@@ -31,15 +31,6 @@ wheels = [
 ]
 
 [[package]]
-name = "blackscholes"
-version = "0.2.2"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/89/a8/08d27b8253ce68f54551b16c6d2fc87e1b9caf365eac4cbd160a0984536d/blackscholes-0.2.2.tar.gz", hash = "sha256:7ccde4df6ea76ad3e3bb7ea9183b4d75569124c77f31c679b2bce7d0190385f2", size = 17906, upload-time = "2026-08-19T12:05:45.564Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/81/58/f303b25670eac80bf6098acb363b8f278c63b22174d713cb7243f43b71a5/blackscholes-0.2.2-py3-none-any.whl", hash = "sha256:d6143c25b4e8838127b904e4079650442899b2b2836c31ed2a7b429bcff30ed5", size = 17464, upload-time = "2026-08-19T12:05:44.584Z" },
-]
-
-[[package]]
 name = "certifi"
 version = "2026.11.20"
 source = { registry = "https://pypi.org/simple" }
@@ -1422,7 +1413,6 @@ viz = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "blackscholes" },
     { name = "matplotlib" },
     { name = "mkdocs-material" },
     { name = "mkdocstrings", extra = ["python"] },
@@ -1443,7 +1433,6 @@ provides-extras = ["viz"]
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "blackscholes", specifier = ">=0.2.0" },
     { name = "matplotlib", specifier = ">=3.10" },
     { name = "mkdocs-material", specifier = ">=9.7.1" },
     { name = "mkdocstrings", extras = ["python"], specifier = ">=1.0.3" },

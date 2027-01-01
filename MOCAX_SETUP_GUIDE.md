@@ -1,5 +1,7 @@
 # MoCaX Suite Setup Guide
 
+> The comparison scripts this guide runs are no longer in the repository. Check out commit `606015b` to use them.
+
 Complete guide to installing and using the MoCaX Intelligence library for multi-dimensional Chebyshev approximation in option pricing.
 
 **Version**: MoCaX Suite 1.2.0 (Library version 4.3.1)
