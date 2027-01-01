@@ -805,9 +805,8 @@ class ChebyshevSpline(_Interpolant):
 
         Notes
         -----
-        Pickle deserialization runs arbitrary code from the file. Only
-        load files you trust. The binary format is safe to load from
-        untrusted sources but does not preserve the function object.
+        Only load files you trust. A file without the binary header is
+        loaded with pickle, which can run code, whatever its name ends in.
         """
         from pychebyshev import _binary
         fmt = _binary.detect_format(path)
@@ -1386,6 +1385,8 @@ class ChebyshevSpline(_Interpolant):
         Returns
         -------
         (value, location) : (float, float)
+            At a jump, the value can be the limit from the left, which ``eval()`` at
+            the knot does not return.
 
         Raises
         ------
@@ -1430,6 +1431,8 @@ class ChebyshevSpline(_Interpolant):
         Returns
         -------
         (value, location) : (float, float)
+            At a jump, the value can be the limit from the left, which ``eval()`` at
+            the knot does not return.
 
         Raises
         ------

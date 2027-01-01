@@ -230,9 +230,6 @@ If you need any of those preserved, use pickle.
 
 ## Security
 
-The binary reader does no `pickle.loads`-style code execution. It can be
-used to load files from untrusted sources — it will reject malformed
-files with a `ValueError`.
-
-Pickle remains the default and **does** execute arbitrary code from
-loaded files. Treat pickle files like executable code.
+Only load files you trust. `load()` looks at the contents, not the file name: a file without the
+binary header is loaded with pickle, which can run code. So a file named `model.pcb` is not safe
+just because of its name. To write the portable format, pass `format="binary"` to `save()`.

@@ -749,6 +749,13 @@ def _tt_svd_from_tensor(
     return cores, capped
 
 
+def _check_truncation(max_rank, tolerance):
+    if max_rank < 1:
+        raise ValueError(f"max_rank must be at least 1, got {max_rank}")
+    if not 0 <= tolerance < np.inf:
+        raise ValueError(f"tolerance must be finite and not negative, got {tolerance}")
+
+
 def _cap_warning(max_rank, tolerance):
     return f"TT-SVD stopped at max_rank={max_rank} without meeting tolerance {tolerance:.2e}."
 
@@ -895,6 +902,7 @@ class ChebyshevTT(_Interpolant):
     ):
         self.function = function
         self.domain, self.n_nodes = _own_grid(domain, n_nodes)
+        _check_truncation(max_rank, tolerance)
         self.max_rank = max_rank
         self.tolerance = tolerance
         self.max_sweeps = max_sweeps
@@ -1307,7 +1315,7 @@ class ChebyshevTT(_Interpolant):
         # Construct result TT via factory bypass (skip __init__ / build()).
         result_tt = self.__class__.__new__(self.__class__)
         result_tt.function = None
-        result_tt.domain = [b for d, b in enumerate(self.domain) if d not in dims]
+        result_tt.domain = [list(b) for d, b in enumerate(self.domain) if d not in dims]
         result_tt.n_nodes = [n for d, n in enumerate(self.n_nodes) if d not in dims]
         result_tt._coeff_cores = new_coeff_cores
         result_tt.built = True
@@ -1548,7 +1556,7 @@ class ChebyshevTT(_Interpolant):
         identity = self._dim_order == list(range(self.num_dimensions))
 
         new_cores = list(self._coeff_cores)
-        new_domain = list(self.domain)
+        new_domain = [list(b) for b in self.domain]
         new_n_nodes = list(self.n_nodes)
         new_dim_order = list(self._dim_order)
 
@@ -1636,7 +1644,7 @@ class ChebyshevTT(_Interpolant):
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.domain = [b for d, b in enumerate(self.domain) if d not in sliced]
+        obj.domain = [list(b) for d, b in enumerate(self.domain) if d not in sliced]
         obj.n_nodes = [n for d, n in enumerate(self.n_nodes) if d not in sliced]
         obj.max_rank = self.max_rank
         obj.tolerance = self.tolerance
@@ -1869,11 +1877,13 @@ class ChebyshevTT(_Interpolant):
             raise ValueError(
                 f"new_order must be a permutation of range({d}); got {new_order!r}"
             )
-        if new_order == self._dim_order:
-            return self.clone()
-
         eff_max_rank = self.max_rank if max_rank is None else max_rank
         eff_tol = self.tolerance if tolerance is None else tolerance
+        _check_truncation(eff_max_rank, eff_tol)
+        if new_order == self._dim_order:
+            obj = self.clone()
+            obj.max_rank = max(self.max_rank, eff_max_rank)
+            return obj
 
         # Bubble-sort current_order into new_order via adjacent swaps.
         current_order = list(self._dim_order)
@@ -1903,7 +1913,7 @@ class ChebyshevTT(_Interpolant):
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.domain = list(self.domain)
+        obj.domain = [list(b) for b in self.domain]
         obj.n_nodes = list(self.n_nodes)
         obj.max_rank = max(self.max_rank, eff_max_rank)
         obj.tolerance = self.tolerance
@@ -2062,6 +2072,7 @@ class ChebyshevTT(_Interpolant):
         values, domain, n_nodes = _own_values(values, domain)
         if max_rank is None:
             max_rank = max(10, *n_nodes)
+        _check_truncation(max_rank, tolerance)
 
         # TT-SVD on the value-space tensor
         value_cores, capped = _tt_svd_from_tensor(values, max_rank=max_rank, tol=tolerance)
@@ -2384,7 +2395,7 @@ class ChebyshevTT(_Interpolant):
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.domain = list(self.domain)
+        obj.domain = [list(b) for b in self.domain]
         obj.n_nodes = list(self.n_nodes)
         obj.max_rank = target_rank
         obj.tolerance = self.tolerance
@@ -2407,7 +2418,7 @@ class ChebyshevTT(_Interpolant):
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.domain = list(self.domain)
+        obj.domain = [list(b) for b in self.domain]
         obj.n_nodes = list(self.n_nodes)
         obj.max_rank = self.max_rank
         obj.tolerance = self.tolerance
@@ -2442,7 +2453,7 @@ class ChebyshevTT(_Interpolant):
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.domain = list(self.domain)
+        obj.domain = [list(b) for b in self.domain]
         obj.n_nodes = list(self.n_nodes)
         obj.max_rank = self.max_rank
         obj.tolerance = self.tolerance

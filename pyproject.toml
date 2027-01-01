@@ -46,7 +46,7 @@ Repository = "https://github.com/0xC000005/PyChebyshev"
 path = "src/pychebyshev/_version.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/README.md", "/LICENSE", "/CHANGELOG.md"]
+include = ["/src", "/tests", "/examples/binary_reader/reader.c", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pychebyshev"]
