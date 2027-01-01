@@ -148,6 +148,10 @@ with the original function and re-save before relying on those results.
   times larger than the variation.
 - `ChebyshevTT.reorder()` keeps the accuracy of the fit when the rank cap is active.
   The error could grow several hundred times.
+- Adding or subtracting `ChebyshevTT` models keeps small terms. The left model's tolerance
+  set what was dropped, so `a + b` could lose a derivative that `b + a` kept.
+- A model from `reorder(max_rank=...)` keeps that cap. Adding zero to it could change
+  its values.
 - `ChebyshevTT.error_estimate()` scales with the function. It could be far too large
   when function values were small.
 - `ChebyshevSpline.integrate()` over some of the axes works when automatic pieces

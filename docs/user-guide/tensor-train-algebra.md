@@ -31,6 +31,9 @@ composing with other TT operations manually).
 
 ## Caveats
 
+- `+` and `-` drop singular values below 1e-12 of the largest. A term about
+  10¹² times smaller than the other can be lost, along with its derivatives.
+  Evaluate the two models separately when that matters.
 - `error_estimate()` is a heuristic based on the trailing
   Chebyshev coefficients of the tensor in each dimension (the TT-format analog of
   the standard Chebyshev truncation-error proxy, Trefethen 2013 Ch. 18).

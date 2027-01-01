@@ -2171,7 +2171,7 @@ class ChebyshevTT:
             list(new_order)``.
         max_rank : int, optional
             Cap for the rank introduced by each swap's SVD. Defaults to
-            ``self.max_rank``.
+            ``self.max_rank``. The result keeps the larger of the two caps.
         tolerance : float, optional
             Relative singular-value cutoff for each swap's SVD. Defaults to
             ``self.tolerance``.
@@ -2238,7 +2238,7 @@ class ChebyshevTT:
         obj.num_dimensions = d
         obj.domain = domain
         obj.n_nodes = n_nodes
-        obj.max_rank = self.max_rank
+        obj.max_rank = max(self.max_rank, eff_max_rank)
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
@@ -2812,8 +2812,9 @@ class ChebyshevTT:
 
         Block-diagonal stacking gives an exact TT representation of the sum,
         but with combined ranks ``r_a + r_b``. The result is then rounded to
-        ``max(self.max_rank, other.max_rank)`` via TT-SVD recompression
-        using ``self.tolerance`` as the relative singular-value cutoff.
+        ``max(self.max_rank, other.max_rank)`` via TT-SVD recompression.
+        Singular values below 1e-12 of the largest are dropped, so a term
+        about 1e12 times smaller than the other can be lost.
         """
         from pychebyshev._algebra import _tt_add_cores, _tt_round_cores
 
@@ -2821,9 +2822,7 @@ class ChebyshevTT:
 
         stacked = _tt_add_cores(self._coeff_cores, other._coeff_cores)
         target_rank = max(self.max_rank, other.max_rank)
-        rounded = _tt_round_cores(
-            stacked, max_rank=target_rank, tolerance=self.tolerance
-        )
+        rounded = _tt_round_cores(stacked, max_rank=target_rank)
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
