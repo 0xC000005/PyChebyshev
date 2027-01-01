@@ -87,6 +87,7 @@ with the original function and re-save before relying on those results.
 
 ### Fixed
 
+- `ChebyshevTT.tt_ranks` is right after `orth_left()` and `orth_right()`, which can lower ranks.
 - Scaling or negating a `ChebyshevSlider` that is not built raises `RuntimeError`. The result
   claimed to be built but could not be evaluated.
 - `ChebyshevSlider` no longer gives wrong values when the function changes the point it is

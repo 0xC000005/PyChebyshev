@@ -912,7 +912,6 @@ class ChebyshevTT:
         self._built: bool = False
         self.descriptor: str = ""
         self.additional_data = additional_data
-        self._tt_ranks: list[int] | None = None
         self._build_time: float = 0.0
         self._total_build_evals: int = 0
         self._cached_error_estimate: float | None = None
@@ -1034,7 +1033,6 @@ class ChebyshevTT:
         # _chebyshev_coefficients_1d(), extended to 3D cores.
         coeff_cores = [_value_core_to_coeff_core(core) for core in value_cores]
 
-        self._tt_ranks = [1] + [core.shape[2] for core in coeff_cores]
         self._coeff_cores = coeff_cores
         self._total_build_evals = n_evals
         self.method = method
@@ -1047,7 +1045,7 @@ class ChebyshevTT:
             tt_storage = sum(c.size for c in self._coeff_cores)
             print(f"  Built in {self._build_time:.3f}s "
                   f"({n_evals:,} function evaluations)")
-            print(f"  TT ranks: {self._tt_ranks}")
+            print(f"  TT ranks: {self.tt_ranks}")
             print(f"  Compression: {full_tensor_size:,} -> {tt_storage:,} elements "
                   f"({full_tensor_size / tt_storage:.1f}x)")
 
@@ -1086,6 +1084,7 @@ class ChebyshevTT:
             self._coeff_cores[k], self._coeff_cores[k + 1] = _orth_left_core(
                 self._coeff_cores[k], self._coeff_cores[k + 1]
             )
+        self._cached_error_estimate = None
 
     def orth_right(self, position: int) -> None:
         """Right-orthogonalize cores ``[position+1..d-1]`` in place.
@@ -1117,6 +1116,7 @@ class ChebyshevTT:
             self._coeff_cores[k - 1], self._coeff_cores[k] = _orth_right_core(
                 self._coeff_cores[k - 1], self._coeff_cores[k]
             )
+        self._cached_error_estimate = None
 
     def _user_point(self, point):
         """Map a point from storage order back to the caller's axis order."""
@@ -1366,9 +1366,6 @@ class ChebyshevTT:
         result_tt.domain = new_domain
         result_tt.n_nodes = new_n_nodes
         result_tt._coeff_cores = new_coeff_cores
-        result_tt._tt_ranks = (
-            [c.shape[0] for c in new_coeff_cores] + [new_coeff_cores[-1].shape[2]]
-        )
         result_tt._built = True
         result_tt._build_time = 0.0
         result_tt._total_build_evals = 0
@@ -1676,8 +1673,6 @@ class ChebyshevTT:
                 ]
                 new_dim_order.append(dim_idx)
 
-        new_tt_ranks = [c.shape[0] for c in new_cores] + [new_cores[-1].shape[2]]
-
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
         obj.num_dimensions = len(new_n_nodes)
@@ -1691,7 +1686,6 @@ class ChebyshevTT:
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
-        obj._tt_ranks = new_tt_ranks
         obj._built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
@@ -1777,8 +1771,6 @@ class ChebyshevTT:
         if len(new_cores) == 0:
             raise RuntimeError("internal error: cannot slice all dimensions")
 
-        new_tt_ranks = [c.shape[0] for c in new_cores] + [new_cores[-1].shape[2]]
-
         # Build the result _dim_order. live_dim_order contains the surviving
         # original-dim indices in storage order; renumber to 0..len(kept)-1
         # in original-order ascending order.
@@ -1805,7 +1797,6 @@ class ChebyshevTT:
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
-        obj._tt_ranks = new_tt_ranks
         obj._built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
@@ -2085,7 +2076,7 @@ class ChebyshevTT:
             If ``build()`` has not been called.
         """
         self._check_built()
-        return list(self._tt_ranks)
+        return [1] + [core.shape[2] for core in self._coeff_cores]
 
     @property
     def compression_ratio(self) -> float:
@@ -2232,7 +2223,6 @@ class ChebyshevTT:
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = cores
-        obj._tt_ranks = [c.shape[0] for c in cores] + [cores[-1].shape[2]]
         obj._built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
@@ -2484,7 +2474,6 @@ class ChebyshevTT:
         value_cores = _tt_svd_from_tensor(arr, max_rank=max_rank, tol=tolerance)
         # Convert each value-core to coefficient-core (DCT-II)
         coeff_cores = [_value_core_to_coeff_core(c) for c in value_cores]
-        tt_ranks = [c.shape[0] for c in coeff_cores] + [coeff_cores[-1].shape[2]]
 
         # Factory bypass — skip __init__ / build()
         obj = cls.__new__(cls)
@@ -2500,7 +2489,6 @@ class ChebyshevTT:
         obj.descriptor = descriptor
         obj.method = "svd"
         obj._coeff_cores = coeff_cores
-        obj._tt_ranks = tt_ranks
         obj._built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
@@ -2735,7 +2723,7 @@ class ChebyshevTT:
 
         if self._built:
             tt_storage = sum(c.size for c in self._coeff_cores)
-            lines.append(f"  TT ranks:    {self._tt_ranks}")
+            lines.append(f"  TT ranks:    {self.tt_ranks}")
             lines.append(
                 f"  Compression: {full_tensor_size:,} -> "
                 f"{tt_storage:,} elements "
@@ -2818,9 +2806,6 @@ class ChebyshevTT:
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = rounded
-        obj._tt_ranks = (
-            [c.shape[0] for c in rounded] + [rounded[-1].shape[2]]
-        )
         obj._built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
@@ -2847,7 +2832,6 @@ class ChebyshevTT:
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
-        obj._tt_ranks = list(self._tt_ranks)
         obj._built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
@@ -2886,7 +2870,6 @@ class ChebyshevTT:
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
-        obj._tt_ranks = list(self._tt_ranks)
         obj._built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
