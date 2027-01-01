@@ -421,7 +421,8 @@ All three calculus operations are supported on `ChebyshevSpline`:
   sub-domains). Partial integration sums piece contributions along the
   integrated dimension and returns a lower-dimensional spline.
 - **Roots**: finds roots in each piece independently, then merges and
-  deduplicates at knot boundaries.
+  deduplicates at knot boundaries. A knot where the function jumps to the
+  opposite sign is also reported, although the function is never zero there.
 - **Optimization**: computes per-piece extrema and returns the global
   minimum or maximum across all pieces.
 

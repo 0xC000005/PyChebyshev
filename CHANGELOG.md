@@ -75,6 +75,8 @@ with the original function and re-save before relying on those results.
 - `ChebyshevSpline.auto_knots()` scans five lines per dimension when there are two or more
   inputs, and ignores kinks whose position depends on other inputs.
 
+- `ChebyshevSpline.roots()` also reports a knot where the function jumps to the opposite sign.
+
 ### Removed
 
 - `pychebyshev.barycentric.barycentric_derivative_analytical()`. Use `eval()`.

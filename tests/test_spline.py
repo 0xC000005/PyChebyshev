@@ -770,3 +770,13 @@ class TestNestedNNodes:
         )
         assert sp._built is False
         assert sp.total_build_evals == 0
+
+
+@pytest.mark.parametrize("left, right, expected", [(-1, 2, [100]), (3, -1, [100]), (1, 2, [])])
+def test_roots_at_a_jump(left, right, expected):
+    def f(x, _):
+        return (left if x[0] < 100 else right) * (1 + x[1])
+
+    spline = ChebyshevSpline(f, 2, [[80, 120], [0, 1]], [5, 3], [[100], []])
+    spline.build(verbose=False)
+    assert spline.roots(dim=0, fixed={1: 0.4}).tolist() == expected

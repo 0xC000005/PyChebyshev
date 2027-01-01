@@ -1639,7 +1639,8 @@ class ChebyshevSpline:
         """Find all roots of the spline along a specified dimension.
 
         Slices the spline to 1-D, then finds roots in each piece and
-        merges the results.
+        merges the results. A knot where the function jumps to the opposite
+        sign also counts as a root.
 
         Parameters
         ----------
@@ -1680,9 +1681,10 @@ class ChebyshevSpline:
         for piece in sliced._pieces:
             piece_roots = _roots_1d(piece.tensor_values, piece.domain[0])
             all_roots.append(piece_roots)
-
-        if not all_roots:
-            return np.array([], dtype=float)
+        for knot, *sides in zip(sliced.knots[0], sliced._pieces, sliced._pieces[1:], strict=False):
+            left, right = (piece._evaluate([knot], [[0]])[0] for piece in sides)
+            if left < 0 < right or right < 0 < left:
+                all_roots.append([knot])
 
         combined = np.concatenate(all_roots)
         combined = np.sort(combined)
