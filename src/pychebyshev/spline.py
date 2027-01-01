@@ -15,6 +15,7 @@ References
 from __future__ import annotations
 
 import itertools
+import math
 import os
 import pickle
 import time
@@ -23,9 +24,11 @@ from collections.abc import Callable
 
 import numpy as np
 
+from pychebyshev._extrude_slice import _make_nodes_for_dim
 from pychebyshev._progress import _maybe_progress
 from pychebyshev.barycentric import (
     ChebyshevApproximation,
+    _interpolation_basis,
     _validate_counts,
     _validate_domain,
     _validate_refinement,
@@ -35,6 +38,28 @@ from pychebyshev.barycentric import (
 def _is_nested_n_nodes(n_nodes: list) -> bool:
     """Return True if n_nodes is in nested (per-sub-interval) form."""
     return any(isinstance(x, (list, tuple)) for x in n_nodes)
+
+
+def _sum_pieces(pieces):
+    """Add pieces on one interval, first moving them to the largest grid among them."""
+    counts = [max(n) for n in zip(*(p.n_nodes for p in pieces), strict=True)]
+    total = 0.0
+    for piece in pieces:
+        values = piece.tensor_values
+        for axis, n in enumerate(counts):
+            if n != piece.n_nodes[axis]:
+                rows = np.zeros((n, piece.n_nodes[axis]))
+                for row, x in zip(rows, _make_nodes_for_dim(*piece.domain[axis], n), strict=True):
+                    exact, basis = _interpolation_basis(x, piece.nodes[axis], piece.weights[axis])
+                    if exact is None:
+                        row[:] = basis
+                    else:
+                        row[exact] = 1.0
+                values = np.moveaxis(np.tensordot(rows, values, (1, axis)), 0, axis)
+        total = total + values
+    return ChebyshevApproximation.from_values(
+        total, len(counts), pieces[0].domain, counts, pieces[0].max_derivative_order
+    )
 
 
 class ChebyshevSpline:
@@ -234,7 +259,7 @@ class ChebyshevSpline:
 
         # Flat storage for pieces
         self._pieces: list[ChebyshevApproximation | None] = (
-            [None] * int(np.prod(self._shape))
+            [None] * math.prod(map(int, self._shape))
         )
         self._built = False
         self._build_time = 0.0
@@ -351,7 +376,7 @@ class ChebyshevSpline:
                 "This object was created via from_values() or load()."
             )
         start = time.time()
-        total_pieces = int(np.prod(self._shape))
+        total_pieces = math.prod(map(int, self._shape))
 
         if verbose:
             # Per-piece eval count is unknown up-front in auto-N mode;
@@ -779,7 +804,7 @@ class ChebyshevSpline:
     @property
     def num_pieces(self) -> int:
         """Total number of pieces (Cartesian product of per-dimension intervals)."""
-        return int(np.prod(self._shape))
+        return math.prod(map(int, self._shape))
 
     @property
     def total_build_evals(self) -> int:
@@ -805,11 +830,11 @@ class ChebyshevSpline:
                 ]
                 if any(n is None for n in piece_n):
                     return 0
-                total += int(np.prod(piece_n))
+                total += math.prod(map(int, piece_n))
             return total
         if any(n is None for n in self.n_nodes):
             return 0
-        return int(np.prod(self.n_nodes)) * int(np.prod(self._shape))
+        return math.prod(map(int, self.n_nodes)) * math.prod(map(int, self._shape))
 
     @property
     def build_time(self) -> float:
@@ -918,7 +943,7 @@ class ChebyshevSpline:
             Total number of grid points across all pieces.
         """
         return int(
-            sum(int(np.prod(piece.n_nodes)) for piece in self._pieces)
+            sum(math.prod(map(int, piece.n_nodes)) for piece in self._pieces)
         )
 
     def get_evaluation_points(self) -> np.ndarray:
@@ -1159,7 +1184,7 @@ class ChebyshevSpline:
 
         return {
             "pieces": pieces_info,
-            "num_pieces": int(np.prod(piece_shape)),
+            "num_pieces": math.prod(map(int, piece_shape)),
             "piece_shape": piece_shape,
         }
 
@@ -1249,7 +1274,7 @@ class ChebyshevSpline:
             )
 
         piece_shape = tuple(len(ivs) for ivs in intervals)
-        total_pieces = int(np.prod(piece_shape))
+        total_pieces = math.prod(map(int, piece_shape))
 
         if len(piece_values) != total_pieces:
             raise ValueError(
@@ -1621,58 +1646,18 @@ class ChebyshevSpline:
         n_nodes = list(self.n_nodes)
 
         for d in sorted(dims, reverse=True):
-            bd = per_dim_bounds[dim_to_idx[d]]
-            # Integrate each piece along dim d, then sum along that axis
-            new_shape = [s for i, s in enumerate(pieces_arr.shape) if i != d]
-            new_pieces = np.empty(new_shape, dtype=object) if new_shape else np.empty((), dtype=object)
-
-            if new_shape:
-                for idx in np.ndindex(*new_shape):
-                    full_idx = list(idx)
-                    full_idx.insert(d, slice(None))
-                    dim_pieces = pieces_arr[tuple(full_idx)]
-                    integrated = []
-                    for piece_idx, p in enumerate(dim_pieces.ravel()):
-                        if bd is None:
-                            integrated.append(p.integrate(dims=[d]))
-                        else:
-                            piece_lo, piece_hi = intervals[d][piece_idx]
-                            overlap_lo = max(bd[0], piece_lo)
-                            overlap_hi = min(bd[1], piece_hi)
-                            if overlap_lo >= overlap_hi:
-                                continue
-                            if overlap_lo == piece_lo and overlap_hi == piece_hi:
-                                integrated.append(p.integrate(dims=[d]))
-                            else:
-                                integrated.append(p.integrate(dims=[d], bounds=[(overlap_lo, overlap_hi)]))
-                    if not integrated:
-                        # Zero contribution: build a zero piece
-                        integrated.append(dim_pieces.ravel()[0].integrate(dims=[d]) * 0.0)
-                    result = integrated[0]
-                    for other in integrated[1:]:
-                        result = result + other
-                    new_pieces[idx] = result
-            else:
+            lo, hi = per_dim_bounds[dim_to_idx[d]] or domain[d]
+            new_pieces = np.empty(pieces_arr.shape[:d] + pieces_arr.shape[d + 1:], dtype=object)
+            for idx in np.ndindex(new_pieces.shape):
+                line = pieces_arr[idx[:d] + (slice(None),) + idx[d:]]
                 integrated = []
-                for piece_idx, p in enumerate(pieces_arr.ravel()):
-                    if bd is None:
-                        integrated.append(p.integrate(dims=[d]))
-                    else:
-                        piece_lo, piece_hi = intervals[d][piece_idx]
-                        overlap_lo = max(bd[0], piece_lo)
-                        overlap_hi = min(bd[1], piece_hi)
-                        if overlap_lo >= overlap_hi:
-                            continue
-                        if overlap_lo == piece_lo and overlap_hi == piece_hi:
-                            integrated.append(p.integrate(dims=[d]))
-                        else:
-                            integrated.append(p.integrate(dims=[d], bounds=[(overlap_lo, overlap_hi)]))
-                if not integrated:
-                    integrated.append(pieces_arr.ravel()[0].integrate(dims=[d]) * 0.0)
-                result = integrated[0]
-                for other in integrated[1:]:
-                    result = result + other
-                new_pieces[()] = result
+                for piece, (left, right) in zip(line, intervals[d], strict=True):
+                    clipped = max(lo, left), min(hi, right)
+                    if clipped == (left, right):
+                        integrated.append(piece.integrate(dims=[d]))
+                    elif clipped[0] < clipped[1]:
+                        integrated.append(piece.integrate(dims=[d], bounds=[clipped]))
+                new_pieces[idx] = _sum_pieces(integrated or [line[0].integrate(dims=[d]) * 0.0])
 
             pieces_arr = new_pieces
             del knots[d]
@@ -1680,10 +1665,6 @@ class ChebyshevSpline:
             del shape[d]
             del domain[d]
             del n_nodes[d]
-
-        # If 0D result, return float
-        if len(shape) == 0:
-            return float(pieces_arr.item().integrate())
 
         new_ndim = self.num_dimensions - len(dims)
         obj = object.__new__(ChebyshevSpline)
@@ -1761,7 +1742,7 @@ class ChebyshevSpline:
 
         # Deduplicate near knot boundaries
         if len(combined) > 1:
-            domain_scale = abs(self.domain[dim][1] - self.domain[dim][0]) + 1
+            domain_scale = self.domain[dim][1] - self.domain[dim][0]
             mask = np.concatenate([[True], np.diff(combined) > 1e-10 * domain_scale])
             combined = combined[mask]
 

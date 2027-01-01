@@ -30,6 +30,12 @@ def _eval_one(obj, point):
     return obj.eval(point, [0] * obj.num_dimensions)
 
 
+def _user_domain(obj, dim):
+    """Bounds of the caller's axis; a reordered TT stores its axes differently."""
+    order = getattr(obj, "_dim_order", None)
+    return obj.domain[order.index(dim) if order else dim]
+
+
 def _resolve_free_dims(obj, fixed, expected_free):
     """Validate fixed and return (free_dims_list, fixed_dict)."""
     fixed = dict(fixed) if fixed else {}
@@ -51,7 +57,7 @@ def _plot_1d_impl(obj, ax=None, n_points=200, fixed=None):
     plt = _import_matplotlib()
     free_dims, fixed = _resolve_free_dims(obj, fixed, expected_free=1)
     free = free_dims[0]
-    lo, hi = obj.domain[free]
+    lo, hi = _user_domain(obj, free)
     xs = np.linspace(lo, hi, n_points)
     ys = []
     for x in xs:
@@ -71,8 +77,8 @@ def _plot_2d_surface_impl(obj, ax=None, n_points=50, fixed=None):
     plt = _import_matplotlib()
     free_dims, fixed = _resolve_free_dims(obj, fixed, expected_free=2)
     free_a, free_b = free_dims
-    lo_a, hi_a = obj.domain[free_a]
-    lo_b, hi_b = obj.domain[free_b]
+    lo_a, hi_a = _user_domain(obj, free_a)
+    lo_b, hi_b = _user_domain(obj, free_b)
     xs = np.linspace(lo_a, hi_a, n_points)
     ys = np.linspace(lo_b, hi_b, n_points)
     X, Y = np.meshgrid(xs, ys, indexing="ij")
@@ -101,8 +107,8 @@ def _plot_2d_contour_impl(obj, ax=None, n_points=50, n_levels=20, fixed=None):
     plt = _import_matplotlib()
     free_dims, fixed = _resolve_free_dims(obj, fixed, expected_free=2)
     free_a, free_b = free_dims
-    lo_a, hi_a = obj.domain[free_a]
-    lo_b, hi_b = obj.domain[free_b]
+    lo_a, hi_a = _user_domain(obj, free_a)
+    lo_b, hi_b = _user_domain(obj, free_b)
     xs = np.linspace(lo_a, hi_a, n_points)
     ys = np.linspace(lo_b, hi_b, n_points)
     X, Y = np.meshgrid(xs, ys, indexing="ij")

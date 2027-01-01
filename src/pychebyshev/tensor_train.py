@@ -32,7 +32,7 @@ from scipy.fft import dct, idct
 
 from pychebyshev._algebra import _same_domain
 from pychebyshev._progress import _maybe_progress
-from pychebyshev.barycentric import _validate_domain
+from pychebyshev.barycentric import _tail_start, _validate_domain
 
 # ======================================================================
 # Module-level helpers
@@ -1158,7 +1158,7 @@ class ChebyshevTT:
     def build(
         self,
         verbose: bool | int = True,
-        seed: int | None = None,
+        seed: int | None = 0,
         method: str = "cross",
     ) -> None:
         """Build TT approximation and convert to Chebyshev coefficient cores.
@@ -1192,6 +1192,7 @@ class ChebyshevTT:
             seed TT-Cross initialization and by ``method='als'`` to
             deterministically seed the initial cores. Ignored when
             ``method='svd'``.
+            The default, 0, makes builds repeatable. ``None`` starts at random.
         method : ``'cross'``, ``'svd'``, or ``'als'``, optional
             Build algorithm. ``'cross'`` (default) uses TT-Cross to
             evaluate the function at $O(d \\cdot n \\cdot r^2)$ strategically
@@ -2368,10 +2369,10 @@ class ChebyshevTT:
     def error_estimate(self) -> float:
         """Estimate interpolation error from Chebyshev coefficient cores.
 
-        For each dimension d, takes the maximum magnitude of the last
-        Chebyshev coefficient across all "rows" and "columns" of the
-        core (i.e., max over left-rank and right-rank indices of
-        ``|core[:, -1, :]|``). Returns the sum across dimensions.
+        For each dimension, takes the root sum of squares of every
+        coefficient of the full tensor at the last index of that dimension,
+        or at the one before it if larger. Returns the sum across dimensions.
+        The constant term is not counted.
 
         This is an approximate analog of the ex ante error estimation
         from Ruiz & Zeron (2021), Section 3.4, adapted for TT format.
@@ -2391,13 +2392,17 @@ class ChebyshevTT:
         if self._cached_error_estimate is not None:
             return self._cached_error_estimate
 
+        # With every other core orthogonal, one core's slices hold the norms
+        # of the full tensor's slices.
+        cores = list(self._coeff_cores)
+        for d in range(self.num_dimensions - 1, 0, -1):
+            cores[d - 1], cores[d] = _orth_right_core(cores[d - 1], cores[d])
         total_error = 0.0
-        for d in range(self.num_dimensions):
-            core = self._coeff_cores[d]
-            # Last coefficient along the Chebyshev axis
-            last_coeff_slice = core[:, -1, :]  # shape (r_{d-1}, r_d)
-            max_last = np.max(np.abs(last_coeff_slice))
-            total_error += max_last
+        for d, n in enumerate(self.n_nodes):
+            tail = cores[d][:, _tail_start(n):]
+            total_error += float(np.sqrt((tail**2).sum(axis=(0, 2))).max())
+            if d + 1 < self.num_dimensions:
+                cores[d], cores[d + 1] = _orth_left_core(cores[d], cores[d + 1])
 
         self._cached_error_estimate = total_error
         return total_error
@@ -2531,11 +2536,17 @@ class ChebyshevTT:
         n_nodes = list(self.n_nodes)
         domain = list(self.domain)
 
+        # Truncating a swap is only accurate when every other core is orthogonal.
+        for i in range(d - 1, 0, -1):
+            cores[i - 1], cores[i] = _orth_right_core(cores[i - 1], cores[i])
+
         # For each target position k, find where the desired orig dim lives
         # right now and bubble it leftward into place.
         for k in range(d):
             target_orig = new_order[k]
             j = current_order.index(target_orig)
+            for i in range(j - 1):
+                cores[i], cores[i + 1] = _orth_left_core(cores[i], cores[i + 1])
             while j > k:
                 cores = _tt_swap_adjacent(
                     cores, j - 1, max_rank=eff_max_rank, tolerance=eff_tol

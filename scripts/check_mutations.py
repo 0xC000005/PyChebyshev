@@ -18,6 +18,7 @@ TESTS = (
     "review_regressions",
     "precision_boundaries",
     "state_integrity",
+    "wrong_answers",
 )
 
 # Each edit must be unique and fail the named reference test.
@@ -249,6 +250,24 @@ MUTATIONS = [
         "if self.weights is not None:",
         "if False:",
         "loading_repairs_overflowed_weights",
+    ),
+    (
+        "tensor_train",
+        "for i in range(j - 1):",
+        "for i in range(k, j - 1):",
+        "reorder_keeps_the_accuracy_of_the_fit",
+    ),
+    (
+        "barycentric",
+        "max(n - 2, min(1, n - 1))",
+        "n - 1",
+        "estimate_sees_the_error_of_an_even_function",
+    ),
+    (
+        "_calculus",
+        "1e-10 * (b - a)",
+        "1e-10 * (b - a + 1)",
+        "close_roots_on_a_narrow_domain_are_kept",
     ),
 ]
 

@@ -245,7 +245,7 @@ def _roots_1d(values: np.ndarray, domain: tuple) -> np.ndarray:
     # Sort and deduplicate (tolerance for near-identical roots)
     physical = np.sort(physical)
     if len(physical) > 1:
-        mask = np.concatenate([[True], np.diff(physical) > 1e-10 * (b - a + 1)])
+        mask = np.concatenate([[True], np.diff(physical) > 1e-10 * (b - a)])
         physical = physical[mask]
 
     return physical

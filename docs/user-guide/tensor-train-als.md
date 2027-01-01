@@ -86,10 +86,10 @@ print(tt.eval([100.0, 100.0, 0.04, 0.25, 1.0]))
 ```python
 tt = ChebyshevTT(f, 3, domain, n_nodes, tolerance=1e-3)
 tt.build(method='cross')  # 'cross' is the default, but shown for clarity
-print(tt.error_estimate())       # e.g. 3e-4
+print(tt.error_estimate())       # before
 
 tt.run_completion(tolerance=1e-10, max_iter=20)
-print(tt.error_estimate())       # e.g. 2e-8 — same cores, sharpened
+print(tt.error_estimate())       # after: same cores, sharpened
 ```
 
 Completion evaluates `function` on the full Chebyshev product grid
@@ -126,8 +126,8 @@ composing with other TT operations manually).
 
 ## Caveats
 
-- `error_estimate()` is a heuristic based on the magnitude of the last
-  Chebyshev coefficient slice of each TT core (the TT-format analog of
+- `error_estimate()` is a heuristic based on the trailing
+  Chebyshev coefficients of the tensor in each dimension (the TT-format analog of
   the standard Chebyshev truncation-error proxy, Trefethen 2013 Ch. 18).
   It is deterministic and cheap but conservative on highly-aliased
   functions; for tight tolerances, cross-check against a held-out

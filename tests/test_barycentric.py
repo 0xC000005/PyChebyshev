@@ -327,7 +327,7 @@ class TestErrorEstimation:
         """3D sin interpolant should have small but positive error estimate."""
         est = cheb_sin_3d.error_estimate()
         assert est > 0
-        assert est < 0.1
+        assert est < 0.3  # The third axis has only 4 nodes on [1, 3].
 
     def test_error_estimate_bs_3d(self, cheb_bs_3d):
         """3D Black-Scholes interpolant error estimate should be bounded."""
