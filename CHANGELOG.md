@@ -99,6 +99,9 @@ with the original function and re-save before relying on those results.
 
 ### Fixed
 
+- Type hints accept what the guides use: lists or tuples for domains, node counts, points and
+  derivative orders, and `Domain`, `Ns` and `SpecialPoints` where they work.
+- `ChebyshevSpline.auto_knots()` accepts a `Domain`.
 - The `.pcb` specification states the node order, the piece rules and what a valid file holds.
   A reader that used the usual node formula mirrored every axis.
 - TT-Cross uses its remaining sweeps when the final check rejects a fit. It used to stop

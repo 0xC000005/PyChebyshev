@@ -23,15 +23,17 @@ import os
 import pickle
 import time
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
 import numpy as np
 from numpy.polynomial.chebyshev import chebpts1
+from numpy.typing import ArrayLike
 from scipy.fft import dct, idct
 
 from pychebyshev._algebra import _same_domain
 from pychebyshev._progress import _maybe_progress
+from pychebyshev._types import DomainLike, NodesLike, PointLike
 from pychebyshev.barycentric import (
     _check_orders,
     _check_point,
@@ -891,8 +893,8 @@ class ChebyshevTT:
         self,
         function: Callable,
         num_dimensions: int,
-        domain: list[tuple[float, float]],
-        n_nodes: list[int],
+        domain: DomainLike,
+        n_nodes: NodesLike,
         max_rank: int = 10,
         tolerance: float = 1e-6,
         max_sweeps: int = 10,
@@ -1211,8 +1213,8 @@ class ChebyshevTT:
 
     def integrate(
         self,
-        dims: list[int] | int | None = None,
-        bounds: list[tuple] | tuple | None = None,
+        dims: Sequence[int] | int | None = None,
+        bounds: Sequence | None = None,
     ) -> float | ChebyshevTT:
         """Integrate the TT-approximated function over selected dimensions.
 
@@ -1825,7 +1827,7 @@ class ChebyshevTT:
         obj._dim_order = result_dim_order
         return obj
 
-    def eval(self, point: list[float]) -> float:
+    def eval(self, point: PointLike) -> float:
         """Evaluate at a single point via TT inner product.
 
         Computes the Chebyshev interpolant value at an arbitrary point by
@@ -1922,7 +1924,7 @@ class ChebyshevTT:
                 value *= 2.0 / (b - a)
         return value
 
-    def eval_batch(self, points: np.ndarray) -> np.ndarray:
+    def eval_batch(self, points: ArrayLike) -> np.ndarray:
         """Evaluate at multiple points simultaneously.
 
         Vectorizes the TT inner product over all N points using
@@ -1975,7 +1977,7 @@ class ChebyshevTT:
         return result[:, 0, 0]
 
     def eval_multi(
-        self, point: list[float], derivative_orders: list[list[int]]
+        self, point: PointLike, derivative_orders: Sequence[Sequence[int]]
     ) -> list[float]:
         """Evaluate the interpolant and its derivatives at a single point.
 
@@ -2430,10 +2432,10 @@ class ChebyshevTT:
     @classmethod
     def from_values(
         cls,
-        tensor_values,
+        tensor_values: ArrayLike,
         num_dimensions: int,
-        domain,
-        n_nodes,
+        domain: DomainLike,
+        n_nodes: NodesLike,
         max_rank: int | None = None,
         tolerance: float = 1e-6,
         max_derivative_order: int = 2,
@@ -2527,10 +2529,10 @@ class ChebyshevTT:
     @classmethod
     def with_auto_order(
         cls,
-        function,
+        function: Callable,
         num_dimensions: int,
-        domain,
-        n_nodes,
+        domain: DomainLike,
+        n_nodes: NodesLike,
         *,
         max_rank: int = 10,
         tolerance: float = 1e-6,
@@ -2621,7 +2623,7 @@ class ChebyshevTT:
         return tt
 
     @staticmethod
-    def nodes(num_dimensions, domain, n_nodes):
+    def nodes(num_dimensions: int, domain: DomainLike, n_nodes: NodesLike) -> dict:
         """Return the Chebyshev grid for the given configuration without
         evaluating any function.
 

@@ -20,11 +20,23 @@ import os
 import pickle
 import time
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import numpy as np
 from numpy.polynomial.chebyshev import chebpts1
+from numpy.typing import ArrayLike
 from scipy.fft import dct
+
+from pychebyshev._types import (
+    AutoNodesLike,
+    Domain,
+    DomainLike,
+    KnotsLike,
+    NodesLike,
+    Ns,
+    PointLike,
+    SpecialPoints,
+)
 
 
 def compute_barycentric_weights(nodes: np.ndarray) -> np.ndarray:
@@ -191,8 +203,6 @@ def _validate_domain(domain):
 
 def _own_grid(num_dimensions, domain, n_nodes):
     """Copy the domain and node counts, after checking there is one entry per dimension."""
-    from pychebyshev import Domain, Ns
-
     domain = [list(b) for b in (domain.bounds if isinstance(domain, Domain) else domain)]
     if isinstance(n_nodes, Ns):
         n_nodes = n_nodes.counts
@@ -320,12 +330,12 @@ class ChebyshevApproximation:
         cls,
         function: Callable | None = None,
         num_dimensions: int | None = None,
-        domain: list[tuple[float, float]] | None = None,
-        n_nodes: list[int | None] | list[list[int | None]] | None = None,
+        domain: DomainLike | None = None,
+        n_nodes: AutoNodesLike | None = None,
         max_derivative_order: int = 2,
         error_threshold: float | None = None,
         max_n: int = 64,
-        special_points: list[list[float]] | None = None,
+        special_points: SpecialPoints | KnotsLike | None = None,
         additional_data: object = None,
         *,
         defer_build: bool = False,
@@ -343,9 +353,7 @@ class ChebyshevApproximation:
         ``__new__(cls)`` without positional arguments; real construction
         still goes through ``__init__``.
         """
-        # Unwrap typed helpers (v0.16). Lazy import avoids circular dependency.
-        from pychebyshev import SpecialPoints as _SP
-        if isinstance(special_points, _SP):
+        if isinstance(special_points, SpecialPoints):
             special_points = [list(k) for k in special_points.knots_per_dim]
         if special_points is not None:
             # Outer validation runs whether or not any dim is non-empty, so
@@ -389,20 +397,18 @@ class ChebyshevApproximation:
         self,
         function: Callable,
         num_dimensions: int,
-        domain: list[tuple[float, float]],
-        n_nodes: list[int | None] | list[list[int | None]] | None = None,
+        domain: DomainLike,
+        n_nodes: AutoNodesLike | None = None,
         max_derivative_order: int = 2,
         error_threshold: float | None = None,
         max_n: int = 64,
-        special_points: list[list[float]] | None = None,
+        special_points: SpecialPoints | KnotsLike | None = None,
         additional_data: object = None,
         *,
         defer_build: bool = False,
         n_workers: int | None = None,
     ):
-        # Unwrap typed helpers (v0.16). Lazy import avoids circular dependency.
-        from pychebyshev import SpecialPoints as _SP
-        if isinstance(special_points, _SP):
+        if isinstance(special_points, SpecialPoints):
             special_points = special_points.knots_per_dim
         if special_points is not None:
             special_points = [list(k) for k in special_points]
@@ -819,8 +825,8 @@ class ChebyshevApproximation:
 
     def eval(
         self,
-        point: list[float],
-        derivative_order: list[int] | None = None,
+        point: PointLike,
+        derivative_order: Sequence[int] | None = None,
         *,
         derivative_id: int | None = None,
     ) -> float:
@@ -872,8 +878,8 @@ class ChebyshevApproximation:
 
     def vectorized_eval(
         self,
-        point: list[float],
-        derivative_order: list[int] | None = None,
+        point: PointLike,
+        derivative_order: Sequence[int] | None = None,
         *,
         derivative_id: int | None = None,
     ) -> float:
@@ -917,7 +923,7 @@ class ChebyshevApproximation:
         return self._evaluate(_check_point(point, self.domain), [derivative_order])[0]
 
     def _apply_derivative_passes(
-        self, tensor: np.ndarray, derivative_order: list[int] | None
+        self, tensor: np.ndarray, derivative_order: Sequence[int] | None
     ) -> np.ndarray:
         """Apply differentiation-matrix passes to the full coefficient tensor.
 
@@ -959,8 +965,8 @@ class ChebyshevApproximation:
 
     def vectorized_eval_batch(
         self,
-        points: np.ndarray,
-        derivative_order: list[int] | None = None,
+        points: ArrayLike,
+        derivative_order: Sequence[int] | None = None,
         *,
         derivative_id: int | None = None,
     ) -> np.ndarray:
@@ -1022,7 +1028,7 @@ class ChebyshevApproximation:
         return results
 
     def vectorized_eval_multi(
-        self, point: list[float], derivative_orders: list[list[int]]
+        self, point: PointLike, derivative_orders: Sequence[Sequence[int]]
     ) -> list[float]:
         """Evaluate multiple derivative orders at the same point, sharing weights.
 
@@ -1142,7 +1148,7 @@ class ChebyshevApproximation:
         """
         return self.special_points
 
-    def get_derivative_id(self, derivative_order: list[int]) -> int:
+    def get_derivative_id(self, derivative_order: Sequence[int]) -> int:
         """Register a derivative-orders tuple and return a stable session-local int.
 
         Calling with the same ``derivative_order`` returns the same int. IDs
@@ -1175,7 +1181,7 @@ class ChebyshevApproximation:
 
     def _resolve_derivative_args(
         self,
-        derivative_order: list[int] | None,
+        derivative_order: Sequence[int] | None,
         derivative_id: int | None,
     ) -> list[int]:
         """Resolve the derivative spec from kwargs (orders xor id).
@@ -1636,8 +1642,8 @@ class ChebyshevApproximation:
     @staticmethod
     def nodes(
         num_dimensions: int,
-        domain: list[tuple[float, float]],
-        n_nodes: list[int],
+        domain: DomainLike,
+        n_nodes: NodesLike,
     ) -> dict:
         """Generate Chebyshev nodes without evaluating any function.
 
@@ -1696,7 +1702,7 @@ class ChebyshevApproximation:
     def get_optimal_n1(
         cls,
         function: Callable,
-        domain_1d: list[float] | tuple[float, float],
+        domain_1d: Sequence[float],
         error_threshold: float,
         max_n: int = 64,
     ) -> int:
@@ -1745,10 +1751,10 @@ class ChebyshevApproximation:
     @classmethod
     def from_values(
         cls,
-        tensor_values: np.ndarray,
+        tensor_values: ArrayLike,
         num_dimensions: int,
-        domain: list[tuple[float, float]],
-        n_nodes: list[int],
+        domain: DomainLike,
+        n_nodes: NodesLike,
         max_derivative_order: int = 2,
     ) -> ChebyshevApproximation:
         """Create an interpolant from pre-computed function values.

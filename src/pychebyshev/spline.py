@@ -20,13 +20,21 @@ import os
 import pickle
 import time
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import partial
 
 import numpy as np
+from numpy.typing import ArrayLike
 
 from pychebyshev._extrude_slice import _make_nodes_for_dim
 from pychebyshev._progress import _maybe_progress
+from pychebyshev._types import (
+    AutoNodesLike,
+    DomainLike,
+    KnotsLike,
+    NodesLike,
+    PointLike,
+)
 from pychebyshev.barycentric import (
     ChebyshevApproximation,
     _check_orders,
@@ -203,9 +211,9 @@ class ChebyshevSpline:
         self,
         function: Callable,
         num_dimensions: int,
-        domain: list[tuple[float, float]],
-        n_nodes: list[int | None] | list[list[int | None]] | None = None,
-        knots: list[list[float]] | None = None,
+        domain: DomainLike,
+        n_nodes: AutoNodesLike | None = None,
+        knots: KnotsLike | None = None,
         max_derivative_order: int = 2,
         error_threshold: float | None = None,
         max_n: int = 64,
@@ -470,7 +478,7 @@ class ChebyshevSpline:
             print(f"Build complete in {self._build_time:.3f}s")
 
     def _find_piece(
-        self, point: list[float]
+        self, point: PointLike
     ) -> tuple[int, ChebyshevApproximation]:
         """Find the piece containing the given point.
 
@@ -502,7 +510,7 @@ class ChebyshevSpline:
         flat = int(np.ravel_multi_index(multi_idx, self._shape))
         return flat, self._pieces[flat]
 
-    def get_derivative_id(self, derivative_order: list[int]) -> int:
+    def get_derivative_id(self, derivative_order: Sequence[int]) -> int:
         """Register a derivative-orders tuple and return a stable session-local int.
 
         Calling with the same ``derivative_order`` returns the same int. IDs
@@ -529,7 +537,7 @@ class ChebyshevSpline:
 
     def _resolve_derivative_args(
         self,
-        derivative_order: list[int] | None,
+        derivative_order: Sequence[int] | None,
         derivative_id: int | None,
     ) -> list[int]:
         """Resolve the derivative spec from kwargs (orders xor id).
@@ -577,8 +585,8 @@ class ChebyshevSpline:
 
     def eval(
         self,
-        point: list[float],
-        derivative_order: list[int] | None = None,
+        point: PointLike,
+        derivative_order: Sequence[int] | None = None,
         *,
         derivative_id: int | None = None,
     ) -> float:
@@ -622,7 +630,7 @@ class ChebyshevSpline:
         return piece._evaluate(point, [derivative_order])[0]
 
     def eval_multi(
-        self, point: list[float], derivative_orders: list[list[int]]
+        self, point: PointLike, derivative_orders: Sequence[Sequence[int]]
     ) -> list[float]:
         """Evaluate multiple derivative orders at one point, sharing weights.
 
@@ -661,8 +669,8 @@ class ChebyshevSpline:
 
     def eval_batch(
         self,
-        points: np.ndarray,
-        derivative_order: list[int] | None = None,
+        points: ArrayLike,
+        derivative_order: Sequence[int] | None = None,
         *,
         derivative_id: int | None = None,
     ) -> np.ndarray:
@@ -1080,9 +1088,9 @@ class ChebyshevSpline:
     @staticmethod
     def nodes(
         num_dimensions: int,
-        domain: list[tuple[float, float]],
-        n_nodes: list[int],
-        knots: list[list[float]],
+        domain: DomainLike,
+        n_nodes: NodesLike,
+        knots: KnotsLike,
     ) -> dict:
         """Generate Chebyshev nodes for every piece without evaluating any function.
 
@@ -1165,11 +1173,11 @@ class ChebyshevSpline:
     @classmethod
     def from_values(
         cls,
-        piece_values: list[np.ndarray],
+        piece_values: Sequence[ArrayLike],
         num_dimensions: int,
-        domain: list[tuple[float, float]],
-        n_nodes: list[int],
-        knots: list[list[float]],
+        domain: DomainLike,
+        n_nodes: NodesLike,
+        knots: KnotsLike,
         max_derivative_order: int = 2,
     ) -> ChebyshevSpline:
         """Create a spline from pre-computed function values on each piece.
@@ -1991,9 +1999,9 @@ class ChebyshevSpline:
     @classmethod
     def auto_knots(
         cls,
-        function,
-        num_dimensions,
-        domain,
+        function: Callable,
+        num_dimensions: int,
+        domain: DomainLike,
         *,
         max_knots_per_dim: int = 5,
         n_scan_points: int = 200,
@@ -2038,6 +2046,7 @@ class ChebyshevSpline:
         ChebyshevSpline
             A built spline with auto-detected knots.
         """
+        domain, _ = _own_grid(num_dimensions, domain, None)
         knots = []
         for dim, (lo, hi) in enumerate(domain):
             found = []  # (height, position, line) for every spike

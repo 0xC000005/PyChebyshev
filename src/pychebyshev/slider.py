@@ -18,11 +18,12 @@ import os
 import pickle
 import time
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import numpy as np
 
 from pychebyshev._progress import _maybe_progress
+from pychebyshev._types import DomainLike, NodesLike, PointLike
 from pychebyshev.barycentric import (
     ChebyshevApproximation,
     _check_orders,
@@ -88,10 +89,10 @@ class ChebyshevSlider:
         self,
         function: Callable,
         num_dimensions: int,
-        domain: list[tuple[float, float]],
-        n_nodes: list[int],
-        partition: list[list[int]],
-        pivot_point: list[float],
+        domain: DomainLike,
+        n_nodes: NodesLike,
+        partition: Sequence[Sequence[int]],
+        pivot_point: PointLike,
         max_derivative_order: int = 2,
         additional_data: object = None,
     ):
@@ -199,7 +200,7 @@ class ChebyshevSlider:
         self._cached_error_estimate = None
         self._built = True
 
-    def get_derivative_id(self, derivative_order: list[int]) -> int:
+    def get_derivative_id(self, derivative_order: Sequence[int]) -> int:
         """Register a derivative-orders tuple and return a stable session-local int."""
         key = tuple(_check_orders(derivative_order, self))
         if key in self._derivative_id_registry:
@@ -211,7 +212,7 @@ class ChebyshevSlider:
 
     def _resolve_derivative_args(
         self,
-        derivative_order: list[int] | None,
+        derivative_order: Sequence[int] | None,
         derivative_id: int | None,
     ) -> list[int]:
         """Resolve the derivative spec from kwargs (orders xor id)."""
@@ -232,8 +233,8 @@ class ChebyshevSlider:
 
     def eval(
         self,
-        point: list[float],
-        derivative_order: list[int] | None = None,
+        point: PointLike,
+        derivative_order: Sequence[int] | None = None,
         *,
         derivative_id: int | None = None,
     ) -> float:
@@ -311,7 +312,7 @@ class ChebyshevSlider:
             return result
 
     def eval_multi(
-        self, point: list[float], derivative_orders: list[list[int]]
+        self, point: PointLike, derivative_orders: Sequence[Sequence[int]]
     ) -> list[float]:
         """Evaluate slider at multiple derivative orders for the same point.
 

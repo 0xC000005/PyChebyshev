@@ -1,5 +1,8 @@
 """Constructors own their inputs, and invalid arguments raise ValueError."""
 
+from collections.abc import Sequence
+from typing import get_type_hints
+
 import numpy as np
 import pytest
 
@@ -280,3 +283,23 @@ def test_an_unbuilt_slider_cannot_be_scaled():
     for scale in (lambda s: 2 * s, lambda s: s / 2, lambda s: -s, lambda s: s.__imul__(2)):
         with pytest.raises(RuntimeError, match="build"):
             scale(slider)
+
+
+@pytest.mark.parametrize("cls", [ChebyshevApproximation, ChebyshevSpline, ChebyshevSlider, ChebyshevTT])
+def test_type_hints_match_the_documented_inputs(cls):
+    grids = [cls.__init__]
+    if cls is not ChebyshevSlider:
+        grids += [cls.nodes, cls.from_values]
+    for method in grids:
+        hints = get_type_hints(method)
+        for argument, typed in (("domain", Domain), ("n_nodes", Ns)):
+            assert typed in hints[argument].__args__
+            assert any(getattr(h, "__origin__", None) is Sequence for h in hints[argument].__args__)
+    assert Sequence[float] in get_type_hints(cls.eval)["point"].__args__
+    multi = cls.vectorized_eval_multi if cls is ChebyshevApproximation else cls.eval_multi
+    assert get_type_hints(multi)["derivative_orders"] == Sequence[Sequence[int]]
+
+
+def test_auto_knots_accepts_a_typed_domain():
+    spline = ChebyshevSpline.auto_knots(lambda x, _: abs(x[0]), 1, Domain([(-1, 2)]))
+    assert spline.knots[0] == pytest.approx([0.0], abs=1e-9)
