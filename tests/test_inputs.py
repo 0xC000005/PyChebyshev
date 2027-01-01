@@ -289,6 +289,20 @@ def test_automatic_sizing_survives_a_function_that_changes_its_point():
     assert model.n_nodes == [12, 3]
 
 
+def test_numpy_node_counts_print_as_plain_integers():
+    domain, counts = [[0, 1], [2, 3]], np.array([4, 5])
+    models = [
+        ChebyshevApproximation(bilinear, 2, domain, counts),
+        ChebyshevSpline(bilinear, 2, domain, list(counts), [[], []]),
+        ChebyshevSlider(bilinear, 2, domain, counts, [[0], [1]], [0, 2]),
+        ChebyshevTT(bilinear, 2, domain, counts),
+    ]
+    for model in models:
+        assert repr(model.n_nodes) == "[4, 5]"
+    nested = ChebyshevSpline(bilinear, 2, domain, [counts, [6]], [[0.5], []])
+    assert repr(nested.n_nodes) == "[[4, 5], [6]]"
+
+
 @pytest.mark.parametrize("model", [
     ChebyshevApproximation(bilinear, 2, [[0, 1], [0, 1]], [3, 3]),
     ChebyshevSpline(bilinear, 2, [[0, 1], [0, 1]], [3, 3], [[0.5], []]),

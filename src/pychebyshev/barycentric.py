@@ -204,13 +204,20 @@ def _validate_domain(domain):
             )
 
 
+def _plain_counts(n):
+    """Copy a node count, or a list of them, with NumPy integers as int."""
+    if isinstance(n, (list, tuple, np.ndarray)):
+        return [_plain_counts(k) for k in n]
+    return int(n) if isinstance(n, np.integer) else n
+
+
 def _own_grid(num_dimensions, domain, n_nodes):
     """Copy the domain and node counts, after checking there is one entry per dimension."""
     domain = [list(b) for b in (domain.bounds if isinstance(domain, Domain) else domain)]
     if isinstance(n_nodes, Ns):
         n_nodes = n_nodes.counts
     if n_nodes is not None:
-        n_nodes = [list(n) if isinstance(n, (list, tuple)) else n for n in n_nodes]
+        n_nodes = [_plain_counts(n) for n in n_nodes]
         _validate_length("n_nodes", n_nodes, num_dimensions)
     _validate_length("domain", domain, num_dimensions)
     _validate_domain(domain)
