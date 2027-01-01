@@ -92,6 +92,8 @@ with the original function and re-save before relying on those results.
 
 ### Fixed
 
+- TT-Cross uses its remaining sweeps when the final check rejects a fit. It used to stop
+  with `verification_failed`. On one test function, misses fell from 7 to 0 in 100 seeds.
 - The C example reader for `.pcb` files works on very wide and very narrow domains, where it
   printed NaN. It rejects files with wrong node counts instead of crashing.
 - `ChebyshevSpline.get_used_ns()` returns the node counts of every piece after an automatic

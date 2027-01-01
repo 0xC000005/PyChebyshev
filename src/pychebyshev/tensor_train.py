@@ -242,6 +242,8 @@ def _tt_cross(
         TT-Cross error can oscillate between L→R and R→L sweeps. The
         algorithm keeps a copy of the best cores (lowest test error) seen
         across all convergence checks, and returns those when stopping.
+        A fit that meets the tolerance must also meet it on separate points.
+        If it does not, those points join the test set and the sweeps go on.
         Stops after 3 checks without ≥10% improvement if the best error is below 0.001.
 
     Parameters
@@ -253,7 +255,7 @@ def _tt_cross(
     max_rank : int
         Maximum TT rank.
     tol : float
-        Convergence tolerance on fixed grid points.
+        Convergence tolerance on sampled grid points.
     max_sweeps : int
         Maximum number of full (L→R + R→L) sweeps.
     verbose : bool
@@ -349,14 +351,20 @@ def _tt_cross(
 
     # A fixed comparison set makes scores comparable across sweeps. Reserve
     # a disjoint sample for the winner only. Tiny grids can be checked exactly.
+    seen: dict[tuple, None] = {}
+
+    def _draw_points():
+        """Draw up to 32 grid points that have not been drawn before."""
+        start = len(seen)
+        while len(seen) < min(start + 32, math.prod(n)):
+            seen[tuple(rng.integers(n))] = None
+        return list(seen)[start:]
+
     if math.prod(n) <= 64:
         selection = list(np.ndindex(*n))
         verification = []
     else:
-        points = {}
-        while len(points) < 64:
-            points[tuple(rng.integers(n))] = None
-        selection, verification = list(points)[:32], list(points)[32:]
+        selection, verification = _draw_points(), _draw_points()
 
     def _check_error(candidate, points):
         exact = [_eval_func(p) for p in points]
@@ -369,15 +377,22 @@ def _tt_cross(
     stale_checks = 0
     reason = "sweep_limit"
 
-    def consider(candidate, error):
-        nonlocal best_error, best_cores, stale_checks, reason
+    def consider(candidate, error, last=False):
+        nonlocal best_error, best_cores, stale_checks, reason, verification
         # The 10% threshold controls patience only. Keep every improvement.
         stale_checks = 0 if error < 0.9 * best_error else stale_checks + 1
         if best_cores is None or error < best_error:
             best_error = error
             best_cores = [c.copy() for c in candidate]
         if best_error < tol:
-            reason = "tolerance"
+            if last or not verification or _check_error(best_cores, verification)[0] < tol:
+                reason = "tolerance"
+                return True
+            # The comparison points missed an error. Add the ones that show it and go on.
+            selection.extend(verification)
+            verification = _draw_points()
+            best_error, _ = _check_error(best_cores, selection)
+            stale_checks = 0
         elif stale_checks >= 3 and best_error < 1e-3:
             reason = "stagnation"
         return reason != "sweep_limit"
@@ -572,18 +587,19 @@ def _tt_cross(
         # ============================================================
         # Full convergence check after R→L
         # ============================================================
-        rel_error, worst = _check_error(cores, selection)
+        rel_error, _ = _check_error(cores, selection)
 
         if verbose:
             print(f"    Sweep {sweep + 1} R->L: rel error = {rel_error:.2e}, "
                   f"unique evals = {len(_cache):,}")
 
-        if consider(cores, rel_error):
+        if consider(cores, rel_error, last=sweep + 1 == max_sweeps):
             break
 
         # A deficient cross can only shrink on subsequent SVDs. Give the
         # next sweep one extra column from the largest observed residual.
         if sweep + 1 < max_sweeps:
+            _, worst = _check_error(cores, selection)
             for k in range(d - 1):
                 right = J_right[k]
                 suffix = worst[k + 1:]

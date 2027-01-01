@@ -43,18 +43,31 @@ def test_small_improvement_that_meets_tolerance_is_kept():
 
 
 def test_separate_sample_can_reject_an_apparent_success():
-    # Only the upper right corner is nonzero. Seed 0 misses it during selection.
     tt = ChebyshevTT(
-        lambda x, _: float(min(x) > 0.95), 2, [[-1, 1]] * 2, [9, 9], max_rank=1
+        lambda x, _: 1 / (1 + sum(x) ** 2), 3, [[-1, 1]] * 3, [9] * 3,
+        max_rank=20, max_sweeps=1, tolerance=1e-8,
     )
-    tt.build(seed=0, verbose=False)
+    with pytest.warns(RuntimeWarning, match="verification_failed"):
+        tt.build(seed=20, verbose=False)
     report = tt.cross_diagnostics
     assert report.stop_reason == "verification_failed"
     assert report.selection_count == report.verification_count == 32
-    assert report.selection_error == 0
-    assert report.verification_error == pytest.approx(1)
+    assert report.selection_error < 1e-14
+    assert 1e-5 < report.verification_error < 1e-2
     tt.build(method="svd", verbose=False)
     assert tt.cross_diagnostics is None
+
+
+def test_rejected_success_uses_the_remaining_sweeps():
+    # Only the upper right corner is nonzero. Seed 0 misses it during selection.
+    tt = ChebyshevTT(
+        lambda x, _: float(min(x) > 0.95), 2, [[-1, 1]] * 2, [9, 9], max_rank=2
+    )
+    tt.build(seed=0, verbose=False)
+    corner = math.cos(math.pi / 18)
+    assert tt.eval([corner, corner]) == pytest.approx(1, abs=1e-12)
+    # 64 of the 81 grid points guide selection. The other 17 verify the fit.
+    assert tt.cross_diagnostics == ("tolerance", 0, 64, 0, 17)
 
 
 @pytest.mark.parametrize("sweeps, reason", [(1, "sweep_limit"), (10, "stagnation")])

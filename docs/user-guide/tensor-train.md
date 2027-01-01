@@ -255,9 +255,11 @@ The middle two can reach the requested cap of 15.
 
 Every half-sweep scores candidates on the same points. Grids with at most
 64 entries are checked exhaustively. On larger grids, 32 distinct random points
-guide selection and enrichment. Another 32 points outside that set check the
-winning fit once. Either set can overlap sampled fibers. Caching limits the
-extra function calls for these checks to 64.
+guide selection and enrichment. Another 32 points outside that set check a fit
+that meets the tolerance. If it fails there, those points join the first set,
+32 new ones replace them and the sweeps go on. Either set can overlap sampled
+fibers. These checks need at most 64 extra function calls, plus 32 for each
+rejected fit.
 
 `build()` gives a `RuntimeWarning` when the fit misses `tolerance`. `tt.cross_diagnostics`
 holds the details. The residual is the L2 norm of the error
@@ -266,7 +268,8 @@ error when that denominator is zero. It measures the selected value cores
 before the coefficient transform. The stop reason is one of the following.
 
 - `tolerance` means all applicable grid checks passed.
-- `verification_failed` means the second sample rejected an apparent success.
+- `verification_failed` means the second sample rejected an apparent success and
+  no sweeps were left.
 - `stagnation` means three checks without a 10% improvement while the best
   error was below 0.001.
 - `sweep_limit` means the sweep budget ran out.
