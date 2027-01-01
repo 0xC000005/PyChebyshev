@@ -50,7 +50,7 @@ high-degree terms $c_n, c_{n+1}, \ldots$ and (2) aliasing, where these omitted t
 fold back onto the computed coefficients. For well-resolved functions, both sources
 are small when the trailing coefficients are small.
 
-### Why the last coefficient estimates the error
+### Why the last coefficients estimate the error
 
 For a function analytic in a Bernstein ellipse with parameter $\rho > 1$ (see
 [Mathematical Concepts](concepts.md)), the Chebyshev coefficients satisfy
@@ -69,7 +69,10 @@ therefore:
    onto lower coefficients) are bounded by the same geometric decay, so they are also
    $O(|c_{n-1}|)$ for well-resolved functions.
 
-The practical rule: **if $|c_{n-1}|$ is small, both the truncation and aliasing
+For an even or odd function every other coefficient is zero, so $|c_{n-1}|$ alone can
+be zero whatever the error. PyChebyshev therefore uses the larger of the last two.
+
+The practical rule: **if both of them are small, the truncation and aliasing
 errors are small, and the interpolant is well-converged.**
 
 !!! warning "Heuristic, not a formal bound"
@@ -122,14 +125,16 @@ $d$, the error estimate generalizes as follows:
 1. **Extract 1-D slices.** For each dimension $d$, fix all other indices and extract
    every 1-D slice of the tensor along dimension $d$.
 2. **Compute per-slice error.** For each slice, compute the Chebyshev coefficients
-   via DCT-II and take the magnitude of the last coefficient $|c_{n_d - 1}|$.
-3. **Maximize over slices.** Take the maximum $|c_{n_d - 1}|$ across all slices for
+   via DCT-II and take the larger magnitude of the last two coefficients,
+   $\max(|c_{n_d - 2}|, |c_{n_d - 1}|)$. One of the two is zero for an even or odd
+   function. The constant term $c_0$ is not counted.
+3. **Maximize over slices.** Take the maximum across all slices for
    dimension $d$. This worst-case slice represents the hardest-to-approximate 1-D
    cross-section of the function along that axis.
 4. **Sum across dimensions.** The total error estimate is the sum of per-dimension
    maxima:
 
-$$\hat{E} = \sum_{d=1}^{D} \max_{\text{slices along } d} |c_{n_d - 1}|$$
+$$\hat{E} = \sum_{d=1}^{D} \max_{\text{slices along } d} \max(|c_{n_d - 2}|, |c_{n_d - 1}|)$$
 
 **Why sum across dimensions?** PyChebyshev evaluates a multi-dimensional interpolant
 via *dimensional decomposition* -- contracting one axis at a time (Berrut &
@@ -185,10 +190,11 @@ print(f"Slider error estimate: {slider.error_estimate():.2e}")
 
 ## Tensor Train Error Estimation
 
-`ChebyshevTT` also supports `error_estimate()`. The algorithm is analogous to the
-full-tensor case: for each core, convert to Chebyshev coefficients via DCT-II, take
-the maximum absolute value of the last coefficient slice (across all rank indices),
-and sum across dimensions.
+`ChebyshevTT` also supports `error_estimate()`. For each
+dimension $k$ it takes the full tensor's coefficients at index $n_k - 1$ and at index
+$n_k - 2$, computes the root sum of squares of each set, and keeps the larger. The
+estimate is the sum over dimensions. It is computed from the cores without forming the
+full tensor.
 
 ```python
 from pychebyshev import ChebyshevTT

@@ -15,6 +15,7 @@ References
 
 from __future__ import annotations
 
+import math
 import os
 import pickle
 import time
@@ -191,6 +192,11 @@ def _validate_refinement(threshold, max_n):
         raise ValueError("error_threshold must be finite and positive")
     if not isinstance(max_n, (int, np.integer)) or max_n < 3:
         raise ValueError(f"max_n must be at least 3 and an integer, got {max_n}")
+
+
+def _tail_start(n):
+    """First of the last two coefficients, leaving out the constant term."""
+    return max(n - 2, min(1, n - 1))
 
 
 def _axis_operators(nodes):
@@ -738,7 +744,7 @@ class ChebyshevApproximation:
             # Compute per-dim errors once per iteration; derive the
             # total from their sum and seed the cache so any external
             # error_estimate() call on the final object hits the cache.
-            per_dim = self._error_estimate_per_dim()
+            per_dim = self._error_estimate_per_dim(last_only=True)
             err = float(sum(per_dim))
             self._cached_error_estimate = err
 
@@ -797,7 +803,7 @@ class ChebyshevApproximation:
         each iteration of the doubling loop. The public wrapper
         already enforces ``function is not None``, so no guard here.
         """
-        total = int(np.prod(self.n_nodes))
+        total = math.prod(map(int, self.n_nodes))
         if verbose:
             print(f"Building {self.num_dimensions}D Chebyshev approximation "
                   f"({total:,} evaluations)...")
@@ -1310,10 +1316,12 @@ class ChebyshevApproximation:
         coeffs[0] /= 2
         return coeffs
 
-    def _error_estimate_per_dim(self) -> list[float]:
-        """Per-dimension max last-coefficient magnitudes.
+    def _error_estimate_per_dim(self, last_only=False) -> list[float]:
+        """Per-dimension max magnitudes of the last two coefficients.
 
         Returns one float per dimension; ``error_estimate()`` returns the sum.
+        Automatic sizing passes ``last_only`` because it also checks residuals
+        between the nodes, and the second coefficient would only enlarge grids.
         Split out so ``_build_with_threshold`` can pick the worst-contributing
         dim to refine.
 
@@ -1328,6 +1336,8 @@ class ChebyshevApproximation:
         per_dim: list[float] = []
         for d in range(self.num_dimensions):
             max_err_this_dim = 0.0
+            n = self.n_nodes[d]
+            start = n - 1 if last_only else _tail_start(n)
             other_shape = tuple(
                 self.n_nodes[i]
                 for i in range(self.num_dimensions)
@@ -1338,7 +1348,7 @@ class ChebyshevApproximation:
                 full_idx.insert(d, slice(None))
                 values_1d = self.tensor_values[tuple(full_idx)]
                 coeffs = self._chebyshev_coefficients_1d(values_1d)
-                max_err_this_dim = max(max_err_this_dim, abs(coeffs[-1]))
+                max_err_this_dim = max(max_err_this_dim, np.abs(coeffs[start:]).max())
             per_dim.append(max_err_this_dim)
         return per_dim
 
@@ -1350,15 +1360,16 @@ class ChebyshevApproximation:
 
         Computes Chebyshev expansion coefficients via DCT-II for each
         1-D slice of the tensor, and returns the sum of per-dimension
-        maximum last-coefficient magnitudes:
+        maximum magnitudes of the last two coefficients. One of the two is
+        zero for an even or odd function. The constant term is not counted:
 
         .. math::
 
             \\hat{E} = \\sum_{d=1}^{D}
-                \\max_{\\text{slices along } d} |c_{n_d - 1}|
+                \\max_{\\text{slices along } d} \\max(|c_{n_d - 2}|, |c_{n_d - 1}|)
 
-        This follows the ex ante error estimation from Ruiz & Zeron
-        (2021), Section 3.4, adapted for Type I Chebyshev nodes.
+        This adapts the ex ante error estimation from Ruiz & Zeron (2021),
+        Section 3.4, which uses only the last coefficient.
 
         Returns
         -------
@@ -1431,7 +1442,7 @@ class ChebyshevApproximation:
         int
             Total number of grid points at which ``f`` is evaluated.
         """
-        return int(np.prod(self.n_nodes))
+        return math.prod(map(int, self.n_nodes))
 
     def get_evaluation_points(self) -> np.ndarray:
         """Return the grid of points where ``f`` was (or will be) evaluated.
@@ -2505,7 +2516,7 @@ class ChebyshevApproximation:
             # Auto-N mode, not yet resolved: avoid np.prod([None]) TypeError
             total_nodes_str = "auto"
         else:
-            total_nodes_str = f"{int(np.prod(self.n_nodes)):,}"
+            total_nodes_str = f"{math.prod(map(int, self.n_nodes)):,}"
         status = "built" if built else "not built"
 
         # Truncate display for high-dimensional objects (>6 dims)

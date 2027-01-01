@@ -28,6 +28,13 @@ with the original function and re-save before relying on those results.
   the largest absolute endpoint and √ε times the smaller interval width,
   where ε is double-precision machine epsilon. Reuse identical bounds when
   combining models.
+- `error_estimate()` uses the larger of the last two coefficients. It was close to
+  zero for even and odd functions on some grids, whatever the true error. It is
+  now higher for many smooth functions. Automatic node counts do not change. An
+  automatic model keeps the estimate that was checked against its threshold until
+  it is saved as binary or combined with another.
+- `ChebyshevTT.build()` uses seed 0 by default, so results repeat. Pass
+  `seed=None` for a random start.
 - Automatic sizing now checks interior points off the grid, including two
   irregular points that expose modes aliased by the doubling grids. Evaluation
   counts and selected grid sizes may increase.
@@ -59,6 +66,15 @@ with the original function and re-save before relying on those results.
 - `ChebyshevTT.sobol_indices()` stays accurate when a function has a large constant
   offset. Indices could be wrong, or all zero, once the offset was about 10⁸
   times larger than the variation.
+- `ChebyshevTT.reorder()` keeps the accuracy of the fit when the rank cap is active.
+  The error could grow several hundred times.
+- `ChebyshevTT.error_estimate()` scales with the function. It could be far too large
+  when function values were small.
+- `ChebyshevSpline.integrate()` over some of the axes works when automatic pieces
+  have different node counts. It used to raise `ValueError`.
+- Plots of a reordered `ChebyshevTT` use the bounds of the caller's axes.
+- `roots()` keeps close roots apart on narrow domains.
+- Grid point counts no longer overflow for very large grids.
 - Rebuilding a reordered or auto-ordered `ChebyshevTT` after assigning
   `function` passed coordinates in storage order and returned wrong values.
   `build()` and `run_completion()` now use the caller's axis order.

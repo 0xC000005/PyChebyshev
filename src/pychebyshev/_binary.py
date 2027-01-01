@@ -18,6 +18,7 @@ dtype and C-contiguity.
 from __future__ import annotations
 
 import io
+import math
 import os
 import pickle
 import struct
@@ -290,7 +291,7 @@ def read_approx(f: BinaryIO):
         if n < 1:
             raise ValueError(f"n_nodes[{i}] must be >= 1, got {n}")
 
-    total = int(np.prod(n_nodes))
+    total = math.prod(map(int, n_nodes))
     flat_vals = _read_f64_array(f, count=total)
     tensor_values = flat_vals.reshape(tuple(n_nodes), order="C")
 
@@ -429,7 +430,7 @@ def read_spline(f: BinaryIO):
             f"={expected_pieces}"
         )
 
-    per_piece_floats = int(np.prod(n_nodes))
+    per_piece_floats = math.prod(map(int, n_nodes))
     piece_values = []
     for _ in range(num_pieces):
         flat = _read_f64_array(f, count=per_piece_floats)
