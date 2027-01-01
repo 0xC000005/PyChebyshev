@@ -1312,18 +1312,12 @@ class ChebyshevApproximation:
         RuntimeError
             If ``build()`` has not been called.
         """
-        from pychebyshev._sensitivity import (
-            _compute_chebyshev_coefficients,
-            _compute_sobol_from_coeffs,
-        )
+        from pychebyshev._sensitivity import _piecewise_sobol
 
         if self.tensor_values is None:
             raise RuntimeError("Call build() first")
 
-        coeffs = _compute_chebyshev_coefficients(
-            self.tensor_values, self.num_dimensions
-        )
-        return _compute_sobol_from_coeffs(coeffs, self.num_dimensions)
+        return _piecewise_sobol([self], (1,) * self.num_dimensions)
 
     def get_error_threshold(self) -> float | None:
         """Return the error_threshold passed to ``__init__``, or None if unset.

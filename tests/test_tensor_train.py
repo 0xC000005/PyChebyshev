@@ -689,8 +689,7 @@ class TestInnerProductAcrossMethods:
 
 
 class TestSobolFromTTCores:
-    """v0.21.1: _compute_sobol_from_tt_cores must produce identical Sobol
-    indices to _compute_sobol_from_coeffs on the dense coefficient tensor."""
+    """The indices from the cores match those of the dense model."""
 
     def test_separable_2d(self):
         """Separable f(x, y) = x + y -- equal main-effect indices ~50/50."""

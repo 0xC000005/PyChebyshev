@@ -57,97 +57,6 @@ def _compute_chebyshev_coefficients(
     return coeffs
 
 
-def _chebyshev_norm_squared(degree: int) -> float:
-    """⟨T_n, T_n⟩ for Chebyshev T_n under weight ω(x) = 1/(π sqrt(1-x²))."""
-    return 1.0 if degree == 0 else 0.5
-
-
-def _multi_index_norm_squared(alpha) -> float:
-    """Multi-D inner product = product of per-dim norms squared."""
-    result = 1.0
-    for d in alpha:
-        result *= _chebyshev_norm_squared(int(d))
-    return result
-
-
-def _compute_sobol_from_coeffs(
-    coeffs: np.ndarray, num_dimensions: int
-) -> dict:
-    """Compute first-order and total-order Sobol indices from a tensor of
-    Chebyshev coefficients.
-
-    Parameters
-    ----------
-    coeffs : np.ndarray
-        Shape (n_0, ..., n_{d-1}). coeffs[α] = c_α for multi-index α.
-    num_dimensions : int
-
-    Returns
-    -------
-    dict
-        {"first_order": {dim: index}, "total_order": {dim: index}, "variance": float}
-    """
-    coeffs = np.asarray(coeffs, dtype=np.float64)
-    if not np.isfinite(coeffs).all():
-        raise ValueError(
-            "coefficients contain NaN or Inf; sobol_indices() requires finite "
-            "spectral coefficients"
-        )
-    if num_dimensions == 1:
-        coeffs = coeffs.reshape(-1)
-        first_order = {0: 0.0}
-        total_order = {0: 0.0}
-        variance = 0.0
-        for i in range(1, len(coeffs)):
-            energy = coeffs[i] * coeffs[i] * _chebyshev_norm_squared(i)
-            variance += energy
-        if variance <= _NOISE_FLOOR * coeffs[0] ** 2:
-            variance = 0.0
-        else:
-            first_order[0] = 1.0
-            total_order[0] = 1.0
-        return {
-            "first_order": first_order,
-            "total_order": total_order,
-            "variance": float(variance),
-        }
-
-    first_order_energy = {d: 0.0 for d in range(num_dimensions)}
-    total_order_energy = {d: 0.0 for d in range(num_dimensions)}
-    variance = 0.0
-
-    for idx in np.ndindex(*coeffs.shape):
-        if all(i == 0 for i in idx):
-            continue
-        c = coeffs[idx]
-        if c == 0:
-            continue
-        energy = float(c * c * _multi_index_norm_squared(idx))
-        variance += energy
-        nonzero_dims = [d for d, deg in enumerate(idx) if deg > 0]
-        if len(nonzero_dims) == 1:
-            first_order_energy[nonzero_dims[0]] += energy
-        for d in nonzero_dims:
-            total_order_energy[d] += energy
-
-    if variance <= _NOISE_FLOOR * coeffs.flat[0] ** 2:
-        return {
-            "first_order": {d: 0.0 for d in range(num_dimensions)},
-            "total_order": {d: 0.0 for d in range(num_dimensions)},
-            "variance": 0.0,
-        }
-
-    return {
-        "first_order": {
-            d: first_order_energy[d] / variance for d in range(num_dimensions)
-        },
-        "total_order": {
-            d: total_order_energy[d] / variance for d in range(num_dimensions)
-        },
-        "variance": variance,
-    }
-
-
 def _piecewise_sobol(pieces, shape):
     """Conditional energies for independent, length-weighted local Chebyshev laws."""
     ndim = len(shape)
@@ -212,9 +121,7 @@ def _piecewise_sobol(pieces, shape):
 def _compute_sobol_from_tt_cores(cores: list) -> dict:
     """Compute first-order + total-order Sobol indices from TT coefficient cores.
 
-    Mathematically equivalent to ``_compute_sobol_from_coeffs`` applied to the
-    dense coefficient tensor, but contracts through TT cores in coefficient
-    space without materializing the dense grid.
+    Gives the same result as the dense grid without forming it.
 
     Parameters
     ----------
@@ -226,7 +133,6 @@ def _compute_sobol_from_tt_cores(cores: list) -> dict:
     Returns
     -------
     dict
-        Same shape as ``_compute_sobol_from_coeffs``:
         ``{"first_order": {d: index}, "total_order": {d: index}, "variance": float}``
         where keys are storage-frame dim indices (0..len(cores)-1).
     """
