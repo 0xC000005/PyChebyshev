@@ -500,8 +500,7 @@ class ChebyshevApproximation:
         """Populate nodes, weights, and diff_matrices without evaluating
         the function.
 
-        Uses the same code path as ``from_values()`` to guarantee bit-identical
-        grid metadata.
+        Creates the same grid as ``from_values()``.
         """
         from pychebyshev._extrude_slice import _make_nodes_for_dim
 

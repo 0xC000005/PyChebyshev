@@ -157,14 +157,14 @@ make
 # 0.69999999999999996
 ```
 
-The same IEEE-754 double Python returns (`repr` truncates trailing digits):
+Python prints fewer digits:
 
 ```python
 cheb.eval([0.3, 0.4], [0, 0])  # 0.7
 ```
 
-The two strings render the same `float64` value `0x3fe6666666666666`. The
-C reader prints with `%.17g`, Python with `repr` — they agree bit-for-bit.
+Both strings stand for the same `float64` here. At other points the two
+can differ in the last digits, because they round in a different order.
 
 ### Spline worked example: `|x|` on `[-1, 1]`
 

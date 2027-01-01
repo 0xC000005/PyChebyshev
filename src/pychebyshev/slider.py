@@ -1105,9 +1105,7 @@ class ChebyshevSlider:
 
         Evaluates *sliced_1d* at the Type-I Chebyshev nodes of its
         surviving dimension and constructs a ``ChebyshevApproximation``
-        via ``from_values``. The result is bit-identical equivalent to
-        a direct ``ChebyshevApproximation`` build of the same function
-        over the same nodes.
+        via ``from_values``.
 
         Parameters
         ----------
