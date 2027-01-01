@@ -189,7 +189,7 @@ Smart node placement plus delivery of the v0.14 `.pcb` portability promise.
   interpolant exists)
 - Auto dimension reordering by importance (helps TT rank growth)
 - Reference `.pcb` reader implementations in **Rust** and **Julia** as
-  separate sub-repos (`0xC000005/pcb-readers`)
+  separate sub-repos (removed in v0.22)
 
 **Beyond MoCaX:** MoCaX is closed-source; `.pcb` ecosystem is
 PyChebyshev-unique.

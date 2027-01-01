@@ -55,4 +55,4 @@ The two values should agree to at least 1e-12.
 - Derivatives — requires the differentiation matrix
 - Future format versions
 
-Contributions adding spline support, or porting to Rust/Julia, are welcome.
+Contributions adding spline support are welcome.

@@ -1,8 +1,8 @@
 # Portable Binary Format (`.pcb`)
 
 PyChebyshev v0.14 introduced a portable binary serialization format alongside
-the default pickle format. The goal: let consumers in **C, Rust, Julia, or
-any other language** read PyChebyshev interpolants without a Python runtime.
+the default pickle format. The goal: let consumers in **C or any
+other language** read PyChebyshev interpolants without a Python runtime.
 
 The format is intentionally minimal — a fixed header, length-prefixed
 sections, raw little-endian `f64` blobs. A C reference reader at
@@ -21,7 +21,7 @@ See [Replacing an existing model](serialization.md#replacing-an-existing-model).
 | Format | Use when |
 |---|---|
 | **Pickle** (default) | Python-only round-trips; need full fidelity (build metadata, error caches) |
-| **Binary** (`.pcb`) | Cross-language consumers; sharing models with C/Rust/Julia code; long-term archival without Python pickle compatibility risk |
+| **Binary** (`.pcb`) | Cross-language consumers; sharing models with code in C or another language; long-term archival without Python pickle compatibility risk |
 
 Pickle stays the default because every existing user keeps working with no
 change. Opt into binary explicitly:
