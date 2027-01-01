@@ -111,7 +111,7 @@ def compute_differentiation_matrix(nodes: np.ndarray, weights: np.ndarray) -> np
 def _normalized_weights(diff, weights, distance):
     """Use the nearest gap as a common factor before dividing by node gaps."""
     terms = weights * (distance / diff)
-    return terms / terms.sum()
+    return terms / np.add.reduce(terms)
 
 
 def barycentric_interpolate(x: float, nodes: np.ndarray, values: np.ndarray,
@@ -156,15 +156,19 @@ def _interpolation_basis(x, nodes, weights=None):
     return None, _normalized_weights(diff, weights, distance)
 
 
+def _interpolation_rows(xs, nodes, weights):
+    """Return one row of weights per point. A point on a node selects that node exactly."""
+    diff = np.asarray(xs)[:, np.newaxis] - nodes
+    rows = (diff == 0).astype(float)
+    off = ~rows.any(axis=1)
+    diff = diff[off].T
+    rows[off] = _normalized_weights(diff, weights[:, np.newaxis], np.abs(diff).min(axis=0)).T
+    return rows
+
+
 def _resample(values, axis, xs, nodes, weights):
     """Evaluate the interpolant at ``xs`` along one axis and leave the others on their nodes."""
-    rows = np.zeros((len(xs), len(nodes)))
-    for row, x in zip(rows, xs, strict=True):
-        exact, basis = _interpolation_basis(x, nodes, weights)
-        if exact is None:
-            row[:] = basis
-        else:
-            row[exact] = 1.0
+    rows = _interpolation_rows(xs, nodes, weights)
     return np.moveaxis(np.tensordot(rows, values, (1, axis)), 0, axis)
 
 
@@ -1006,25 +1010,22 @@ class ChebyshevApproximation:
 
     def _evaluate_batch(self, points, derivative_order):
         """Evaluate at points that have already been checked."""
-        # Hoist: apply all derivative-matrix matmuls once — they are
-        # point-independent (depend only on the grid, not on query coords).
-        # Delegates to _apply_derivative_passes which operates on the full
-        # tensor using moveaxis to target each axis in turn.
-        tensor_with_derivs = self._apply_derivative_passes(
-            self.tensor_values, derivative_order
-        )
-
-        # Per-point: only the barycentric reduction (no derivative passes).
-        _matmul = self._matmul_last_axis
-        N = points.shape[0]
-        results = np.empty(N)
-        for i in range(N):
-            current = tensor_with_derivs
-            for d in range(self.num_dimensions - 1, -1, -1):
-                x = points[i, d]
-                idx, basis = _interpolation_basis(x, self.nodes[d], self.weights[d])
-                current = current[..., idx] if idx is not None else _matmul(current, basis)
-            results[i] = float(current)
+        # Derivatives do not depend on the points, so differentiate the tensor once.
+        tensor = self._apply_derivative_passes(self.tensor_values, derivative_order)
+        last = tensor.reshape(-1, tensor.shape[-1]).T
+        # Keep each intermediate array below about 32 MB.
+        chunk = max(1, 2**22 // max(last.shape[1], *tensor.shape))
+        results = np.empty(len(points))
+        for start in range(0, len(points), chunk):
+            block = points[start : start + chunk]
+            rows = [
+                _interpolation_rows(block[:, d], self.nodes[d], self.weights[d])
+                for d in range(self.num_dimensions)
+            ]
+            current = rows[-1] @ last
+            for row in reversed(rows[:-1]):
+                current = current.reshape(len(block), -1, row.shape[1]) @ row[:, :, np.newaxis]
+            results[start : start + chunk] = current.reshape(len(block))
         return results
 
     def vectorized_eval_multi(

@@ -504,6 +504,28 @@ class TestVectorizedEvalBatchDerivativeHoist:
         ])
         np.testing.assert_array_almost_equal(batch, per_point, decimal=12)
 
+    @pytest.mark.parametrize("order", [[0, 0, 0], [0, 1, 2]])
+    def test_batch_matches_single_points_on_and_off_nodes(self, order):
+        """Enough points for several chunks, some of them on nodes."""
+        rng = np.random.default_rng(0)
+        shape = (40, 50, 3)
+        cheb = ChebyshevApproximation.from_values(
+            rng.random(shape), 3, [[-1, 1], [0, 2], [5, 6]], list(shape)
+        )
+        points = rng.uniform([-1, 0, 5], [1, 2, 6], (7000, 3))
+        points[::3, 0] = cheb.nodes[0][7]
+        points[::5, 2] = cheb.nodes[2][0]
+        batch = cheb.vectorized_eval_batch(points, order)
+        picked = [*range(15), *range(6900, 7000)]
+        single = np.array([cheb.vectorized_eval(points[i], order) for i in picked])
+        scale = np.abs(batch).max()
+        np.testing.assert_allclose(batch[picked], single, rtol=0, atol=1e-14 * scale)
+        on_grid = np.array(np.meshgrid(*cheb.nodes, indexing="ij")).reshape(3, -1).T
+        assert np.array_equal(
+            cheb.vectorized_eval_batch(on_grid, [0, 0, 0]), cheb.tensor_values.ravel()
+        )
+        assert cheb.vectorized_eval_batch(np.empty((0, 3)), order).shape == (0,)
+
     def test_batch_eval_2d_with_derivative(self):
         """2D function, mixed derivative — batch matches per-point."""
         def f(x, _): return x[0] ** 2 + x[1] ** 2

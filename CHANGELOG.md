@@ -25,6 +25,8 @@ with the original function and re-save before relying on those results.
   per point. Function calls and node counts do not change.
 - Dense `error_estimate()` transforms the whole tensor once per dimension, which is about 100
   times faster for five inputs with 11 nodes each.
+- `vectorized_eval_batch()` and `ChebyshevSpline.eval_batch()` evaluate points together. They are
+  about 20 times faster with up to three inputs, and 3 times faster on an 11⁵ grid.
 - Dense `sobol_indices()` is 20 to 50 times faster on grids of more than 100,000 points.
 - `ChebyshevTT.inner_product()` costs O(d n r³) instead of O(d n r⁴).
 - Builds with `n_workers` send points to the workers in chunks. Cheap functions no longer spend
