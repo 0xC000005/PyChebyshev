@@ -1,4 +1,4 @@
-"""Portable .pcb binary serialization format (v0.14).
+"""Portable .pcb binary serialization format.
 
 This is a private module. Public access is via
 ``ChebyshevApproximation.save/load`` and ``ChebyshevSpline.save/load`` with

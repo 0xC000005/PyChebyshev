@@ -160,7 +160,7 @@ class ChebyshevSpline:
         * **Flat form** ``List[int | None]`` — one N per dim, applied to
           every piece.  Example: ``[11, 13]`` on a 2D spline uses 11 nodes
           per piece along dim 0 and 13 per piece along dim 1.
-        * **Nested form (v0.12+)** ``List[List[int | None]]`` — per-piece
+        * **Nested form** ``List[List[int | None]]`` — per-piece
           Ns along each dim.  Inner length must equal ``len(knots[d]) + 1``.
           Example on a 2D spline with ``knots=[[0.0], []]``:
           ``[[11, 13], [15]]`` gives piece-0-along-dim-0 eleven nodes,
@@ -246,7 +246,7 @@ class ChebyshevSpline:
                 "(auto-N mode)."
             )
 
-        # Detect and validate nested form (v0.12): List[List[int | None]]
+        # Detect and validate nested form: List[List[int | None]]
         self._n_nodes_nested = _is_nested_n_nodes(n_nodes)
         if self._n_nodes_nested:
             if not all(isinstance(x, (list, tuple)) for x in n_nodes):
@@ -274,7 +274,7 @@ class ChebyshevSpline:
         # Shape: per-dimension piece counts
         self._shape = tuple(len(intervals) for intervals in self._intervals)
 
-        # Nested-form length validation (v0.12)
+        # Nested-form length validation
         if self._n_nodes_nested:
             for d in range(num_dimensions):
                 expected = self._shape[d]
@@ -981,9 +981,8 @@ class ChebyshevSpline:
         Note
         ----
         Like ``save()`` / ``load()``, the source ``function`` callable is
-        not duplicated -- the clone has ``function = None``. All evaluation,
-        algebra, serialization, and v0.16 surface methods continue to work;
-        only ``build()`` (which requires a function) does not.
+        not duplicated -- the clone has ``function = None``. Evaluation,
+        algebra and saving still work; ``build()`` needs a function.
 
         Returns
         -------

@@ -833,9 +833,7 @@ def _coeff_core_to_value_core(coeff_core: np.ndarray) -> np.ndarray:
     scipy's default backward-normalised pair satisfies
     ``idct(dct(x, type=2), type=2) = x`` exactly, so inverting only requires
     undoing the two scalings the forward applied: double ``y[0]`` and
-    multiply by ``n``. No additional ``2n`` factor is needed (the plan's
-    earlier formula double-compensated, hence the ``/(2*n_k)`` was removed
-    after verifying against the round-trip test).
+    multiply by ``n``. No additional ``2n`` factor is needed.
     """
     n_k = coeff_core.shape[1]
     c = coeff_core.copy()
@@ -1454,9 +1452,7 @@ class ChebyshevTT:
         Reduces to a 1-D problem by slicing all other dimensions to
         their fixed values, then delegates to
         ``ChebyshevApproximation.roots()``. The user-frame dim/fixed
-        keys translate to storage frame transparently inside
-        ``self.slice()`` and ``self.to_dense()`` per v0.20.1 frame
-        discipline.
+        keys refer to the caller's axis order.
 
         Parameters
         ----------
@@ -1676,8 +1672,7 @@ class ChebyshevTT:
         for dim_idx, (lo, hi), n_new in sorted(norm_params, key=lambda p: p[0]):
             if identity:
                 # In identity mode, storage position == original-dim index;
-                # insert at storage position dim_idx (preserves v0.18
-                # canonical behavior bit-for-bit).
+                # insert at storage position dim_idx.
                 new_cores = _extrude_tt_core(new_cores, dim_idx, lo, hi, n_new)
                 new_domain.insert(dim_idx, [lo, hi])
                 new_n_nodes.insert(dim_idx, n_new)
@@ -2370,9 +2365,8 @@ class ChebyshevTT:
         Note
         ----
         Like ``save()`` / ``load()``, the source ``function`` callable is
-        not duplicated -- the clone has ``function = None``. All evaluation,
-        algebra, serialization, and v0.16 surface methods continue to work;
-        only ``build()`` (which requires a function) does not.
+        not duplicated -- the clone has ``function = None``. Evaluation,
+        algebra and saving still work; ``build()`` needs a function.
 
         Returns
         -------

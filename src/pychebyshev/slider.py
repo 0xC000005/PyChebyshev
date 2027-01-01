@@ -502,9 +502,8 @@ class ChebyshevSlider:
         Note
         ----
         Like ``save()`` / ``load()``, the source ``function`` callable is
-        not duplicated -- the clone has ``function = None``. All evaluation,
-        algebra, serialization, and v0.16 surface methods continue to work;
-        only ``build()`` (which requires a function) does not.
+        not duplicated -- the clone has ``function = None``. Evaluation,
+        algebra and saving still work; ``build()`` needs a function.
 
         Returns
         -------
@@ -1059,7 +1058,7 @@ class ChebyshevSlider:
         # We constructed each tilde_s_j so that its barycentric tensor satisfies
         # tilde_s_j(y) - pv_new = vol_T * (s_j(y) - pv) for "none" slides, or
         # vol_outside * (reduced(y) - pv * vol(G_j ∩ T)) for "partial" slides
-        # — exactly what an integrated sliding sum needs (advisor-approved math).
+        # — exactly what an integrated sliding sum needs.
         # That means the slider's *new* pivot constant is pv_new and each new
         # slide tensor evaluates to ``pv_new + (contribution)``.  The unified
         # rule "new_tensor = scale * source_tensor + (pv_new - pv * vol_T)"
