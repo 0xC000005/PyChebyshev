@@ -211,20 +211,27 @@ loaded.vectorized_eval(point, [0, 0])  # works identically
 Two splines with the **same knots** can be combined:
 
 ```python
+import math
 from pychebyshev import ChebyshevSpline
 
+def call_like(x, _):
+    return max(x[0] - 100.0, 0.0) * math.exp(-0.05 * x[1])
+
+def put_like(x, _):
+    return max(100.0 - x[0], 0.0) * math.exp(-0.05 * x[1])
+
 spline_a = ChebyshevSpline(
-    f, 2, [[80, 120], [0.25, 1.0]], [15, 15],
+    call_like, 2, [[80, 120], [0.25, 1.0]], [15, 15],
     knots=[[100.0], []],
 )
 spline_b = ChebyshevSpline(
-    g, 2, [[80, 120], [0.25, 1.0]], [15, 15],
+    put_like, 2, [[80, 120], [0.25, 1.0]], [15, 15],
     knots=[[100.0], []],
 )
 spline_a.build(); spline_b.build()
 
 combined = spline_a + spline_b
-price = combined.eval([110.0, 0.5], [0, 0])
+price = combined.eval([110.0, 0.5], [0, 0])  # 10 * exp(-0.025) = 9.7531
 ```
 
 Each piece is combined independently -- the combined spline has the same knot
