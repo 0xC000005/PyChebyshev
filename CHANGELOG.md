@@ -87,6 +87,7 @@ Old calls raise an error. The changes in the first list do not, so check those f
 | `ChebyshevTT.build(method='als')` | `build(method='svd')`, which is much faster and about as accurate |
 | `ChebyshevTT.run_completion()` | Build again with a larger `max_rank` |
 | `pip install pychebyshev[jit]` | `pip install pychebyshev` |
+| The sample Rust and Julia readers in `readers/` | Write one from the [format description](docs/user-guide/binary-format.md) or the C example |
 
 #### Saved files
 

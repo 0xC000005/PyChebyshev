@@ -1422,7 +1422,7 @@ class ChebyshevApproximation(_Interpolant):
             stream. ``'binary'``
             writes the portable ``.pcb`` format documented at
             ``docs/user-guide/binary-format.md``, which can be read by
-            consumers in C, Rust, Julia, and other languages.
+            C and other languages.
 
         Raises
         ------

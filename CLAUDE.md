@@ -64,9 +64,8 @@ The installable package. Public classes: `ChebyshevApproximation`, `ChebyshevSpl
   instance methods on all four classes. New optional dep group
   `pychebyshev[viz]` (matplotlib + tqdm).
 - v0.20 adds `ChebyshevSpline.auto_knots()` classmethod (auto-place knots at kinks),
-  `sobol_indices()` instance method on Approximation+Spline, `ChebyshevTT.with_auto_order()`
-  classmethod (heuristic dim reordering with transparent eval permutation), and
-  reference `.pcb` readers in Rust (`readers/rust/`) and Julia (`readers/julia/`).
+  `sobol_indices()` instance method on Approximation+Spline, and `ChebyshevTT.with_auto_order()`
+  classmethod (heuristic dim reordering with transparent eval permutation).
 - v0.20.1 closes the v0.20 `_dim_order` known limitations: `eval_multi`,
   `slice`, `extrude`, `to_dense`, partial `integrate`, and unary algebra
   fully thread `_dim_order`. New public `ChebyshevTT.reorder(new_order)`

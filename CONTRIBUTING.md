@@ -34,7 +34,7 @@ These selected cases give no whole-library mutation percentage.
 
 Run `uv run --locked python scripts/generate_test_fixtures.py` only when
 intentionally refreshing the examples. Inspect the binary diff and run the
-[reader tests](readers/README.md). ChebyshevSharp uses separate examples
+binary format and C reader tests. ChebyshevSharp uses separate examples
 with the same filenames. In particular, its 2D fixture uses `x + y` on a
 3×3 grid and ours uses `x * y` on a 4×4 grid.
 

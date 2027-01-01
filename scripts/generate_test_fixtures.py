@@ -1,4 +1,4 @@
-"""Generate .pcb test fixtures used by the Python, C, Rust and Julia readers.
+"""Generate .pcb test fixtures used by the Python and C readers.
 
 Run once; commit the resulting .pcb files. Re-run when the .pcb format
 changes (which should never happen at the major-version level).
