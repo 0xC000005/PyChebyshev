@@ -45,6 +45,9 @@ with the original function and re-save before relying on those results.
 
 ### Fixed
 
+- `ChebyshevTT.sobol_indices()` stays accurate when a function has a large constant
+  offset. Indices could be wrong, or all zero, once the offset was about 10⁸
+  times larger than the variation.
 - Rebuilding a reordered or auto-ordered `ChebyshevTT` after assigning
   `function` passed coordinates in storage order and returned wrong values.
   `build()` and `run_completion()` now use the caller's axis order.

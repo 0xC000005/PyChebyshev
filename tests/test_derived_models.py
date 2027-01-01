@@ -86,6 +86,21 @@ def test_constant_has_no_sobol_sensitivity(value, dim):
     assert result == {"first_order": zeros, "total_order": zeros, "variance": 0.0}
 
 
+@pytest.mark.parametrize("constant", [0.0, 1e4, 1e6, 1e7])
+def test_tt_sensitivity_does_not_depend_on_a_large_constant(constant):
+    model = ChebyshevTT(
+        lambda x, _=None: constant + 1e-3 * x[0] + 2e-3 * x[1] * x[2],
+        3, [[-1, 1]] * 3, [7, 7, 7],
+    )
+    model.build(verbose=False, seed=1)
+    result = model.sobol_indices()
+    first = [result["first_order"][d] for d in range(3)]
+    total = [result["total_order"][d] for d in range(3)]
+    assert first == pytest.approx([1 / 3, 0, 0], abs=1e-4)
+    assert total == pytest.approx([1 / 3, 2 / 3, 2 / 3], abs=1e-4)
+    assert result["variance"] == pytest.approx(1.5e-6, rel=1e-3)
+
+
 def test_small_signal_on_an_offset_keeps_its_sensitivity():
     model = built(ChebyshevApproximation(lambda x, _: 1 + 1e-9 * x[0], 2, BOX, [5, 5]))
     assert model.sobol_indices()["first_order"][0] == pytest.approx(1, abs=1e-6)

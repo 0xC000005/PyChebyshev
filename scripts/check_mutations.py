@@ -179,6 +179,12 @@ MUTATIONS = [
         "piecewise_step_has_between_piece_variance",
     ),
     (
+        "_sensitivity",
+        "_, center = _orth_left_core(center, cores[j + 1])",
+        "center = cores[j + 1]",
+        "tt_sensitivity_does_not_depend_on_a_large_constant",
+    ),
+    (
         "tensor_train",
         "rank_cutoff = min(1e-12, tol)",
         "rank_cutoff = 1e-12",
