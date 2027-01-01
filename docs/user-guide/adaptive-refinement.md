@@ -105,7 +105,7 @@ finished model and never calls `f`. Finally it builds the best order it found.
 
 - **Accuracy comes first.** A build that met `tolerance` always beats one that did not.
   Ranks only decide between builds that both met it. If neither did, you get the one with
-  the smaller residual. Check `tt.cross_diagnostics.stop_reason`; `"tolerance"` means success.
+  the smaller residual and a `RuntimeWarning`.
 - **Cost.** Two full builds at most. If your order misses `tolerance`, there is also one with at
   most four nodes per dimension and a higher rank limit. It is usually cheaper than a full
   build, but can cost twice as much when your grid is already that small.

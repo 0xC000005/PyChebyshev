@@ -40,11 +40,15 @@ tt = ChebyshevTT(
     domain=[[80, 120], [90, 110], [0.25, 1.0], [0.15, 0.35], [0.01, 0.08]],
     n_nodes=[11, 11, 11, 11, 11],
     max_rank=15,
+    tolerance=1e-5,
 )
 tt.build(seed=42)
 price = tt.eval([100, 100, 1.0, 0.25, 0.05])
 print(f"TT price: {price:.6f}")
 ```
+
+With the default tolerance of `1e-6` this build stops short of its target and gives a
+`RuntimeWarning`; see [Best-cores tracking](#best-cores-tracking).
 
 The quick start uses zero dividends. This sample output from `print(tt)`
 uses Python 3.13. Timings and pivot choices can vary across machines.
@@ -52,9 +56,9 @@ uses Python 3.13. Timings and pivot choices can vary across machines.
 ```
 ChebyshevTT (5D, built)
   Nodes:       [11, 11, 11, 11, 11]
-  TT ranks:    [1, 11, 15, 15, 8, 1]
-  Compression: 161,051 -> 5,819 elements (27.7x)
-  Build:       1.017s (18,777 function evals)
+  TT ranks:    [1, 11, 13, 13, 8, 1]
+  Compression: 161,051 -> 4,785 elements (33.7x)
+  Build:       0.553s (11,030 function evals)
   Domain:      [80, 120] x [90, 110] x [0.25, 1.0] x [0.15, 0.35] x [0.01, 0.08]
   Error est:   5.74e-04
 ```
@@ -83,10 +87,10 @@ The key advantage of `ChebyshevTT` over full tensor interpolation is how it is
 **built**. Instead of evaluating the function at every node combination ($n^d$
 points), the TT-Cross algorithm (Oseledets & Tyrtyshnikov 2010; Savostyanov &
 Oseledets 2011) evaluates at strategically selected grid points.
-For 5D with $n = 11$ and `max_rank=15`:
+For the quick start, with 5 dimensions and $n = 11$:
 
 - Full tensor: **161,051** evaluations
-- TT-Cross: **18,777** unique evaluations (11.7% of the full grid)
+- TT-Cross: **11,030** unique evaluations (6.8% of the full grid)
 
 The algorithm performs alternating sweeps:
 
@@ -248,24 +252,28 @@ Instead of always using `max_rank` columns from a QR decomposition, the cross
 matrix is decomposed via SVD. Singular values below `min(1e-12, tolerance) * sigma_max`
 are dropped, so dimensions where the function has low effective rank naturally
 get smaller cores. For the 5D Black-Scholes example, this produces adaptive ranks
-`[1, 11, 15, 15, 8, 1]`. The first and last interior ranks cannot exceed 11.
-The middle two can reach the requested cap of 15.
+`[1, 11, 13, 13, 8, 1]`. The first and last interior ranks cannot exceed 11.
+The middle two could reach the requested cap of 15.
 
 ### Best-cores tracking
 
 Every half-sweep scores candidates on the same points. Grids with at most
 64 entries are checked exhaustively. On larger grids, 32 distinct random points
-guide selection and enrichment. Another 32 points outside that set check the
-winning fit once. Either set can overlap sampled fibers. Caching limits the
-extra function calls for these checks to 64.
+guide selection and enrichment. Another 32 points outside that set check a fit
+that meets the tolerance. If it fails there, those points join the first set,
+32 new ones replace them and the sweeps go on. Either set can overlap sampled
+fibers. These checks need at most 64 extra function calls, plus 32 for each
+rejected fit.
 
-Inspect `tt.cross_diagnostics` after a cross build. The residual is the L2 norm of the error
+`build()` gives a `RuntimeWarning` when the fit misses `tolerance`. `tt.cross_diagnostics`
+holds the details. The residual is the L2 norm of the error
 divided by the L2 norm of the function on the check set, or the absolute L2
 error when that denominator is zero. It measures the selected value cores
 before the coefficient transform. The stop reason is one of the following.
 
 - `tolerance` means all applicable grid checks passed.
-- `verification_failed` means the second sample rejected an apparent success.
+- `verification_failed` means the second sample rejected an apparent success and
+  no sweeps were left.
 - `stagnation` means three checks without a 10% improvement while the best
   error was below 0.001.
 - `sweep_limit` means the sweep budget ran out.
@@ -294,6 +302,9 @@ In TT-SVD, singular values below `tolerance * sigma_max` are discarded at each
 unfolding. For a separable function like $\sin(x) + \sin(y) + \sin(z)$, TT-SVD
 finds exact rank `[1, 2, 2, 1]`.
 
+When `max_rank` cuts off larger singular values, `build(method="svd")` and `from_values()`
+give a `RuntimeWarning`. The fit can then be far less accurate than `tolerance`.
+
 ## Controlling Accuracy
 
 ### `max_rank`
@@ -312,7 +323,7 @@ capture. Higher rank means more accurate, but more expensive to build and store.
     If the error is too large, increase to 15 or 20. Do not use `error_estimate()` for
     this: it does not measure rank error.
 
-The quick start uses 11 nodes per dimension and build seed 42. The
+The quick start uses 11 nodes per dimension, `tolerance=1e-5` and build seed 42. The
 table gives the largest absolute price error against `black_scholes_5d`
 on 50 held-out points generated with
 `np.random.default_rng(42).uniform([80,90,.25,.15,.01], [120,110,1,.35,.08], (50,5))`.
@@ -321,7 +332,7 @@ on 50 held-out points generated with
 |------------|-------------|--------------------------|----------|
 | 8 | 4,797 | 0.0101233 | [1, 8, 8, 8, 7, 1] |
 | 10 | 6,738 | 0.0032940 | [1, 10, 10, 10, 7, 1] |
-| 15 | 18,777 | 0.0001372 | [1, 11, 15, 15, 8, 1] |
+| 15 | 11,030 | 0.0001546 | [1, 11, 13, 13, 8, 1] |
 
 `error_estimate()` does not show this improvement. It gives 0.0002, 0.0006 and 0.0006 for the
 three rows, because it measures only whether the node counts are high enough. At `max_rank=3`
@@ -457,7 +468,7 @@ the zero-dividend quick start used 18,777.
 | **Dimensions** | $\leq 5$ (practical) | $5+$ | Any (with caveats) |
 | **Build cost** | $O(n^d)$ evaluations | $O(d \cdot n \cdot r^2)$ evaluations | $\sum_i O(n_{g_i}^{|G_i|})$ evaluations |
 | **Eval cost** | $O(n^d)$ via BLAS | $O(d \cdot n \cdot r^2)$ via einsum | $\sum_i O(n_{g_i}^{|G_i|})$, one small grid per slide |
-| **Derivatives** | Analytical (spectral) | Analytical, up to order 2 per dimension | Analytical (per-slide) |
+| **Derivatives** | Analytical (spectral) | Analytical, up to `max_derivative_order` per dimension | Analytical (per-slide) |
 | **Accuracy** | Spectral convergence | Rank-dependent | Depends on separability |
 | **Best for** | Low-$d$, high-accuracy Greeks | Moderate-$d$, general functions | High-$d$, separable functions |
 
@@ -484,7 +495,6 @@ price = tt_loaded.eval([100, 100, 1.0, 0.25, 0.05])
 
 ## Limitations
 
-- **Derivatives stop at order 2.** Each dimension supports orders 0, 1 and 2.
 - **Error estimates are approximate.** The `error_estimate()` method captures
   error from too few nodes but not rank error. Check held-out points.
 - **Convergence depends on function structure.** TT-Cross works best for functions
@@ -564,7 +574,7 @@ Use sparingly: storage is `prod(n_nodes)` floats.
   Scientific Computing* 33(5):2295--2317.
 - Oseledets, I. V. & Tyrtyshnikov, E. E. (2010). "TT-cross approximation for
   multidimensional arrays." *Linear Algebra and its Applications* 432(1):70--88.
-- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
+- Ruiz, I. & Zeron, M. (2022). *Machine Learning for Risk Calculations.*
   Wiley Finance. Chapter 6.
 - Savostyanov, D. V. & Oseledets, I. V. (2011). "Fast adaptive interpolation
   of multi-dimensional arrays in tensor train format." *Proceedings of the 7th

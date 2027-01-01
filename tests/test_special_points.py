@@ -127,7 +127,7 @@ class TestValidation:
             )
 
     def test_coinciding_points_raises(self):
-        with pytest.raises(ValueError, match="[Cc]oinciding"):
+        with pytest.raises(ValueError, match=r"Knots for dimension 0 contain duplicates: \[0.3, 0.3\]"):
             ChebyshevApproximation(
                 _abs1d, 1, [[-1, 1]],
                 n_nodes=[[11, 11, 11]],

@@ -86,7 +86,7 @@ value = slider.eval([0.5, 1.0], [0, 0])
 
 # And for Tensor Train
 tt = ChebyshevTT.load("tt_model.pkl")
-value = tt.eval([0.5, 1.0, 0.3, 0.2, 0.05])
+value = tt.eval([0.5, 1.0])
 ```
 
 The loaded `ChebyshevApproximation` supports all evaluation methods

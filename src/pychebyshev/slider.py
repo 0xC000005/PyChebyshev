@@ -1,13 +1,13 @@
 """Chebyshev Sliding approximation for high-dimensional functions.
 
-Implements the Sliding Technique from Chapter 7 of Ruiz & Zeron (2021),
+Implements the Sliding Technique from Chapter 7 of Ruiz & Zeron (2022),
 "Machine Learning for Risk Calculations". Decomposes a high-dimensional
 function into a sum of low-dimensional Chebyshev interpolants (slides)
 around a pivot point.
 
 References
 ----------
-- Ruiz & Zeron (2021), "Machine Learning for Risk Calculations",
+- Ruiz & Zeron (2022), "Machine Learning for Risk Calculations",
   Wiley Finance, Chapter 7: Sliding Technique
 """
 
@@ -18,12 +18,19 @@ import os
 import pickle
 import time
 import warnings
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import numpy as np
 
 from pychebyshev._progress import _maybe_progress
-from pychebyshev.barycentric import ChebyshevApproximation, _validate_domain
+from pychebyshev._types import DomainLike, NodesLike, PointLike
+from pychebyshev.barycentric import (
+    ChebyshevApproximation,
+    _check_orders,
+    _check_point,
+    _own_grid,
+    _validate_length,
+)
 
 
 class ChebyshevSlider:
@@ -82,26 +89,19 @@ class ChebyshevSlider:
         self,
         function: Callable,
         num_dimensions: int,
-        domain: list[tuple[float, float]],
-        n_nodes: list[int],
-        partition: list[list[int]],
-        pivot_point: list[float],
+        domain: DomainLike,
+        n_nodes: NodesLike,
+        partition: Sequence[Sequence[int]],
+        pivot_point: PointLike,
         max_derivative_order: int = 2,
         additional_data: object = None,
     ):
-        # Unwrap typed helpers (v0.16). Lazy import avoids circular dependency.
-        from pychebyshev import Domain, Ns
-        if isinstance(domain, Domain):
-            domain = list(domain.bounds)
-        if isinstance(n_nodes, Ns):
-            n_nodes = list(n_nodes.counts)
         self.function = function
         self.num_dimensions = num_dimensions
-        _validate_domain(domain)
-        self.domain = domain
-        self.n_nodes = n_nodes
-        self.partition = partition
+        self.domain, self.n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        self.partition = partition = [list(group) for group in partition]
         self.pivot_point = list(pivot_point)
+        _validate_length("pivot_point", self.pivot_point, num_dimensions)
         self.max_derivative_order = max_derivative_order
         self.descriptor: str = ""
         self.additional_data = additional_data
@@ -142,7 +142,7 @@ class ChebyshevSlider:
         start = time.time()
 
         # Evaluate pivot value
-        pivot_value = float(self.function(self.pivot_point, self.additional_data))
+        pivot_value = float(self.function(list(self.pivot_point), self.additional_data))
         if not math.isfinite(pivot_value):
             raise ValueError("Slider pivot value must be finite")
 
@@ -173,10 +173,8 @@ class ChebyshevSlider:
                     return self.function(full_point, data)
                 return slide_func
 
-            slide_func = make_slide_func(group, pivot)
-
             slide = ChebyshevApproximation(
-                slide_func,
+                make_slide_func(group, pivot),
                 slide_dim,
                 slide_domain,
                 slide_n_nodes,
@@ -200,24 +198,9 @@ class ChebyshevSlider:
         self._cached_error_estimate = None
         self._built = True
 
-    def get_derivative_id(self, derivative_order: list[int]) -> int:
+    def get_derivative_id(self, derivative_order: Sequence[int]) -> int:
         """Register a derivative-orders tuple and return a stable session-local int."""
-        if len(derivative_order) != self.num_dimensions:
-            raise ValueError(
-                f"derivative_order length {len(derivative_order)} does not "
-                f"match num_dimensions {self.num_dimensions}"
-            )
-        for d, o in enumerate(derivative_order):
-            if not isinstance(o, (int, np.integer)):
-                raise ValueError(
-                    f"derivative_order[{d}] must be int, got {type(o).__name__}"
-                )
-            if o < 0 or o > self.max_derivative_order:
-                raise ValueError(
-                    f"derivative_order[{d}]={o} out of range "
-                    f"[0, {self.max_derivative_order}]"
-                )
-        key = tuple(int(o) for o in derivative_order)
+        key = tuple(_check_orders(derivative_order, self))
         if key in self._derivative_id_registry:
             return self._derivative_id_registry[key]
         new_id = len(self._derivative_id_to_orders)
@@ -227,7 +210,7 @@ class ChebyshevSlider:
 
     def _resolve_derivative_args(
         self,
-        derivative_order: list[int] | None,
+        derivative_order: Sequence[int] | None,
         derivative_id: int | None,
     ) -> list[int]:
         """Resolve the derivative spec from kwargs (orders xor id)."""
@@ -244,18 +227,18 @@ class ChebyshevSlider:
                     f"register via get_derivative_id() first"
                 )
             return list(self._derivative_id_to_orders[derivative_id])
-        return derivative_order
+        return _check_orders(derivative_order, self)
 
     def eval(
         self,
-        point: list[float],
-        derivative_order: list[int] | None = None,
+        point: PointLike,
+        derivative_order: Sequence[int] | None = None,
         *,
         derivative_id: int | None = None,
     ) -> float:
         """Evaluate the slider approximation at a point.
 
-        Uses Equation 7.5 from Ruiz & Zeron (2021):
+        Uses Equation 7.5 from Ruiz & Zeron (2022):
             f(x) ≈ f(z) + Σ_i [s_i(x_i) - f(z)]
 
         For derivatives, only the slide containing that dimension contributes.
@@ -275,6 +258,14 @@ class ChebyshevSlider:
         -------
         float
             Approximated function value or derivative.
+
+        Raises
+        ------
+        RuntimeError
+            If ``build()`` has not been called.
+        ValueError
+            If an order is not an integer from 0 to ``max_derivative_order``,
+            or if the point is outside the domain.
         """
         if not self._built:
             raise RuntimeError("Call build() before eval().")
@@ -282,7 +273,10 @@ class ChebyshevSlider:
         derivative_order = self._resolve_derivative_args(
             derivative_order, derivative_id
         )
+        return self._evaluate(_check_point(point, self.domain), derivative_order)
 
+    def _evaluate(self, point, derivative_order):
+        """Evaluate at a point that has already been checked."""
         is_derivative = any(d > 0 for d in derivative_order)
 
         if is_derivative:
@@ -304,23 +298,19 @@ class ChebyshevSlider:
             group = self.partition[slide_idx]
             sub_point = [point[d] for d in group]
             sub_deriv = [derivative_order[d] for d in group]
-            return self.slides[slide_idx].vectorized_eval(
-                sub_point, sub_deriv
-            )
+            return self.slides[slide_idx]._evaluate(sub_point, [sub_deriv])[0]
         else:
             # Eq 7.5: f(x) ≈ v + Σ [s_i(x_i) - v]
             result = self.pivot_value
             for slide_idx, group in enumerate(self.partition):
                 sub_point = [point[d] for d in group]
                 sub_deriv = [derivative_order[d] for d in group]
-                slide_val = self.slides[slide_idx].vectorized_eval(
-                    sub_point, sub_deriv
-                )
+                slide_val = self.slides[slide_idx]._evaluate(sub_point, [sub_deriv])[0]
                 result += slide_val - self.pivot_value
             return result
 
     def eval_multi(
-        self, point: list[float], derivative_orders: list[list[int]]
+        self, point: PointLike, derivative_orders: Sequence[Sequence[int]]
     ) -> list[float]:
         """Evaluate slider at multiple derivative orders for the same point.
 
@@ -335,8 +325,20 @@ class ChebyshevSlider:
         -------
         list of float
             Results for each derivative order.
+
+        Raises
+        ------
+        RuntimeError
+            If ``build()`` has not been called.
+        ValueError
+            If an order is not an integer from 0 to ``max_derivative_order``,
+            or if the point is outside the domain.
         """
-        return [self.eval(point, do) for do in derivative_orders]
+        if not self._built:
+            raise RuntimeError("Call build() before eval_multi().")
+        orders = [_check_orders(order, self) for order in derivative_orders]
+        point = _check_point(point, self.domain)
+        return [self._evaluate(point, order) for order in orders]
 
     # ------------------------------------------------------------------
     # Error estimation
@@ -347,7 +349,7 @@ class ChebyshevSlider:
 
         Returns the sum of per-slide Chebyshev error estimates.
         Each slide's error is estimated independently using the
-        Chebyshev coefficient method from Ruiz & Zeron (2021),
+        Chebyshev coefficient method from Ruiz & Zeron (2022),
         Section 3.4.
 
         Note: This captures per-slide interpolation error only.
@@ -498,9 +500,8 @@ class ChebyshevSlider:
         Note
         ----
         Like ``save()`` / ``load()``, the source ``function`` callable is
-        not duplicated -- the clone has ``function = None``. All evaluation,
-        algebra, serialization, and v0.16 surface methods continue to work;
-        only ``build()`` (which requires a function) does not.
+        not duplicated -- the clone has ``function = None``. Evaluation,
+        algebra and saving still work; ``build()`` needs a function.
 
         Returns
         -------
@@ -754,7 +755,7 @@ class ChebyshevSlider:
         # Validate values within domain
         for dim_idx, value in sorted_params:
             lo, hi = self.domain[dim_idx]
-            if value < lo or value > hi:
+            if not lo <= value <= hi:
                 raise ValueError(
                     f"Slice value {value} for dim {dim_idx} is outside "
                     f"domain [{lo}, {hi}]"
@@ -1055,7 +1056,7 @@ class ChebyshevSlider:
         # We constructed each tilde_s_j so that its barycentric tensor satisfies
         # tilde_s_j(y) - pv_new = vol_T * (s_j(y) - pv) for "none" slides, or
         # vol_outside * (reduced(y) - pv * vol(G_j ∩ T)) for "partial" slides
-        # — exactly what an integrated sliding sum needs (advisor-approved math).
+        # — exactly what an integrated sliding sum needs.
         # That means the slider's *new* pivot constant is pv_new and each new
         # slide tensor evaluates to ``pv_new + (contribution)``.  The unified
         # rule "new_tensor = scale * source_tensor + (pv_new - pv * vol_T)"
@@ -1104,9 +1105,7 @@ class ChebyshevSlider:
 
         Evaluates *sliced_1d* at the Type-I Chebyshev nodes of its
         surviving dimension and constructs a ``ChebyshevApproximation``
-        via ``from_values``. The result is bit-identical equivalent to
-        a direct ``ChebyshevApproximation`` build of the same function
-        over the same nodes.
+        via ``from_values``.
 
         Parameters
         ----------
@@ -1140,7 +1139,9 @@ class ChebyshevSlider:
         )
 
     def roots(self, dim=None, fixed=None):
-        """Find all roots of the slider along a specified dimension.
+        """Find the roots of the slider along a specified dimension.
+
+        Roots where the function touches zero without crossing it can be missed.
 
         Reduces to a 1-D problem by slicing all other dimensions to
         their fixed values, then delegates to
@@ -1283,6 +1284,8 @@ class ChebyshevSlider:
         from pychebyshev._algebra import _is_scalar
         if not _is_scalar(scalar):
             return NotImplemented
+        if not self._built:
+            raise RuntimeError("Call build() before scaling a slider.")
         s = float(scalar)
         slides = [
             ChebyshevApproximation._from_grid(sl, sl.tensor_values * s)
@@ -1324,6 +1327,8 @@ class ChebyshevSlider:
         from pychebyshev._algebra import _is_scalar
         if not _is_scalar(scalar):
             return NotImplemented
+        if not self._built:
+            raise RuntimeError("Call build() before scaling a slider.")
         s = float(scalar)
         for sl in self.slides:
             sl.tensor_values = sl.tensor_values * s
@@ -1403,12 +1408,10 @@ class ChebyshevSlider:
             partition_str = str(self.partition)
 
         lines = [
-            f"ChebyshevSlider ({self.num_dimensions}D, "
-            f"{len(self.partition)} slides, {status})",
+            f"ChebyshevSlider ({self.num_dimensions}D, {len(self.partition)} slides, {status})",
             f"  Partition: {partition_str}",
             f"  Pivot:     {pivot_str}",
-            f"  Nodes:     {nodes_str} "
-            f"({total_slide_evals:,} vs {full_tensor_evals:,} full tensor)",
+            f"  Nodes:     {nodes_str} ({total_slide_evals:,} vs {full_tensor_evals:,} full tensor)",
             f"  Domain:    {domain_str}",
         ]
 

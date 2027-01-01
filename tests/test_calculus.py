@@ -695,7 +695,7 @@ class TestSubIntervalIntegrateApprox:
         def f(x, _): return x[0]
         cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
         cheb.build(verbose=False)
-        with pytest.raises(ValueError, match="lo=.*> hi="):
+        with pytest.raises(ValueError, match="lo <= hi"):
             cheb.integrate(bounds=(0.5, -0.5))
 
     def test_bounds_length_mismatch_raises(self):
@@ -764,6 +764,15 @@ class TestSubIntervalIntegrateSpline:
         result = sp.integrate(bounds=(0.0, 1.0))
         expected = 0.5  # int_0^1 x dx = 0.5
         assert abs(result - expected) < 1e-10, f"Expected {expected}, got {result}"
+
+    def test_2d_partial_zero_width(self):
+        """Equal bounds over one axis give a spline that is zero everywhere."""
+        spline = ChebyshevSpline(
+            lambda x, _: abs(x[0]) + x[1] + 2, 2, [[-1, 1]] * 2, [4, 4], knots=[[0.0], []]
+        )
+        spline.build(verbose=False)
+        result = spline.integrate(dims=[0], bounds=[(0.5, 0.5)])
+        assert result.eval([0.3], [0]) == 0
 
     def test_2d_partial_sub_interval(self):
         """2D spline: integrate dim 0 on sub-interval with knot."""

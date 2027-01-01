@@ -161,13 +161,13 @@ class TestEvalMethods:
 class TestSerialization:
     """Tests for save/load round-trip on ChebyshevApproximation."""
 
-    TEST_POINTS = [
+    TEST_POINTS = (
         [0.1, 0.3, 1.7],
         [-0.5, 0.0, 2.5],
         [0.9, -0.9, 1.1],
         [0.0, 0.0, 2.0],
         [-0.3, 0.7, 2.9],
-    ]
+    )
 
     def test_save_load_roundtrip(self, cheb_sin_3d, tmp_path):
         path = tmp_path / "cheb.pkl"
@@ -436,17 +436,6 @@ class TestCoverageGaps:
         with pytest.raises(TypeError, match="ChebyshevApproximation"):
             ChebyshevApproximation.load(path)
 
-    def test_derivative_order_3_raises(self):
-        """barycentric_derivative_analytical with order>2 should raise."""
-        from pychebyshev.barycentric import barycentric_derivative_analytical
-
-        nodes = np.array([0.0, 1.0])
-        values = np.array([0.0, 1.0])
-        weights = np.array([1.0, -1.0])
-        diff_matrix = np.array([[0.0, 1.0], [-1.0, 0.0]])
-        with pytest.raises(ValueError, match="not supported"):
-            barycentric_derivative_analytical(0.5, nodes, values, weights, diff_matrix, order=3)
-
     def test_high_dim_str_truncation(self):
         """__str__() for 7D+ should truncate nodes and domain display."""
         def f(x, _):
@@ -514,6 +503,28 @@ class TestVectorizedEvalBatchDerivativeHoist:
             for p in points
         ])
         np.testing.assert_array_almost_equal(batch, per_point, decimal=12)
+
+    @pytest.mark.parametrize("order", [[0, 0, 0], [0, 1, 2]])
+    def test_batch_matches_single_points_on_and_off_nodes(self, order):
+        """Enough points for several chunks, some of them on nodes."""
+        rng = np.random.default_rng(0)
+        shape = (40, 50, 3)
+        cheb = ChebyshevApproximation.from_values(
+            rng.random(shape), 3, [[-1, 1], [0, 2], [5, 6]], list(shape)
+        )
+        points = rng.uniform([-1, 0, 5], [1, 2, 6], (7000, 3))
+        points[::3, 0] = cheb.nodes[0][7]
+        points[::5, 2] = cheb.nodes[2][0]
+        batch = cheb.vectorized_eval_batch(points, order)
+        picked = [*range(15), *range(6900, 7000)]
+        single = np.array([cheb.vectorized_eval(points[i], order) for i in picked])
+        scale = np.abs(batch).max()
+        np.testing.assert_allclose(batch[picked], single, rtol=0, atol=1e-14 * scale)
+        on_grid = np.array(np.meshgrid(*cheb.nodes, indexing="ij")).reshape(3, -1).T
+        assert np.array_equal(
+            cheb.vectorized_eval_batch(on_grid, [0, 0, 0]), cheb.tensor_values.ravel()
+        )
+        assert cheb.vectorized_eval_batch(np.empty((0, 3)), order).shape == (0,)
 
     def test_batch_eval_2d_with_derivative(self):
         """2D function, mixed derivative — batch matches per-point."""

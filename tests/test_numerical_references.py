@@ -1,5 +1,7 @@
 """Closed-form checks independent of the other implementation."""
 
+import math
+
 import pytest
 
 from pychebyshev import (
@@ -48,6 +50,20 @@ def test_piecewise_step_has_between_piece_variance():
     assert result["total_order"][0] == pytest.approx(1)
 
 
+@pytest.mark.parametrize("weight", [1e-7, 1e-9])
+@pytest.mark.parametrize(("knots", "variance"), [([], 1 / 8), ([0.5], 3 / 32)])
+def test_weak_input_keeps_its_total_sensitivity(weight, knots, variance):
+    # Var(Y) = 1/8 on [0, 1]. With a knot at 1/2 it is 1/32 within and 1/16 between the halves.
+    s = ChebyshevSpline(
+        lambda x, _: math.sin(x[0]) + weight * x[1], 2, [[0, 1]] * 2, [8, 8], [[], knots]
+    )
+    s.build(verbose=False)
+    result = s.sobol_indices()
+    expected = weight**2 * variance / result["variance"]
+    assert result["total_order"][1] == pytest.approx(expected, rel=1e-6, abs=0)
+    assert all(result["first_order"][d] <= result["total_order"][d] <= 1 for d in (0, 1))
+
+
 def test_cross_build_survives_unfolding_larger_than_int64():
     # 8^21 columns on the first bond. All unfoldings are rank one.
     tt = ChebyshevTT(lambda x, _: 1 + x[0], 22, [[-1, 1]] * 22, [8] * 22, max_rank=1)
@@ -72,8 +88,11 @@ def test_spline_gate_with_unequal_pieces_and_node_counts():
     assert result["total_order"] == pytest.approx({0: 1, 1: 0.75}, abs=1e-12)
 
 
-def test_constant_spline_has_zero_variance():
-    s = ChebyshevSpline(lambda x, _: 1e8, 1, [[-1, 1]], [5], [[0.25]])
+@pytest.mark.parametrize(
+    "constant", [lambda x, _: 1e8, lambda x, _: math.sin(3 * x[0]) ** 2 + math.cos(3 * x[0]) ** 2]
+)
+def test_constant_spline_has_zero_variance(constant):
+    s = ChebyshevSpline(constant, 1, [[-1, 1]], [12], [[0.25]])
     s.build(verbose=False)
     assert s.sobol_indices() == {
         "variance": 0,

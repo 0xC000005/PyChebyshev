@@ -2,7 +2,9 @@
 
 import itertools
 import math
+import warnings
 
+import numpy as np
 import pytest
 
 from pychebyshev import ChebyshevTT
@@ -41,18 +43,31 @@ def test_small_improvement_that_meets_tolerance_is_kept():
 
 
 def test_separate_sample_can_reject_an_apparent_success():
-    # Only the upper right corner is nonzero. Seed 0 misses it during selection.
     tt = ChebyshevTT(
-        lambda x, _: float(min(x) > 0.95), 2, [[-1, 1]] * 2, [9, 9], max_rank=1
+        lambda x, _: 1 / (1 + sum(x) ** 2), 3, [[-1, 1]] * 3, [9] * 3,
+        max_rank=20, max_sweeps=1, tolerance=1e-8,
     )
-    tt.build(seed=0, verbose=False)
+    with pytest.warns(RuntimeWarning, match="verification_failed"):
+        tt.build(seed=20, verbose=False)
     report = tt.cross_diagnostics
     assert report.stop_reason == "verification_failed"
     assert report.selection_count == report.verification_count == 32
-    assert report.selection_error == 0
-    assert report.verification_error == pytest.approx(1)
+    assert report.selection_error < 1e-14
+    assert 1e-5 < report.verification_error < 1e-2
     tt.build(method="svd", verbose=False)
     assert tt.cross_diagnostics is None
+
+
+def test_rejected_success_uses_the_remaining_sweeps():
+    # Only the upper right corner is nonzero. Seed 0 misses it during selection.
+    tt = ChebyshevTT(
+        lambda x, _: float(min(x) > 0.95), 2, [[-1, 1]] * 2, [9, 9], max_rank=2
+    )
+    tt.build(seed=0, verbose=False)
+    corner = math.cos(math.pi / 18)
+    assert tt.eval([corner, corner]) == pytest.approx(1, abs=1e-12)
+    # 64 of the 81 grid points guide selection. The other 17 verify the fit.
+    assert tt.cross_diagnostics == ("tolerance", 0, 64, 0, 17)
 
 
 @pytest.mark.parametrize("sweeps, reason", [(1, "sweep_limit"), (10, "stagnation")])
@@ -65,6 +80,47 @@ def test_rank_cap_prevents_convergence(sweeps, reason):
         max_rank=1,
         max_sweeps=sweeps,
     )
-    tt.build(seed=0, verbose=False)
+    with pytest.warns(RuntimeWarning, match=f"{reason}.*without meeting tolerance 1.00e-06") as caught:
+        tt.build(seed=0, verbose=False)
+    assert caught[0].filename == __file__
     assert tt.cross_diagnostics.stop_reason == reason
     assert tt.cross_diagnostics.selection_error > tt.tolerance
+
+
+def test_rank_cap_warns_in_svd_and_from_values():
+    def ridge(x, _):
+        return math.exp(-6 * (x[0] - x[1]) ** 2)
+
+    n, domain = [9, 9], [[-1, 1]] * 2
+    full = ChebyshevTT(ridge, 2, domain, n)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        full.build(method="svd", verbose=False)
+        ChebyshevTT.from_values(full.to_dense(), 2, domain, n)
+        ChebyshevTT.from_values(np.zeros(n), 2, domain, n, max_rank=1)
+    capped = ChebyshevTT(ridge, 2, domain, n, max_rank=3)
+    for build in (
+        lambda: capped.build(method="svd", verbose=False),
+        lambda: ChebyshevTT.from_values(full.to_dense(), 2, domain, n, max_rank=3),
+    ):
+        with pytest.warns(RuntimeWarning, match="max_rank=3 without meeting tolerance 1.00e-06") as caught:
+            build()
+        assert [w.filename for w in caught] == [__file__]
+
+
+def test_auto_order_warns_only_about_the_model_it_returns():
+    def pairs(x, _):
+        return math.exp(x[0] * x[2] + x[1] * x[3])
+
+    def build(max_rank):
+        return ChebyshevTT.with_auto_order(pairs, 4, [[-1, 1]] * 4, [6] * 4, max_rank=max_rank)
+
+    given = ChebyshevTT(pairs, 4, [[-1, 1]] * 4, [6] * 4, max_rank=8)
+    with pytest.warns(RuntimeWarning):
+        given.build(verbose=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert build(8).cross_diagnostics.stop_reason == "tolerance"
+    with pytest.warns(RuntimeWarning, match="without meeting tolerance") as caught:
+        build(2)
+    assert [w.filename for w in caught] == [__file__]

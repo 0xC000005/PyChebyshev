@@ -1426,7 +1426,7 @@ dev = [
 requires-dist = [
     { name = "matplotlib", marker = "extra == 'viz'", specifier = ">=3.5" },
     { name = "numpy", specifier = ">=2.0" },
-    { name = "scipy", specifier = ">=1.12" },
+    { name = "scipy", specifier = ">=1.13" },
     { name = "tqdm", marker = "extra == 'viz'", specifier = ">=4.60" },
 ]
 provides-extras = ["viz"]

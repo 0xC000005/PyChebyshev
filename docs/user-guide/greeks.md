@@ -63,16 +63,16 @@ This provides **exact derivatives of the interpolating polynomial**. Because the
 differentiation matrix computes derivatives of the degree-$n$ polynomial $p(x)$
 exactly (within machine precision), and $p(x)$ converges spectrally to $f(x)$,
 the derivative $p'(x)$ also converges spectrally to $f'(x)$
-(Trefethen 2013, Ch. 11).
+(Trefethen 2013, Ch. 21).
 
 See [Berrut & Trefethen (2004)](https://people.maths.ox.ac.uk/trefethen/barycentric.pdf)
 for the derivation of the differentiation matrix formulas. For the full theory of
 spectral differentiation, see Trefethen (2013), *Approximation Theory and Approximation
-Practice*, SIAM, Chapter 11.
+Practice*, SIAM, Chapter 21.
 
 !!! note "Tensor Train derivatives"
-    `ChebyshevTT` differentiates the Chebyshev basis analytically, up to order 2
-    per dimension, without forming the full tensor. Accuracy depends on the node
+    `ChebyshevTT` differentiates the Chebyshev basis analytically, up to
+    `max_derivative_order` per dimension, without forming the full tensor. Accuracy depends on the node
     counts and rank error. See
     [Tensor Train: Derivatives](tensor-train.md#derivatives).
 
@@ -85,4 +85,4 @@ Errors depend on the derivative and the evaluation point. In the [dense 5D bench
 - Berrut, J.-P. & Trefethen, L. N. (2004). "Barycentric Lagrange Interpolation."
   *SIAM Review* 46(3):501--517.
 - Trefethen, L. N. (2013). *Approximation Theory and Approximation Practice.*
-  SIAM. Chapter 11.
+  SIAM. Chapter 21.

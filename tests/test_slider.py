@@ -310,13 +310,13 @@ class TestBlackScholesSliding:
 class TestSliderSerialization:
     """Tests for save/load round-trip on ChebyshevSlider."""
 
-    TEST_POINTS = [
+    TEST_POINTS = (
         [0.5, -0.3, 1.7],
         [-0.8, 0.6, 2.5],
         [0.0, 0.0, 2.0],
         [0.9, -0.9, 1.1],
         [-0.3, 0.7, 2.9],
-    ]
+    )
 
     @pytest.fixture
     def slider_sin_3d(self):

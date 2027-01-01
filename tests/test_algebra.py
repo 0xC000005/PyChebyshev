@@ -204,7 +204,7 @@ class TestSplineArithmetic:
     """Tests for ChebyshevSpline arithmetic operators."""
 
     # Test points in both pieces (x < 0 and x > 0) within [-1, 1] domain
-    SPLINE_PTS = [-0.8, -0.5, -0.2, 0.2, 0.5, 0.8]
+    SPLINE_PTS = (-0.8, -0.5, -0.2, 0.2, 0.5, 0.8)
 
     def test_add_values(self, algebra_spline_f, algebra_spline_g):
         c = algebra_spline_f + algebra_spline_g
@@ -486,7 +486,8 @@ class TestEdgeCases:
             assert abs(v1 - v2) < 1e-15
 
     def test_double_neg(self, algebra_cheb_f):
-        c = -(-algebra_cheb_f)
+        negated = -algebra_cheb_f
+        c = -negated
         for p in TEST_POINTS_2D:
             v1 = algebra_cheb_f.vectorized_eval(p, [0, 0])
             v2 = c.vectorized_eval(p, [0, 0])

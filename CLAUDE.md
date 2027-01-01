@@ -140,7 +140,7 @@ MkDocs + Material theme, deployed to GitHub Pages. KaTeX for math rendering, mkd
 ## Key Technical Constraints
 
 - **Python >=3.11**: Uses `from __future__ import annotations` for modern type hints.
-- **Core deps are only numpy and scipy**: pytest, matplotlib, blackscholes etc. belong in dev/optional groups only.
+- **Core deps are only numpy and scipy**: pytest, matplotlib etc. belong in dev/optional groups only.
 - **README images must use absolute GitHub URLs**: PyPI renders README but can't serve local files. Use `https://raw.githubusercontent.com/0xC000005/PyChebyshev/main/...` for all `<img src>`.
 - **Version in one place**: `src/pychebyshev/_version.py`; `pyproject.toml` reads it at build time.
 

@@ -5,11 +5,12 @@ from __future__ import annotations
 import math
 import os
 import tempfile
+import warnings
 
 import numpy as np
 import pytest
 
-from pychebyshev import ChebyshevApproximation, ChebyshevSpline
+from pychebyshev import ChebyshevApproximation, ChebyshevSpline, ChebyshevTT
 
 # ======================================================================
 # Helper: build via both paths and compare
@@ -246,15 +247,15 @@ class TestFromValuesApprox:
         def f(x, _): return math.sin(x[0])
         a, b = _build_both_ways_approx(f, 1, [[-1, 1]], [15])
         points = [[0.1], [0.5], [0.9]]
-        ra = a.vectorized_eval_multi(points, [[0]])
-        rb = b.vectorized_eval_multi(points, [[0]])
+        ra = a.vectorized_eval_batch(points, [0])
+        rb = b.vectorized_eval_batch(points, [0])
         np.testing.assert_array_equal(ra, rb)
 
     def test_multi_eval(self):
         def f(x, _): return math.sin(x[0])
         a, b = _build_both_ways_approx(f, 1, [[-1, 1]], [15])
-        ra = a.vectorized_eval_multi([[0.5]], [[0], [1]])
-        rb = b.vectorized_eval_multi([[0.5]], [[0], [1]])
+        ra = a.vectorized_eval_multi([0.5], [[0], [1]])
+        rb = b.vectorized_eval_multi([0.5], [[0], [1]])
         np.testing.assert_array_equal(ra, rb)
 
     def test_end_to_end_workflow(self):
@@ -449,7 +450,6 @@ class TestFromValuesSpline:
     def test_no_knots_matches_approx(self):
         """Spline with no knots ≈ ChebyshevApproximation."""
         def f(x, _): return math.sin(x[0])
-        info_sp = ChebyshevSpline.nodes(1, [[-1, 1]], [15], [[]])
         info_ap = ChebyshevApproximation.nodes(1, [[-1, 1]], [15])
 
         vals = np.sin(info_ap["full_grid"][:, 0]).reshape(info_ap["shape"])
@@ -461,7 +461,6 @@ class TestFromValuesSpline:
 
     def test_build_on_from_values_raises(self):
         """build() on a from_values spline raises RuntimeError."""
-        info = ChebyshevSpline.nodes(1, [[-1, 1]], [10], [[0.0]])
         piece_values = [np.ones((10,)), np.ones((10,))]
         sp = ChebyshevSpline.from_values(piece_values, 1, [[-1, 1]], [10], [[0.0]])
         with pytest.raises(RuntimeError, match="no function assigned"):
@@ -469,7 +468,6 @@ class TestFromValuesSpline:
 
     def test_str_output(self):
         """__str__ shows 'built' for from_values spline."""
-        info = ChebyshevSpline.nodes(1, [[-1, 1]], [10], [[0.0]])
         piece_values = [np.ones((10,)), np.ones((10,))]
         sp = ChebyshevSpline.from_values(piece_values, 1, [[-1, 1]], [10], [[0.0]])
         s = str(sp)
@@ -589,14 +587,14 @@ class TestEdgeCases:
     def test_domain_lo_ge_hi_raises_approx(self):
         """from_values rejects domain with lo >= hi."""
         values = np.ones((5,))
-        with pytest.raises(ValueError, match="lo=.*must be strictly less than hi"):
+        with pytest.raises(ValueError, match="lo < hi"):
             ChebyshevApproximation.from_values(values, 1, [[1, 1]], [5])
-        with pytest.raises(ValueError, match="lo=.*must be strictly less than hi"):
+        with pytest.raises(ValueError, match="lo < hi"):
             ChebyshevApproximation.from_values(values, 1, [[2, 1]], [5])
 
     def test_domain_lo_ge_hi_raises_spline_nodes(self):
         """Spline nodes() rejects domain with lo >= hi."""
-        with pytest.raises(ValueError, match="lo=.*must be strictly less than hi"):
+        with pytest.raises(ValueError, match="lo < hi"):
             ChebyshevSpline.nodes(1, [[1, 1]], [10], [[]])
 
     def test_duplicate_knots_raises(self):
@@ -639,3 +637,17 @@ class TestEdgeCases:
                 [np.ones((10,)), np.ones((8,))],  # second piece wrong shape
                 1, [[-1, 1]], [10], [[0.0]],
             )
+
+
+def test_tt_from_values_allows_ten_ranks_on_a_small_grid():
+    def f(x, _=None):
+        return np.exp(0.5 * (x[0] * x[2] + x[1] * x[3]))
+
+    domain, n_nodes = [[0, 1]] * 4, [5] * 4
+    axes = ChebyshevApproximation.nodes(4, domain, n_nodes)["nodes_per_dim"]
+    values = f(np.meshgrid(*axes, indexing="ij"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        tt = ChebyshevTT.from_values(values, 4, domain, n_nodes)
+    point = [0.9, 0.8, 0.95, 0.85]
+    assert tt.eval(point) == pytest.approx(f(point), abs=1e-5)

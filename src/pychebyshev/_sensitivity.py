@@ -57,97 +57,6 @@ def _compute_chebyshev_coefficients(
     return coeffs
 
 
-def _chebyshev_norm_squared(degree: int) -> float:
-    """⟨T_n, T_n⟩ for Chebyshev T_n under weight ω(x) = 1/(π sqrt(1-x²))."""
-    return 1.0 if degree == 0 else 0.5
-
-
-def _multi_index_norm_squared(alpha) -> float:
-    """Multi-D inner product = product of per-dim norms squared."""
-    result = 1.0
-    for d in alpha:
-        result *= _chebyshev_norm_squared(int(d))
-    return result
-
-
-def _compute_sobol_from_coeffs(
-    coeffs: np.ndarray, num_dimensions: int
-) -> dict:
-    """Compute first-order and total-order Sobol indices from a tensor of
-    Chebyshev coefficients.
-
-    Parameters
-    ----------
-    coeffs : np.ndarray
-        Shape (n_0, ..., n_{d-1}). coeffs[α] = c_α for multi-index α.
-    num_dimensions : int
-
-    Returns
-    -------
-    dict
-        {"first_order": {dim: index}, "total_order": {dim: index}, "variance": float}
-    """
-    coeffs = np.asarray(coeffs, dtype=np.float64)
-    if not np.isfinite(coeffs).all():
-        raise ValueError(
-            "coefficients contain NaN or Inf; sobol_indices() requires finite "
-            "spectral coefficients"
-        )
-    if num_dimensions == 1:
-        coeffs = coeffs.reshape(-1)
-        first_order = {0: 0.0}
-        total_order = {0: 0.0}
-        variance = 0.0
-        for i in range(1, len(coeffs)):
-            energy = coeffs[i] * coeffs[i] * _chebyshev_norm_squared(i)
-            variance += energy
-        if variance <= _NOISE_FLOOR * coeffs[0] ** 2:
-            variance = 0.0
-        else:
-            first_order[0] = 1.0
-            total_order[0] = 1.0
-        return {
-            "first_order": first_order,
-            "total_order": total_order,
-            "variance": float(variance),
-        }
-
-    first_order_energy = {d: 0.0 for d in range(num_dimensions)}
-    total_order_energy = {d: 0.0 for d in range(num_dimensions)}
-    variance = 0.0
-
-    for idx in np.ndindex(*coeffs.shape):
-        if all(i == 0 for i in idx):
-            continue
-        c = coeffs[idx]
-        if c == 0:
-            continue
-        energy = float(c * c * _multi_index_norm_squared(idx))
-        variance += energy
-        nonzero_dims = [d for d, deg in enumerate(idx) if deg > 0]
-        if len(nonzero_dims) == 1:
-            first_order_energy[nonzero_dims[0]] += energy
-        for d in nonzero_dims:
-            total_order_energy[d] += energy
-
-    if variance <= _NOISE_FLOOR * coeffs.flat[0] ** 2:
-        return {
-            "first_order": {d: 0.0 for d in range(num_dimensions)},
-            "total_order": {d: 0.0 for d in range(num_dimensions)},
-            "variance": 0.0,
-        }
-
-    return {
-        "first_order": {
-            d: first_order_energy[d] / variance for d in range(num_dimensions)
-        },
-        "total_order": {
-            d: total_order_energy[d] / variance for d in range(num_dimensions)
-        },
-        "variance": variance,
-    }
-
-
 def _piecewise_sobol(pieces, shape):
     """Conditional energies for independent, length-weighted local Chebyshev laws."""
     ndim = len(shape)
@@ -174,25 +83,45 @@ def _piecewise_sobol(pieces, shape):
         c.flat[0] -= mean
     # Centering only the constant mode retains both within- and between-piece energy.
     energy = math.fsum(v * np.sum(c * c) for _, v, c in blocks)
+    if energy <= _NOISE_FLOOR * mass * (offset + mean) ** 2:
+        energy = 0.0
 
-    def conditional_energy(keep):
-        # Integrating out an axis selects its constant mode. Average across
-        # the omitted intervals *before* squaring the projected coefficients.
+    def constant_modes(keep):
+        # Integrating out an axis selects its constant mode. Group the pieces that
+        # differ only in the omitted intervals.
         groups = {}
         selection = tuple(slice(None) if d in keep else 0 for d in range(ndim))
         for index, volume, c in blocks:
             key = tuple(index[d] for d in keep)
             groups.setdefault(key, []).append((volume, c[selection]))
 
-        result = 0.0
-        for group in groups.values():
-            # Adaptive pieces can have different degrees on a shared interval.
-            size = tuple(max(p.shape[i] for _, p in group) for i in range(len(keep)))
-            projected = np.zeros(size)
+        return groups.values()
+
+    def average(group):
+        # Adaptive pieces can have different degrees on a shared interval.
+        size = tuple(map(max, zip(*(p.shape for _, p in group), strict=True)))
+        projected = np.zeros(size)
+        for volume, p in group:
+            projected[tuple(slice(n) for n in p.shape)] += volume * p
+        mass = math.fsum(v for v, _ in group)
+        return mass, projected / mass
+
+    def first_energy(d):
+        return sum(
+            mass * np.sum(mean**2) for mass, mean in map(average, constant_modes((d,)))
+        )
+
+    def total_energy(d):
+        # Everything that averaging over axis d removes: its nonconstant modes and
+        # the differences between its intervals. Subtracting energies would lose weak inputs.
+        result = sum(v * np.sum(np.moveaxis(c, d, 0)[1:] ** 2) for _, v, c in blocks)
+        for group in constant_modes(tuple(i for i in range(ndim) if i != d)):
+            _, mean = average(group)
             for volume, p in group:
-                projected[tuple(slice(n) for n in p.shape)] += volume * p
-            result += np.sum(projected**2) / math.fsum(v for v, _ in group)
-        return float(result)
+                change = mean.copy()
+                change[tuple(slice(n) for n in p.shape)] -= p
+                result += volume * np.sum(change**2)
+        return result
 
     first = dict.fromkeys(range(ndim), 0.0)
     total = first.copy()
@@ -201,18 +130,16 @@ def _piecewise_sobol(pieces, shape):
         first[0] = total[0] = float(energy > 0)
     elif energy > 0:
         for d in range(ndim):
-            first[d] = conditional_energy((d,)) / energy
-            others = tuple(i for i in range(ndim) if i != d)
-            total[d] = max(0.0, 1 - conditional_energy(others) / energy)
+            # Rounding can break first <= total <= 1 by one unit in the last place.
+            total[d] = min(1.0, float(total_energy(d) / energy))
+            first[d] = min(total[d], float(first_energy(d) / energy))
     return {"first_order": first, "total_order": total, "variance": energy / mass}
 
 
 def _compute_sobol_from_tt_cores(cores: list) -> dict:
     """Compute first-order + total-order Sobol indices from TT coefficient cores.
 
-    Mathematically equivalent to ``_compute_sobol_from_coeffs`` applied to the
-    dense coefficient tensor, but contracts through TT cores in coefficient
-    space without materializing the dense grid.
+    Gives the same result as the dense grid without forming it.
 
     Parameters
     ----------
@@ -224,7 +151,6 @@ def _compute_sobol_from_tt_cores(cores: list) -> dict:
     Returns
     -------
     dict
-        Same shape as ``_compute_sobol_from_coeffs``:
         ``{"first_order": {d: index}, "total_order": {d: index}, "variance": float}``
         where keys are storage-frame dim indices (0..len(cores)-1).
     """

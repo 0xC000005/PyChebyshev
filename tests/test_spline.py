@@ -526,6 +526,24 @@ class TestBatchEvalDerivatives:
         results = spline_abs_1d.eval_batch(pts, [0])
         np.testing.assert_allclose(results, [0.0, 0.5, 0.5], atol=1e-10)
 
+    def test_derivatives_at_a_knot(self):
+        """Every method refuses the kinked axis and uses the right-hand piece for the other."""
+        spline = ChebyshevSpline(
+            lambda x, _: (x[0] - 1) * x[1] if x[0] < 1 else 5 * x[1] ** 2,
+            2, [[0, 2], [0, 1]], [3, 3], [[1.0], []],
+        )
+        spline.build(verbose=False)
+        methods = (
+            lambda order: spline.eval([1.0, 0.5], order),
+            lambda order: spline.eval_multi([1.0, 0.5], [[0, 0], order])[1],
+            lambda order: spline.eval_batch([[0.5, 0.5], [1.0, 0.5]], order)[1],
+        )
+        for evaluate in methods:
+            assert evaluate([0, 1]) == pytest.approx(5.0, abs=1e-13)
+            for order in ([1, 0], [1, 1]):
+                with pytest.raises(ValueError, match=r"not defined at knot x\[0\]=1.0"):
+                    evaluate(order)
+
 
 class TestDomainBoundary:
     def test_eval_at_left_boundary(self, spline_abs_1d):
@@ -752,3 +770,13 @@ class TestNestedNNodes:
         )
         assert sp._built is False
         assert sp.total_build_evals == 0
+
+
+@pytest.mark.parametrize("left, right, expected", [(-1, 2, [100]), (3, -1, [100]), (1, 2, [])])
+def test_roots_at_a_jump(left, right, expected):
+    def f(x, _):
+        return (left if x[0] < 100 else right) * (1 + x[1])
+
+    spline = ChebyshevSpline(f, 2, [[80, 120], [0, 1]], [5, 3], [[100], []])
+    spline.build(verbose=False)
+    assert spline.roots(dim=0, fixed={1: 0.4}).tolist() == expected

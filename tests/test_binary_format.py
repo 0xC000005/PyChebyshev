@@ -250,7 +250,7 @@ class TestApproxWriteRead:
         _binary._write_u32_array(buf, np.array([3], dtype=np.uint32))
         _binary._write_f64_array(buf, np.zeros(3))
         buf.seek(0)
-        with pytest.raises(ValueError, match="lo .* must be"):
+        with pytest.raises(ValueError, match="lo < hi"):
             _binary.read_approx(buf)
 
     def test_read_approx_rejects_zero_n_nodes(self):
@@ -732,7 +732,45 @@ class TestCorruption:
         _binary._write_u32_array(buf, np.array([3], dtype=np.uint32))
         _binary._write_f64_array(buf, np.zeros(3))
         buf.seek(0)
-        with pytest.raises(ValueError, match="must be < hi"):
+        with pytest.raises(ValueError, match="lo < hi"):
+            _binary.read_approx(buf)
+
+    @pytest.mark.parametrize("kind", ["approx", "spline"])
+    @pytest.mark.parametrize("bounds", [(np.nan, 1.0), (0.0, np.inf)])
+    def test_nonfinite_domain(self, kind, bounds):
+        tag = {"approx": _binary.CLASS_TAG_APPROX, "spline": _binary.CLASS_TAG_SPLINE}[kind]
+        buf = io.BytesIO()
+        _binary._write_header(buf, tag)
+        buf.write(struct.pack("<I2dI", 1, *bounds, 2))
+        if kind == "spline":
+            buf.write(struct.pack("<II", 0, 1))  # no knots, one piece
+        buf.write(struct.pack("<2d", 1.0, 1.0))
+        buf.seek(0)
+        with pytest.raises(ValueError, match="finite bounds"):
+            getattr(_binary, f"read_{kind}")(buf)
+
+    def test_node_counts_larger_than_the_file(self, tmp_path):
+        from pychebyshev import ChebyshevApproximation
+        d = 61  # 2**61 samples
+        path = tmp_path / "huge.pcb"
+        with open(path, "wb") as f:
+            _binary._write_header(f, _binary.CLASS_TAG_APPROX)
+            f.write(struct.pack(f"<I{2 * d}d{d}I", d, *[0.0] * d, *[1.0] * d, *[2] * d))
+        with pytest.raises(ValueError, match="unexpected EOF"):
+            ChebyshevApproximation.load(path)
+
+    def test_count_is_checked_before_reading(self):
+        class Stream(io.BytesIO):
+            def read(self, size=-1):
+                if size > len(self.getbuffer()):
+                    raise MemoryError
+                return super().read(size)
+
+        buf = Stream()
+        _binary._write_header(buf, _binary.CLASS_TAG_APPROX)
+        buf.write(struct.pack("<I2dI", 1, 0.0, 1.0, 2**32 - 1))
+        buf.seek(0)
+        with pytest.raises(ValueError, match="unexpected EOF"):
             _binary.read_approx(buf)
 
     def test_zero_n_nodes(self):
@@ -867,7 +905,7 @@ class TestCrossFeature:
             from pychebyshev import ChebyshevApproximation
             loaded = ChebyshevApproximation.load(path)
             assert np.array_equal(loaded.tensor_values, cheb_bs_5d.tensor_values)
-            pt = [100.0, 0.05, 1.0, 0.2, 100.0]
+            pt = [100.0, 100.0, 1.0, 0.2, 0.05]
             assert abs(cheb_bs_5d.eval(pt, [0]*5) - loaded.eval(pt, [0]*5)) < 1e-10
 
     def test_n_nodes_minimum_round_trips(self, tmp_path):

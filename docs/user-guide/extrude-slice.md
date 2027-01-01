@@ -127,7 +127,7 @@ $\sum_j v \cdot \ell_j(x^*) = v \cdot 1 = v$.
 
 !!! note "Book reference"
     Extrusion and slicing of Chebyshev Tensors is described in Section 24.2.1,
-    Listing 24.15 (slice) and Listing 24.16 (extrude) of Ruiz & Zeron (2021),
+    Listing 24.15 (slice) and Listing 24.16 (extrude) of Ruiz & Zeron (2022),
     *Machine Learning for Risk Calculations*, Wiley Finance.
 
 ## Quick Start
@@ -337,7 +337,7 @@ When slicing a slider, two cases arise:
 
 - Berrut, J.-P. & Trefethen, L. N. (2004). "Barycentric Lagrange Interpolation."
   *SIAM Review* 46(3):501--517.
-- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
+- Ruiz, I. & Zeron, M. (2022). *Machine Learning for Risk Calculations.*
   Wiley Finance. Section 24.2.1.
 - Trefethen, L. N. (2013). *Approximation Theory and Approximation Practice.*
   SIAM. Chapter 8.

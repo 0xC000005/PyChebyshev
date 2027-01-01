@@ -91,7 +91,9 @@ Available on all four classes.
   `slice()`, or `integrate()` along a dim.
 - `get_constructor_type()` returns the class name.
 - `get_used_ns()` returns the per-dim node count list. For
-  `ChebyshevSpline`, the nested vs flat shape per dim is preserved.
+  `ChebyshevSpline`, the nested vs flat shape per dim is preserved. An automatic
+  spline returns one list of counts per piece after `build()`, such as
+  `[[12, 3], [48, 3]]` for two pieces.
 
 ## Factory-derived interpolants
 
@@ -180,8 +182,7 @@ cheb.set_original_function_values(values)
 result = cheb.eval([0.3, -0.4], [0, 0])
 ```
 
-This is the in-place analog of the `from_values()` factory. Bit-identical
-results in both paths.
+This is the in-place form of `from_values()`.
 
 ## Optional typed helpers
 

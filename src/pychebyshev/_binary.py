@@ -1,4 +1,4 @@
-"""Portable .pcb binary serialization format (v0.14).
+"""Portable .pcb binary serialization format.
 
 This is a private module. Public access is via
 ``ChebyshevApproximation.save/load`` and ``ChebyshevSpline.save/load`` with
@@ -98,6 +98,18 @@ def _read_u32(f: BinaryIO) -> int:
     return struct.unpack("<I", raw)[0]
 
 
+def _read_exact(f: BinaryIO, nbytes: int, what: str) -> bytes:
+    """Read ``nbytes`` bytes. Check the size first, because a bad count can be huge."""
+    start = f.tell()
+    available = f.seek(0, os.SEEK_END) - start
+    f.seek(start)
+    if nbytes > available:
+        raise ValueError(
+            f"unexpected EOF reading {what} (wanted {nbytes} bytes, got {available})"
+        )
+    return f.read(nbytes)
+
+
 def _write_u32_array(f: BinaryIO, arr) -> None:
     """Write a 1-D array as little-endian uint32 values.
 
@@ -116,13 +128,7 @@ def _write_u32_array(f: BinaryIO, arr) -> None:
 
 def _read_u32_array(f: BinaryIO, count: int) -> np.ndarray:
     """Read ``count`` little-endian uint32 values into a 1-D ndarray."""
-    nbytes = count * 4
-    raw = f.read(nbytes)
-    if len(raw) != nbytes:
-        raise ValueError(
-            f"unexpected EOF reading uint32 array (wanted {nbytes} bytes, "
-            f"got {len(raw)})"
-        )
+    raw = _read_exact(f, count * 4, "uint32 array")
     return np.frombuffer(raw, dtype="<u4").astype(np.uint32, copy=True)
 
 
@@ -146,13 +152,7 @@ def _write_f64_array(f: BinaryIO, arr) -> None:
 
 def _read_f64_array(f: BinaryIO, count: int) -> np.ndarray:
     """Read ``count`` little-endian f64 values into a 1-D ndarray (copy)."""
-    nbytes = count * 8
-    raw = f.read(nbytes)
-    if len(raw) != nbytes:
-        raise ValueError(
-            f"unexpected EOF reading f64 array (wanted {nbytes} bytes, "
-            f"got {len(raw)})"
-        )
+    raw = _read_exact(f, count * 8, "f64 array")
     return np.frombuffer(raw, dtype="<f8").astype(np.float64, copy=True)
 
 
@@ -177,7 +177,7 @@ def _read_header(f: BinaryIO) -> int:
         )
     if raw[:4] != MAGIC:
         raise ValueError("not a PyChebyshev binary file (bad magic)")
-    major, minor = struct.unpack("<BB", raw[4:6])
+    major, _ = struct.unpack("<BB", raw[4:6])
     if major != MAJOR:
         raise ValueError(
             f"unsupported .pcb major version {major} "
@@ -263,7 +263,7 @@ def read_approx(f: BinaryIO):
     weights, differentiation matrices, and the eval cache are recomputed
     consistently with every other code path.
     """
-    from pychebyshev import ChebyshevApproximation
+    from pychebyshev.barycentric import ChebyshevApproximation, _validate_domain
 
     tag = _read_header(f)
     if tag != CLASS_TAG_APPROX:
@@ -279,11 +279,7 @@ def read_approx(f: BinaryIO):
     domain_lo = _read_f64_array(f, count=d)
     domain_hi = _read_f64_array(f, count=d)
     domain = [[float(domain_lo[i]), float(domain_hi[i])] for i in range(d)]
-    for i, (lo, hi) in enumerate(domain):
-        if lo >= hi:
-            raise ValueError(
-                f"domain[{i}]: lo ({lo}) must be < hi ({hi})"
-            )
+    _validate_domain(domain)
 
     n_nodes_arr = _read_u32_array(f, count=d)
     n_nodes = [int(n) for n in n_nodes_arr]
@@ -376,6 +372,7 @@ def read_spline(f: BinaryIO):
     Reconstructs via ``ChebyshevSpline.from_values``.
     """
     from pychebyshev import ChebyshevSpline
+    from pychebyshev.barycentric import _validate_domain
 
     tag = _read_header(f)
     if tag != CLASS_TAG_SPLINE:
@@ -391,9 +388,7 @@ def read_spline(f: BinaryIO):
     domain_lo = _read_f64_array(f, count=d)
     domain_hi = _read_f64_array(f, count=d)
     domain = [[float(domain_lo[i]), float(domain_hi[i])] for i in range(d)]
-    for i, (lo, hi) in enumerate(domain):
-        if lo >= hi:
-            raise ValueError(f"domain[{i}]: lo ({lo}) must be < hi ({hi})")
+    _validate_domain(domain)
 
     n_nodes_arr = _read_u32_array(f, count=d)
     n_nodes = [int(n) for n in n_nodes_arr]

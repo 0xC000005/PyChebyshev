@@ -37,11 +37,10 @@ Within PyChebyshev, multiple evaluation paths exist:
 
 | Method | Price Only | Price + 5 Greeks | Notes |
 |--------|-----------|------------------|-------|
-| `eval()` | ~45 ms | ~270 ms | Python loops, full validation |
 | `vectorized_eval()` | 0.065 ms | 0.39 ms | **Recommended** — BLAS GEMV |
 | `vectorized_eval_multi()` | — | 0.29 ms | Shared weights across derivatives |
 
-`vectorized_eval()` is the recommended default. Use `vectorized_eval_multi()` when computing multiple derivatives at the same point.
+`vectorized_eval()` is the recommended default, and `eval()` is the same thing. Use `vectorized_eval_multi()` when computing multiple derivatives at the same point.
 
 ## Tensor Train (TT) vs MoCaX Extend
 
@@ -49,7 +48,7 @@ The PyChebyshev column comes from [`compare_tensor_train.py`](https://github.com
 at commit `606015b`, run on Python 3.13
 with 11 nodes per dimension, rank cap 15, cross seed 42 and dividend yield
 0.02. The [quick start](user-guide/tensor-train.md#quick-start) uses zero
-dividends and has a different evaluation count. The MoCaX column records
+dividends and a looser tolerance, so its evaluation count differs. The MoCaX column records
 an earlier run with a random subgrid. Its budget and timing environment
 differ, so these figures do not establish a speedup at equal cost.
 

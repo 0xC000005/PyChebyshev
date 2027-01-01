@@ -77,6 +77,19 @@ f64[prod(n_nodes)]  tensor_values                    C-order
 recomputed from `(domain, n_nodes)` on load (they are pure functions of
 those primitives).
 
+`tensor_values` are the function values at the first-kind Chebyshev nodes in
+**ascending** order. Axis $i$ has these nodes, for $k = 0, \dots, n_i - 1$:
+
+$$
+x_k = \frac{a_i + b_i}{2} - \frac{b_i - a_i}{2} \cos\left(\frac{(2k + 1)\pi}{2 n_i}\right)
+$$
+
+The usual formula, with a plus sign, runs from high to low. A reader that uses it
+mirrors every axis without any error.
+
+Valid files have $d \ge 1$, finite bounds with $a_i < b_i$, $n_i \ge 1$ and
+finite values.
+
 ### `ChebyshevSpline` body (`class_tag = 2`)
 
 ```
@@ -92,6 +105,13 @@ uint32     num_pieces                                P = prod(k_i + 1)
 for p in 0..P-1:
     f64[prod(n_nodes)]     tensor_values_p           C-order
 ```
+
+The knots of one dimension are finite, strictly ascending and strictly inside
+`(a_i, b_i)`. Together with the two bounds they split axis `i` into `k_i + 1`
+intervals, numbered from low to high. A piece covers one interval per axis and has
+its own ascending nodes, computed from the bounds of those intervals. The last
+axis varies fastest in the piece order. PyChebyshev evaluates a point on a knot
+with the piece on its right.
 
 ### Versioning policy
 
@@ -137,14 +157,14 @@ make
 # 0.69999999999999996
 ```
 
-The same IEEE-754 double Python returns (`repr` truncates trailing digits):
+Python prints fewer digits:
 
 ```python
 cheb.eval([0.3, 0.4], [0, 0])  # 0.7
 ```
 
-The two strings render the same `float64` value `0x3fe6666666666666`. The
-C reader prints with `%.17g`, Python with `repr` — they agree bit-for-bit.
+Both strings stand for the same `float64` here. At other points the two
+can differ in the last digits, because they round in a different order.
 
 ### Spline worked example: `|x|` on `[-1, 1]`
 
@@ -188,8 +208,11 @@ The format is small enough to implement in an afternoon:
 3. Read class tag; dispatch.
 4. For class 1: read `uint32 d`, then `d × f64` for `lo`, `d × f64` for `hi`,
    `d × uint32` for `n_nodes`, then `prod(n_nodes) × f64` for tensor values.
-5. To evaluate, generate Chebyshev first-kind nodes per dim, compute
+   Check `prod(n_nodes)` against the bytes left in the file before you allocate.
+5. To evaluate, generate the ascending Chebyshev nodes per dim, compute
    barycentric weights from node positions, evaluate by dim-by-dim collapse.
+   Multiply each node difference by `4 / (b - a)` in the weights. The factor
+   cancels, and the products stay in range on any domain.
 
 `examples/binary_reader/reader.c` is the reference. It is intentionally
 minimal: ~240 lines, stdlib + `libm` only.

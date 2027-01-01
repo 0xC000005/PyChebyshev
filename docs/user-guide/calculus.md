@@ -15,10 +15,10 @@ The key insight is that the Chebyshev interpolant *is* a polynomial, and
 polynomial integrals, roots, and extrema can be computed exactly from
 the expansion coefficients -- no additional function evaluations needed.
 
-In quantitative finance, this enables computing expected exposures
-($\mathbb{E}[\max(V, 0)]$ via integration), finding break-even levels
-(roots of $V - K$), and locating worst-case scenarios (optimization) --
-all from a single pre-built proxy, without calling the pricing engine again.
+For a pricing proxy, roots of $V - K$ are break-even levels and the minimum is the
+worst case in the domain, both without calling the pricing engine again. An expected
+exposure $\mathbb{E}[\max(V, 0)]$ is not a plain integral of the proxy: it needs the
+probability density of the risk factors, and $\max$ adds a kink at $V = 0$.
 
 !!! tip "Cross-reference"
     See [Chebyshev Algebra](algebra.md) for combining interpolants and
@@ -319,6 +319,10 @@ constructs this colleague matrix and computes eigenvalues via LAPACK QR.
 Complex and out-of-domain roots are filtered out, and the remaining real
 roots are mapped from $[-1, 1]$ to the physical domain $[a, b]$.
 
+Roots where the function touches zero without crossing it can be missed, or
+returned as two close values. For example, `roots()` can find nothing for
+$(x - 0.3)^2$. Use `minimize()` or `maximize()` to check for such roots.
+
 For multi-dimensional interpolants, the interpolant is first sliced to 1-D
 using the existing `slice()` infrastructure (see
 [Extrusion & Slicing](extrude-slice.md)), then rootfinding proceeds on the
@@ -421,7 +425,8 @@ All three calculus operations are supported on `ChebyshevSpline`:
   sub-domains). Partial integration sums piece contributions along the
   integrated dimension and returns a lower-dimensional spline.
 - **Roots**: finds roots in each piece independently, then merges and
-  deduplicates at knot boundaries.
+  deduplicates at knot boundaries. A knot where the function jumps to the
+  opposite sign is also reported, although the function is never zero there.
 - **Optimization**: computes per-piece extrema and returns the global
   minimum or maximum across all pieces.
 
@@ -499,7 +504,7 @@ matrices, and barycentric evaluation.
 
 1. Waldvogel, J. (2006), "Fast Construction of the Fejér and
    Clenshaw--Curtis Quadrature Rules", *BIT Numerical Mathematics*
-   46(2):195--202.
+   46(1):195--202.
 
 2. Trefethen, L.N. (2013), *Approximation Theory and Approximation
    Practice*, SIAM, Chapters 18--21.

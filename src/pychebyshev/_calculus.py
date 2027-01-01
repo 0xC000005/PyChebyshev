@@ -3,7 +3,7 @@
 References
 ----------
 - Waldvogel (2006), "Fast Construction of the Fejér and Clenshaw–Curtis
-  Quadrature Rules", BIT Numerical Mathematics 46(2):195–202.
+  Quadrature Rules", BIT Numerical Mathematics 46(1):195–202.
 - Trefethen (2013), "Approximation Theory and Approximation Practice",
   SIAM, Chapters 18–21.
 - Good (1961), "The colleague matrix, a Chebyshev analogue of the companion
@@ -97,7 +97,7 @@ def _compute_sub_interval_weights(n: int, t_lo: float,
     References
     ----------
     Waldvogel (2006), "Fast Construction of the Fejér and Clenshaw–Curtis
-    Quadrature Rules", BIT Numer. Math. 46(2):195–202.
+    Quadrature Rules", BIT Numer. Math. 46(1):195–202.
 
     Trefethen (2013), "Approximation Theory and Approximation Practice",
     SIAM, Chapter 19 — Chebyshev polynomial antiderivatives.
@@ -189,8 +189,8 @@ def _normalize_bounds(dims, bounds, domain, dim_labels=None):
             continue
         lo, hi = bd
         label = dim_labels[i] if dim_labels is not None else dims[i]
-        if lo > hi:
-            raise ValueError(f"bounds lo={lo} > hi={hi} for dim {label}")
+        if not lo <= hi:
+            raise ValueError(f"bounds ({lo}, {hi}) must satisfy lo <= hi for dim {label}")
         d = dims[i]
         dom_lo, dom_hi = domain[d]
         if lo < dom_lo - 1e-14 or hi > dom_hi + 1e-14:
@@ -240,7 +240,7 @@ def _roots_1d(values: np.ndarray, domain: tuple) -> np.ndarray:
 
     # Map from [-1, 1] to [a, b]
     a, b = domain
-    physical = 0.5 * (a + b) + 0.5 * (b - a) * np.array(real_roots)
+    physical = np.clip(0.5 * (a + b) + 0.5 * (b - a) * np.array(real_roots), a, b)
 
     # Sort and deduplicate (tolerance for near-identical roots)
     physical = np.sort(physical)
@@ -344,7 +344,7 @@ def _validate_calculus_args(ndim, dim, fixed, domain):
     slice_params = []
     for d, v in fixed.items():
         lo, hi = domain[d]
-        if v < lo or v > hi:
+        if not lo <= v <= hi:
             raise ValueError(
                 f"Fixed value {v} for dim {d} outside domain [{lo}, {hi}]"
             )

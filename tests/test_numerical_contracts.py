@@ -220,7 +220,12 @@ def test_invalid_adaptive_configurations(kind, counts, threshold, cap):
 def test_narrow_or_translated_intervals_cannot_hide_a_grid_change():
     from pychebyshev._algebra import _same_domain
 
-    for a, b in [([0, 1e-12], [2e-12, 3e-12]), ([1e9, 1e9 + 1], [1e9 + 2, 1e9 + 3])]:
+    for a, b in [
+        ([0, 1e-12], [2e-12, 3e-12]),
+        ([1e9, 1e9 + 1], [1e9 + 2, 1e9 + 3]),
+        ([100, 101], [100.00000005, 101]),
+        ([1e6, 1e6 + 1e-8], [1e6 + 1e-9, 1e6 + 1.1e-8]),
+    ]:
         assert not _same_domain([a], [b])
         assert not _same_domain([b], [a])
 

@@ -23,7 +23,7 @@ $$
 \|f - p_N\|_\infty \sim \mathcal{O}(N^{-k})
 $$
 
-for a $C^{k-1}$ function (Trefethen 2013, Ch. 6). The classic example
+for a $C^{k-1}$ function (Trefethen 2013, Ch. 7). The classic example
 is $f(x) = |x|$ on $[-1, 1]$: even at $N = 100$ nodes, the supremum
 error stays near $10^{-2}$.
 
@@ -187,7 +187,7 @@ release.
 ## References
 
 - Trefethen, L. N. (2013). *Approximation Theory and Approximation
-  Practice.* SIAM. Chapters 6 and 8.
-- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk
+  Practice.* SIAM. Chapters 7 and 8.
+- Ruiz, I. & Zeron, M. (2022). *Machine Learning for Risk
   Calculations.* Wiley Finance. Section 3.8.
 - MoCaX Intelligence 4.3.1 manual, `MocaxSpecialPoints` class reference.

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import FrozenInstanceError
 
 import numpy as np
 import pytest
@@ -578,13 +579,13 @@ class TestTypedHelpers:
     def test_domain_dataclass_is_frozen(self):
         from pychebyshev import Domain
         d = Domain([(0.0, 1.0), (-1.0, 1.0)])
-        with pytest.raises(Exception):  # FrozenInstanceError
+        with pytest.raises(FrozenInstanceError):
             d.bounds = []
 
     def test_ns_dataclass_is_frozen(self):
         from pychebyshev import Ns
         n = Ns([10, 12])
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             n.counts = []
 
     def test_approximation_accepts_typed_domain(self):
@@ -782,7 +783,7 @@ class TestSplineSetValuesPaths:
     def test_spline_set_values_length_mismatch_rejected(self):
         """Passing wrong number of piece arrays must raise ValueError."""
         deferred = ChebyshevSpline(
-            None, 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8, 8],
+            None, 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8],
             defer_build=True,
         )
         # Spline has 2 pieces; pass 1 array
@@ -794,7 +795,7 @@ class TestSplineSetValuesPaths:
         def f(x, _):
             return abs(x[0])
 
-        spl = ChebyshevSpline(f, 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8, 8])
+        spl = ChebyshevSpline(f, 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8])
         spl.build(verbose=False)
         with pytest.raises(RuntimeError, match="already constructed|defer_build"):
             spl.set_original_function_values([np.zeros(8), np.zeros(8)])

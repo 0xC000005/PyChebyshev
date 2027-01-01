@@ -356,7 +356,7 @@ class TestCoverageGaps:
     def test_derivative_order_3_raises(self, tt_sin_3d):
         """Derivative order > 2 should raise ValueError."""
         pt = [0.5, 0.3, 0.1]
-        with pytest.raises(ValueError, match="not supported"):
+        with pytest.raises(ValueError, match="out of range"):
             tt_sin_3d.eval_multi(pt, [[3, 0, 0]])
 
     def test_load_wrong_type_raises(self, tmp_path):
@@ -663,7 +663,7 @@ class TestInnerProductAcrossMethods:
 
         domain = [(-1.0, 1.0), (-1.0, 1.0)]
         n_nodes = [10, 10]
-        kwargs = dict(tolerance=1e-6, max_rank=8)
+        kwargs = {"tolerance": 1e-6, "max_rank": 8}
         tt_svd = ChebyshevTT(f, 2, domain, n_nodes, **kwargs)
         tt_cross = ChebyshevTT(g, 2, domain, n_nodes, **kwargs)
         tt_svd.build(verbose=False, method="svd", seed=0)
@@ -689,8 +689,7 @@ class TestInnerProductAcrossMethods:
 
 
 class TestSobolFromTTCores:
-    """v0.21.1: _compute_sobol_from_tt_cores must produce identical Sobol
-    indices to _compute_sobol_from_coeffs on the dense coefficient tensor."""
+    """The indices from the cores match those of the dense model."""
 
     def test_separable_2d(self):
         """Separable f(x, y) = x + y -- equal main-effect indices ~50/50."""
@@ -748,3 +747,25 @@ class TestSobolFromTTCores:
         for key in ["first_order", "total_order"]:
             for d in idx[key]:
                 assert abs(idx[key][d] - ref[key][d]) < 1e-8
+
+
+def _svd_tt(function, n, max_rank, tolerance=1e-12):
+    tt = ChebyshevTT(
+        function, len(n), [[-1, 1]] * len(n), n, max_rank=max_rank, tolerance=tolerance
+    )
+    tt.build(verbose=False, method="svd")
+    return tt
+
+
+def test_arithmetic_keeps_the_rank_cap_given_to_reorder():
+    tt = _svd_tt(lambda x, _: (1 + 0.7 * x[0] * x[1]) * (1 + 0.4 * x[2] * x[3]), [3] * 4, 2)
+    reordered = tt.reorder([0, 2, 1, 3], max_rank=4)
+    for same in (reordered + 0 * reordered, reordered - 0 * reordered, (reordered + reordered) / 2):
+        assert same.eval([-1.0] * 4) == pytest.approx(2.38, rel=1e-12)
+
+
+def test_addition_keeps_small_terms_in_either_order():
+    large = _svd_tt(lambda x, _: 1e7, [3, 3], 3, tolerance=1e-6)
+    small = _svd_tt(lambda x, _: x[0] * x[1], [3, 3], 3)
+    for total in (large + small, small + large):
+        assert total.eval_multi([1.0, 1.0], [[1, 1]])[0] == pytest.approx(1.0, rel=1e-6)

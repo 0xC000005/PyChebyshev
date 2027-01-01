@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import math
+import os
+import time
 
 import numpy as np
 import pytest
@@ -12,6 +14,7 @@ from pychebyshev import (
     ChebyshevSpline,
     ChebyshevTT,
 )
+from pychebyshev._parallel import _evaluate_in_parallel
 from pychebyshev._progress import _maybe_progress
 
 # ============================================================================
@@ -48,6 +51,13 @@ def _t3_f_with_ad(x, ad):
     return ad["k"] * x[0]
 
 
+def _slow_end(x, _):
+    if x[0] < 600:
+        return 0
+    time.sleep(0.002)
+    return os.getpid()
+
+
 class TestParallelBuildApproximation:
     def test_parallel_matches_sequential(self):
         seq = ChebyshevApproximation(_t3_f_simple, 2, [[-1, 1], [-1, 1]], [10, 10])
@@ -57,6 +67,10 @@ class TestParallelBuildApproximation:
         )
         par.build(verbose=False)
         np.testing.assert_allclose(seq.tensor_values, par.tensor_values, rtol=1e-12)
+
+    def test_workers_share_slow_neighbours(self):
+        workers = _evaluate_in_parallel(_slow_end, [[i] for i in range(640)], None, 2)
+        assert len(set(workers[600:])) == 2
 
     def test_n_workers_minus_one_uses_cpu_count(self):
         cheb = ChebyshevApproximation(
@@ -412,6 +426,18 @@ class TestPlot2DContour:
         ax = cheb.plot_2d_contour(n_points=20, n_levels=10)
         assert ax is not None
 
+    def test_plot_2d_contour_opens_no_extra_figure(self, matplotlib_or_skip):
+        import matplotlib.pyplot as plt
+        from matplotlib.figure import Figure
+
+        cheb = ChebyshevApproximation(_t7_f_2d, 2, [[-1, 1], [-1, 1]], [4, 4])
+        cheb.build(verbose=False)
+        before = plt.get_fignums()
+        figure = Figure()
+        cheb.plot_2d_contour(ax=figure.subplots(), n_points=5)
+        assert plt.get_fignums() == before
+        assert len(figure.axes) == 2  # the plot and its colour bar
+
     def test_plot_2d_contour_n_levels_kwarg(self, matplotlib_or_skip):
         cheb = ChebyshevApproximation(_t7_f_2d, 2, [[-1, 1], [-1, 1]], [8, 8])
         cheb.build(verbose=False)
@@ -530,3 +556,21 @@ class TestCrossFeatures:
 
 def _t8_f_with_ad(x, ad):
     return ad["k"] * x[0]
+
+
+def test_parallel_points_are_sent_in_chunks(monkeypatch):
+    from pychebyshev import _parallel
+
+    sizes = []
+
+    class Pool(_parallel.ProcessPoolExecutor):
+        def map(self, fn, points, chunksize=1):
+            sizes.append(chunksize)
+            return map(fn, points)
+
+    monkeypatch.setattr(_parallel, "ProcessPoolExecutor", Pool)
+    for count in (3, 1000):
+        points = [[float(i)] for i in range(count)]
+        result = _parallel._evaluate_in_parallel(lambda x, _: 2 * x[0], points, None, 2)
+        assert result.tolist() == [2.0 * i for i in range(count)]
+    assert sizes == [1, 15]

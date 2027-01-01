@@ -199,3 +199,29 @@ def test_auto_knots_ignores_lines_edges_and_moving_kinks():
     )
     assert moving.knots == [[], []]
     assert len(calls) < 6_000
+
+
+def test_evaluation_points_follow_the_dense_layout_after_a_reorder():
+    def f(x, _):
+        return x[0] + 10 * x[1] + 100 * x[2]
+
+    domain, n_nodes = [[-1, 1], [0, 2], [3, 4]], [2, 3, 4]
+    tt = built(ChebyshevTT(f, 3, domain, n_nodes)).reorder([2, 0, 1])
+    points = tt.get_evaluation_points()
+    values = np.array([f(x, None) for x in points])
+    np.testing.assert_allclose(tt.to_dense().ravel(), values, rtol=1e-13)
+    copy = ChebyshevTT.from_values(values.reshape(n_nodes), 3, domain, n_nodes)
+    assert copy.eval([0.1, 0.2, 3.3]) == pytest.approx(332.1, abs=1e-10)
+
+
+def test_orthogonalizing_updates_the_ranks():
+    tt = built(ChebyshevTT(coupled, 4, [[-1, 1]] * 4, [6, 7, 8, 9]), method="svd")
+    tt = tt.slice((0, 0.3))
+    before = tt.tt_ranks
+    estimate = tt.error_estimate()
+    tt.orth_left(2)
+    tt.orth_right(0)
+    ranks = [1] + [core.shape[2] for core in tt._coeff_cores]
+    assert ranks != before
+    assert tt.tt_ranks == ranks
+    assert tt.error_estimate() == pytest.approx(estimate, rel=1e-10)
