@@ -873,8 +873,7 @@ class ChebyshevTT(_Interpolant):
     >>> import math
     >>> def f(x):
     ...     return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
-    >>> tt = ChebyshevTT(f, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11])
-    >>> tt.build(verbose=False, seed=0)
+    >>> tt = ChebyshevTT(f, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11]).build(seed=0)
     >>> round(float(tt.eval([0.5, 0.3, 0.1])), 4)
     0.8748
     """
@@ -913,10 +912,11 @@ class ChebyshevTT(_Interpolant):
 
     def build(
         self,
-        verbose: bool | int = True,
+        *,
+        verbose: bool | int = False,
         seed: int | None = 0,
         method: str = "cross",
-    ) -> None:
+    ) -> ChebyshevTT:
         """Build TT approximation and convert to Chebyshev coefficient cores.
 
         The build process has three stages:
@@ -941,7 +941,7 @@ class ChebyshevTT(_Interpolant):
         verbose : bool or int, optional
             If True or 1, print build progress. If 2, also show a tqdm
             progress bar on the sweep loop (requires ``pychebyshev[viz]``).
-            Default is True.
+            Default is False.
         seed : int or None, optional
             Random seed for TT-Cross. Ignored when ``method='svd'``.
             The default, 0, makes builds repeatable. ``None`` starts at random.
@@ -952,6 +952,11 @@ class ChebyshevTT(_Interpolant):
             via truncated SVD -- only feasible for moderate dimensions
             ($d \\leq 6$) but useful for validation.
 
+        Returns
+        -------
+        ChebyshevTT
+            This model, so that you can write ``tt = ChebyshevTT(...).build()``.
+
         Warns
         -----
         RuntimeWarning
@@ -960,6 +965,7 @@ class ChebyshevTT(_Interpolant):
         warning = self._build(verbose, seed, method)
         if warning:
             warnings.warn(warning, RuntimeWarning, stacklevel=2)
+        return self
 
     def _build(self, verbose, seed, method="cross"):
         """Build, and return a message if the result misses the tolerance."""

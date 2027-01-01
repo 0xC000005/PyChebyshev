@@ -195,8 +195,7 @@ class ChebyshevSpline(_Interpolant):
     >>> import math
     >>> def f(x):
     ...     return abs(x[0])
-    >>> sp = ChebyshevSpline(f, [[-1, 1]], [15], [[0.0]])
-    >>> sp.build(verbose=False)
+    >>> sp = ChebyshevSpline(f, [[-1, 1]], [15], [[0.0]]).build()
     >>> round(sp.eval([0.5], [0]), 10)
     0.5
     >>> round(sp.eval([-0.3], [0]), 10)
@@ -375,7 +374,7 @@ class ChebyshevSpline(_Interpolant):
         self.built = True
         self.function = None
 
-    def build(self, verbose: bool | int = True) -> None:
+    def build(self, *, verbose: bool | int = False) -> ChebyshevSpline:
         """Build all pieces by evaluating the function on each sub-domain.
 
         Each piece is an independent ``ChebyshevApproximation`` built
@@ -385,7 +384,12 @@ class ChebyshevSpline(_Interpolant):
         ----------
         verbose : bool or int, optional
             If True or 1, print build progress. If 2, also show a tqdm
-            progress bar (requires ``pychebyshev[viz]``). Default is True.
+            progress bar (requires ``pychebyshev[viz]``). Default is False.
+
+        Returns
+        -------
+        ChebyshevSpline
+            This model, so that you can write ``model = ChebyshevSpline(...).build()``.
         """
         if self.function is None:
             raise RuntimeError(
@@ -432,7 +436,7 @@ class ChebyshevSpline(_Interpolant):
                 max_n=self.max_n,
                 n_workers=self.n_workers,
             )
-            piece.build(verbose=False)
+            piece.build()
             pieces.append(piece)
 
             if verbose:
@@ -448,6 +452,7 @@ class ChebyshevSpline(_Interpolant):
 
         if verbose:
             print(f"Build complete in {self._build_time:.3f}s")
+        return self
 
     def _find_piece(
         self, point: PointLike
@@ -1763,5 +1768,5 @@ class ChebyshevSpline(_Interpolant):
             n_nodes=n_nodes,
             knots=knots,
         )
-        spl.build(verbose=False)
+        spl.build()
         return spl

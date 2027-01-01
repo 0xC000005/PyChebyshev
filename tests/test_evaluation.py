@@ -151,3 +151,18 @@ def test_summary_shows_the_descriptor(kind):
     assert "Descriptor" not in str(model)
     model.descriptor = "vega surface"
     assert "\n  Descriptor:  vega surface\n" in str(model)
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        ChebyshevApproximation(sum, [[0, 1]] * 2, [3, 3]),
+        ChebyshevApproximation(sum, [[0, 1]] * 2, error_threshold=1e-6),
+        ChebyshevSpline(sum, [[0, 1]] * 2, [3, 3], [[0.5], []]),
+        ChebyshevSlider(sum, [[0, 1]] * 2, [3, 3], [[0], [1]], [0, 0]),
+        ChebyshevTT(sum, [[0, 1]] * 2, [3, 3]),
+    ],
+)
+def test_build_is_silent_and_returns_the_model(model, capsys):
+    assert model.build() is model
+    assert capsys.readouterr().out == ""

@@ -75,9 +75,8 @@ class ChebyshevSlider(_Interpolant):
     ...     f, [[-1,1], [-1,1], [-1,1]], [11,11,11],
     ...     partition=[[0], [1], [2]],
     ...     pivot_point=[0.0, 0.0, 0.0],
-    ... )
-    >>> slider.build(verbose=False)
-    >>> round(slider.eval([0.5, 0.3, 0.1], [0,0,0]), 4)
+    ... ).build()
+    >>> round(slider.eval([0.5, 0.3, 0.1]), 4)
     0.8748
     """
 
@@ -118,7 +117,7 @@ class ChebyshevSlider(_Interpolant):
         self.built = False
         self._cached_error_estimate: float | None = None
 
-    def build(self, verbose: bool | int = True) -> None:
+    def build(self, *, verbose: bool | int = False) -> ChebyshevSlider:
         """Build all slides by evaluating the function at slide-specific grids.
 
         For each slide, dimensions outside the slide group are fixed at
@@ -128,7 +127,12 @@ class ChebyshevSlider(_Interpolant):
         ----------
         verbose : bool or int, optional
             If True or 1, print build progress. If 2, also show a tqdm
-            progress bar (requires ``pychebyshev[viz]``). Default is True.
+            progress bar (requires ``pychebyshev[viz]``). Default is False.
+
+        Returns
+        -------
+        ChebyshevSlider
+            This model, so that you can write ``model = ChebyshevSlider(...).build()``.
         """
         start = time.time()
 
@@ -169,7 +173,7 @@ class ChebyshevSlider(_Interpolant):
                 slide_n_nodes,
                 max_derivative_order=self.max_derivative_order,
             )
-            slide.build(verbose=False)
+            slide.build()
             slides.append(slide)
 
             if verbose:
@@ -185,6 +189,7 @@ class ChebyshevSlider(_Interpolant):
         self.slides = slides
         self._cached_error_estimate = None
         self.built = True
+        return self
 
     def _combine(self, order, evaluate):
         """Combine the slides: f(x) = f(z) + sum of [s_i(x_i) - f(z)], Eq. 7.5 in Ruiz & Zeron.

@@ -15,9 +15,8 @@ Example
 >>> from pychebyshev import ChebyshevApproximation
 >>> def f(x):
 ...     return math.sin(x[0]) + math.sin(x[1])
->>> cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11])
->>> cheb.build(verbose=False)
->>> round(cheb.eval([0.5, 0.3], [0, 0]), 4)
+>>> cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11]).build()
+>>> round(cheb.eval([0.5, 0.3]), 4)
 0.7749
 """
 

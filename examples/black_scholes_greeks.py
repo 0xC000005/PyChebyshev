@@ -21,8 +21,7 @@ cheb = ChebyshevApproximation(
     black_scholes_call,
     domain=[[80, 120], [90, 110], [0.25, 1.0], [0.15, 0.35], [0.01, 0.08]],
     n_nodes=[11, 11, 11, 11, 11],
-)
-cheb.build()
+).build()
 
 # Query point: ATM option
 point = [100, 100, 1.0, 0.25, 0.05]

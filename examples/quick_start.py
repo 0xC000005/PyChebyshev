@@ -15,13 +15,12 @@ cheb = ChebyshevApproximation(
     f,
     domain=[[-3, 3], [0, 2]],
     n_nodes=[15, 15],
-)
-cheb.build()
+).build()
 
 # Evaluate at a test point
 point = [1.0, 0.5]
 exact = f(point)
-approx = cheb.eval(point, [0, 0])
+approx = cheb.eval(point)
 
 print(f"Exact:  {exact:.10f}")
 print(f"Approx: {approx:.10f}")

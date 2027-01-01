@@ -500,9 +500,8 @@ class ChebyshevApproximation(_Interpolant):
     >>> import math
     >>> def f(x):
     ...     return math.sin(x[0]) + math.sin(x[1])
-    >>> cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11])
-    >>> cheb.build(verbose=False)
-    >>> round(float(cheb.eval([0.5, 0.3], [0, 0])), 4)
+    >>> cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11]).build()
+    >>> round(float(cheb.eval([0.5, 0.3])), 4)
     0.7749
 
     Notes
@@ -730,7 +729,7 @@ class ChebyshevApproximation(_Interpolant):
         self.tensor_values = arr.copy()
         self.function = None  # function-less interpolant
 
-    def build(self, verbose: bool | int = True) -> None:
+    def build(self, *, verbose: bool | int = False) -> ChebyshevApproximation:
         """Build the Chebyshev approximation by evaluating the function on the grid.
 
         If ``error_threshold`` was provided to ``__init__``, runs the
@@ -742,7 +741,12 @@ class ChebyshevApproximation(_Interpolant):
         ----------
         verbose : bool or int, optional
             If True or 1, print build progress. If 2, also show a tqdm
-            progress bar (requires ``pychebyshev[viz]``). Default is True.
+            progress bar (requires ``pychebyshev[viz]``). Default is False.
+
+        Returns
+        -------
+        ChebyshevApproximation
+            This model, so that you can write ``model = ChebyshevApproximation(...).build()``.
 
         Notes
         -----
@@ -779,6 +783,7 @@ class ChebyshevApproximation(_Interpolant):
                 raise
         else:
             self._build_fixed_grid(verbose=verbose)
+        return self
 
     def _validate_auto_grid(self, auto_dims):
         """Check the next grid, retaining only the worst growable axis's samples."""
@@ -852,7 +857,7 @@ class ChebyshevApproximation(_Interpolant):
         if roots[0] <= lo or roots[-1] >= hi:
             raise ValueError("Adaptive grid lacks distinct interior coordinates at double precision")
 
-    def _build_with_threshold(self, verbose: bool | int = True) -> None:
+    def _build_with_threshold(self, verbose: bool | int = False) -> None:
         """Iteratively double auto-dim Ns until error_estimate <= threshold.
 
         Refine the largest coefficient tail, then check off-grid residuals.
@@ -936,7 +941,7 @@ class ChebyshevApproximation(_Interpolant):
         self.n_evaluations = total_evals
         self.build_time = total_build_time
 
-    def _build_fixed_grid(self, verbose: bool | int = True, sampled=None) -> None:
+    def _build_fixed_grid(self, verbose: bool | int = False, sampled=None) -> None:
         """Build tensor values on the already-resolved (all-int) grid.
 
         Called by build() for fixed node counts, and by _build_with_threshold()
@@ -1293,7 +1298,7 @@ class ChebyshevApproximation(_Interpolant):
             cheb = ChebyshevApproximation(
                 self.function, self.domain, [n] * self.num_dimensions
             )
-            cheb.build(verbose=False)
+            cheb.build()
             errors.append(cheb.error_estimate())
 
         if ax is None:
@@ -1635,7 +1640,7 @@ class ChebyshevApproximation(_Interpolant):
         >>> info = ChebyshevApproximation.nodes([[0, 3.15]], [20])
         >>> vals = np.sin(info['full_grid'][:, 0]).reshape(info['shape'])
         >>> cheb = ChebyshevApproximation.from_values(vals, [[0, 3.15]])
-        >>> abs(cheb.eval([1.0], [0]) - math.sin(1.0)) < 1e-10
+        >>> abs(cheb.eval([1.0]) - math.sin(1.0)) < 1e-10
         True
         """
         values, domain, n_nodes = _own_values(values, domain)
