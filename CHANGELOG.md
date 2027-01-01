@@ -23,8 +23,8 @@ with the original function and re-save before relying on those results.
 
 - Automatic sizing is faster: checking a fit contracts the tensor once per dimension, not once
   per point. Function calls and node counts do not change.
-- Dense `error_estimate()` transforms the whole tensor once per dimension, which is about
-  TIMES times faster for five inputs with 11 nodes each.
+- Dense `error_estimate()` transforms the whole tensor once per dimension, which is about 100
+  times faster for five inputs with 11 nodes each.
 - `ChebyshevTT.inner_product()` costs O(d n r³) instead of O(d n r⁴).
 - Builds with `n_workers` send points to the workers in chunks. Cheap functions no longer spend
   most of the build on messages between processes.

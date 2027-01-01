@@ -24,8 +24,8 @@ Constraints:
 
 - `expensive_f` and `additional_data` must be picklable. Top-level functions
   and dicts of basic types work; closures over local variables don't.
-- For functions that return in microseconds, the pool overhead can exceed
-  parallelism gains — leave `n_workers=None` for cheap functions.
+- Starting the processes takes time, often longer than a quick build. Leave
+  `n_workers=None` for cheap functions.
 
 For `ChebyshevSpline`, `n_workers` propagates to every piece's underlying
 `ChebyshevApproximation` build.
