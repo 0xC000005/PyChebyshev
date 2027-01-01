@@ -389,11 +389,7 @@ class ChebyshevSpline(_Interpolant):
         ChebyshevSpline
             This model, so that you can write ``model = ChebyshevSpline(...).build()``.
         """
-        if self.function is None:
-            raise RuntimeError(
-                "Cannot build: no function assigned. "
-                "This object was created via from_values() or load()."
-            )
+        self._check_function()
         start = time.time()
         total_pieces = math.prod(map(int, self._shape))
 

@@ -963,6 +963,7 @@ class ChebyshevTT(_Interpolant):
         RuntimeWarning
             If the build misses ``tolerance``. ``max_rank`` is then often too small.
         """
+        self._check_function()
         warning = self._build(verbose, seed, method)
         if warning:
             warnings.warn(warning, RuntimeWarning, stacklevel=2)

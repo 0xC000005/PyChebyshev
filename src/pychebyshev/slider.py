@@ -132,6 +132,7 @@ class ChebyshevSlider(_Interpolant):
         ChebyshevSlider
             This model, so that you can write ``model = ChebyshevSlider(...).build()``.
         """
+        self._check_function()
         start = time.time()
 
         # Evaluate pivot value

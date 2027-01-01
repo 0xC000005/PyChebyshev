@@ -311,6 +311,13 @@ class _Interpolant:
         if not self.built:
             raise RuntimeError("Call build() first")
 
+    def _check_function(self) -> None:
+        if self.function is None:
+            raise RuntimeError(
+                "Cannot build: no function assigned. Loaded, copied and derived models "
+                "have none. Set model.function first."
+            )
+
     def _order(self, derivative_order, derivative_id):
         """Return the order that the two arguments ask for, the value if there is none."""
         if derivative_id is None:
@@ -799,11 +806,7 @@ class ChebyshevApproximation(_Interpolant):
             ``from_values()``, ``load()``, algebra, ``slice``, or
             ``extrude`` — use those factories directly).
         """
-        if self.function is None:
-            raise RuntimeError(
-                "Cannot build: no function assigned. "
-                "This object was created via from_values() or load()."
-            )
+        self._check_function()
         # Derived models have no recorded request; their counts are resolved.
         if any(n is None for n in getattr(self, "_original_n_nodes", self.n_nodes)):
             try:

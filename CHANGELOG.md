@@ -233,6 +233,8 @@ All models:
   fit. A failed automatic build leaves the model unbuilt.
 - Models made by arithmetic, slicing, extrusion or integration can be rebuilt after you assign
   `function`. They used to raise `AttributeError`.
+- `build()` on a `ChebyshevSlider` or `ChebyshevTT` without a function, such as a loaded one, raises
+  the same `RuntimeError` as on the other classes. It used to raise an unrelated `TypeError`.
 - Scaling or negating a model that is not built raises `RuntimeError`. A scaled `ChebyshevSlider`
   claimed to be built but could not be evaluated; dense models and splines failed with an
   unrelated error.

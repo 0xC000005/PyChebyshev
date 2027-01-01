@@ -221,3 +221,12 @@ def test_in_place_arithmetic_changes_the_model_and_keeps_its_ids(kind):
             model /= 2
         assert model is alias
         assert model.eval(point, derivative_id=slope) == pytest.approx(factor * expected, rel=1e-9)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_building_without_a_function_is_a_clear_error(kind):
+    copy = make(kind).clone()
+    with pytest.raises(RuntimeError, match="no function assigned"):
+        copy.build()
+    copy.function = smooth
+    assert copy.build() is copy
