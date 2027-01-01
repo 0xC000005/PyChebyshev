@@ -1215,8 +1215,7 @@ class ChebyshevTT(_Interpolant):
             Dimensions to integrate out, but not every one. Without them, the
             result is the integral over all dimensions, a number.
         bounds : list of (lo, hi), (lo, hi), or None
-            Bounds in the order of the distinct entries in ``dims``, or of all
-            dimensions without ``dims``. ``None``
+            Bounds in the order of ``dims``, or of all dimensions without ``dims``. ``None``
             means each dim's full domain. Individual ``None`` entries also
             mean full domain for that dim.
 
@@ -1232,7 +1231,7 @@ class ChebyshevTT(_Interpolant):
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If ``dims`` contains out-of-range indices or every dimension, or
+            If ``dims`` contains out-of-range or repeated indices or every dimension, or
             ``bounds`` are invalid (outside domain, lo > hi, or length mismatch).
         """
         from pychebyshev._calculus import (

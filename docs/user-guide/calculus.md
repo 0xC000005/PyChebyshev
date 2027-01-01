@@ -294,10 +294,8 @@ lower-dimensional interpolant of the **same type** (`ChebyshevApproximation`,
 **Errors**:
 
 - `RuntimeError` if `build()` has not been called
-- `ValueError` if any dimension index is out of range, if `dims` holds every dimension, or if
-  bounds are outside the domain
-
-A repeated dimension index is counted once.
+- `ValueError` if any dimension index is out of range or repeated, if `dims` holds every dimension,
+  or if bounds are outside the domain
 
 ## Rootfinding
 

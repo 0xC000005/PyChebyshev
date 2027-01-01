@@ -701,7 +701,7 @@ class ChebyshevSlider(_Interpolant):
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If any dimension index is out of range, if *dims* holds every
+            If any dimension index is out of range or repeated, if *dims* holds every
             dimension, or if bounds are outside the domain.
         """
         self._check_built()

@@ -1902,9 +1902,8 @@ class ChebyshevApproximation(_Interpolant):
         Parameters
         ----------
         dims : int, list of int, or None
-            Dimensions to integrate out, but not every one.  Without them,
-            the result is the integral over all dimensions, a number.  A
-            repeated dimension counts once.
+            Dimensions to integrate out, each once and not all of them.
+            Without them, the result is the integral over all dimensions, a number.
         bounds : tuple, list of tuple/None, or None
             Sub-interval bounds for integration.  ``None`` (default)
             integrates over the full domain of each dimension.  A single
@@ -1923,7 +1922,7 @@ class ChebyshevApproximation(_Interpolant):
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If any dimension index is out of range, if *dims* holds every
+            If any dimension index is out of range or repeated, if *dims* holds every
             dimension, or if bounds are outside the domain.
 
         References
