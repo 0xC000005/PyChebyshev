@@ -79,7 +79,7 @@ This is exponential in \(n\) -- **spectral convergence is restored**.
 
 !!! note "Book reference"
     The Chebyshev Spline technique is described in Section 3.8 of Ruiz & Zeron
-    (2021), *Machine Learning for Risk Calculations*, Wiley Finance.
+    (2022), *Machine Learning for Risk Calculations*, Wiley Finance.
 
 ## Quick Start
 
@@ -319,7 +319,7 @@ is desired.
 
 ## References
 
-- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
+- Ruiz, I. & Zeron, M. (2022). *Machine Learning for Risk Calculations.*
   Wiley Finance. Section 3.8.
 - Trefethen, L. N. (2013). *Approximation Theory and Approximation Practice.*
   SIAM. Chapters 8--9.

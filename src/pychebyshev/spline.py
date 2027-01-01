@@ -1,14 +1,14 @@
 """Piecewise Chebyshev interpolation (Chebyshev Splines).
 
 Implements the Chebyshev Spline technique from Section 3.8 of Ruiz & Zeron
-(2021), "Machine Learning for Risk Calculations". Partitions the domain at
+(2022), "Machine Learning for Risk Calculations". Partitions the domain at
 user-specified knots and builds an independent Chebyshev interpolant on each
 sub-interval.  This eliminates the Gibbs phenomenon near discontinuities or
 kinks, restoring spectral (exponential) convergence on every piece.
 
 References
 ----------
-- Ruiz & Zeron (2021), "Machine Learning for Risk Calculations",
+- Ruiz & Zeron (2022), "Machine Learning for Risk Calculations",
   Wiley Finance, Section 3.8: Chebyshev Splines
 """
 

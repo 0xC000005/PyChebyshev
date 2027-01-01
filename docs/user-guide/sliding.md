@@ -10,7 +10,7 @@ The sliding technique partitions the dimensions into small groups and builds a s
 
 ## Algorithm
 
-Given \(f: \mathbb{R}^n \to \mathbb{R}\), a pivot point \(\mathbf{z} = (z_1, \ldots, z_n)\), and a partition of dimensions into \(k\) groups (Ruiz & Zeron 2021, Ch. 7):
+Given \(f: \mathbb{R}^n \to \mathbb{R}\), a pivot point \(\mathbf{z} = (z_1, \ldots, z_n)\), and a partition of dimensions into \(k\) groups (Ruiz & Zeron 2022, Ch. 7):
 
 1. Evaluate the **pivot value** \(v = f(\mathbf{z})\).
 2. For each group \(i\), build a **slide** \(s_i\) — a Chebyshev interpolant on the group's dimensions, with all other dimensions fixed at their pivot values.
@@ -144,7 +144,7 @@ For example, take a Black-Scholes call on \(S \in [80, 120]\), \(K \in [90, 110]
 
 ## References
 
-- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
+- Ruiz, I. & Zeron, M. (2022). *Machine Learning for Risk Calculations.*
   Wiley Finance. Chapter 7.
 
 ## API Reference

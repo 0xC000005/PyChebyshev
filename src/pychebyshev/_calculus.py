@@ -3,7 +3,7 @@
 References
 ----------
 - Waldvogel (2006), "Fast Construction of the Fejér and Clenshaw–Curtis
-  Quadrature Rules", BIT Numerical Mathematics 46(2):195–202.
+  Quadrature Rules", BIT Numerical Mathematics 46(1):195–202.
 - Trefethen (2013), "Approximation Theory and Approximation Practice",
   SIAM, Chapters 18–21.
 - Good (1961), "The colleague matrix, a Chebyshev analogue of the companion
@@ -97,7 +97,7 @@ def _compute_sub_interval_weights(n: int, t_lo: float,
     References
     ----------
     Waldvogel (2006), "Fast Construction of the Fejér and Clenshaw–Curtis
-    Quadrature Rules", BIT Numer. Math. 46(2):195–202.
+    Quadrature Rules", BIT Numer. Math. 46(1):195–202.
 
     Trefethen (2013), "Approximation Theory and Approximation Practice",
     SIAM, Chapter 19 — Chebyshev polynomial antiderivatives.

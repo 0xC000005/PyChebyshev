@@ -585,7 +585,7 @@ Use sparingly: storage is `prod(n_nodes)` floats.
   Scientific Computing* 33(5):2295--2317.
 - Oseledets, I. V. & Tyrtyshnikov, E. E. (2010). "TT-cross approximation for
   multidimensional arrays." *Linear Algebra and its Applications* 432(1):70--88.
-- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
+- Ruiz, I. & Zeron, M. (2022). *Machine Learning for Risk Calculations.*
   Wiley Finance. Chapter 6.
 - Savostyanov, D. V. & Oseledets, I. V. (2011). "Fast adaptive interpolation
   of multi-dimensional arrays in tensor train format." *Proceedings of the 7th

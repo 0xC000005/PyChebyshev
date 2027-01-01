@@ -200,4 +200,4 @@ print(f"Inputs that matter: {len(important_dims)} / 5")
 
 - Rudell, R. (1993). "Dynamic variable ordering for ordered binary decision diagrams." *ICCAD*, 42–47.
 - Saltelli, A., Annoni, P., Azzini, I., et al. (2010). "Variance based sensitivity analysis of model output. Design and estimator for the total sensitivity index." *Computer Physics Communications*, 181(2), 259–270.
-- Trefethen, L. N. (2013). *Approximation Theory and Approximation Practice.* SIAM. Chapter 6.
+- Trefethen, L. N. (2013). *Approximation Theory and Approximation Practice.* SIAM. Chapter 7.

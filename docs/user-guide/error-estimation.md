@@ -77,7 +77,7 @@ errors are small, and the interpolant is well-converged.**
 !!! warning "Heuristic, not a formal bound"
 
     This estimate is an empirically reliable proxy, not a rigorous upper bound.
-    Ruiz & Zeron (2021, Section 3.4) report that they have never encountered a
+    Ruiz & Zeron (2022, Section 3.4) report that they have never encountered a
     real-world case where small trailing coefficients failed to indicate
     convergence. However, pathological functions (e.g., those with singularities
     just outside the Bernstein ellipse) could have slowly decaying coefficients
@@ -92,8 +92,8 @@ Gauss--Chebyshev nodes; see Trefethen 2013, Ch. 3):
 $$x_i = \cos\!\left(\frac{(2i - 1)\,\pi}{2n}\right), \quad i = 1, \ldots, n$$
 
 For values sampled at these $n$ nodes, the Chebyshev expansion coefficients $c_k$ can
-be recovered exactly via the **Discrete Cosine Transform (DCT-II)** (Good 1961;
-Trefethen 2013, Ch. 3).
+be recovered exactly via the **Discrete Cosine Transform (DCT-II)** (Trefethen
+2013, Ch. 3).
 
 **Why DCT-II works.** The connection comes from the orthogonality of Chebyshev
 polynomials. Evaluating $T_k(x_i)$ at the Type I nodes and exploiting the identity
@@ -105,14 +105,12 @@ In practice, the implementation:
 1. **Reverses** the node-order values (`::-1`) because `scipy.fft.dct` expects a
    specific ordering convention, while PyChebyshev stores nodes in ascending order.
 2. **Divides** by $n$ (the normalization factor for the DCT-II).
-3. **Halves** the zeroth coefficient ($c_0 \mathrel{/}= 2$) because the Chebyshev
-   series convention uses $\frac{c_0}{2} T_0(x) + c_1 T_1(x) + \cdots$, while the
-   raw DCT includes the full $c_0$.
+3. **Halves** the zeroth coefficient, so that $p(x) = \sum_k c_k T_k(x)$.
 
 ### Reference
 
 This error estimation approach follows the *ex ante* method described in
-Ruiz & Zeron, *Machine Learning for Risk Calculations*, Wiley Finance, 2021,
+Ruiz & Zeron, *Machine Learning for Risk Calculations*, Wiley Finance, 2022,
 Section 3.4. For the underlying Chebyshev coefficient theory, see Trefethen
 (2013), Chapters 3--4.
 
@@ -261,9 +259,7 @@ For full method signatures and parameter details, see:
 
 - Berrut, J.-P. & Trefethen, L. N. (2004). "Barycentric Lagrange Interpolation."
   *SIAM Review* 46(3):501--517.
-- Good, I.J. (1961). "The colleague matrix, a Chebyshev analogue of the companion
-  matrix." *The Quarterly Journal of Mathematics* 12(1):61--68.
-- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
+- Ruiz, I. & Zeron, M. (2022). *Machine Learning for Risk Calculations.*
   Wiley Finance. Section 3.4.
 - Trefethen, L. N. (2013). *Approximation Theory and Approximation Practice.*
   SIAM. Chapters 3--4.

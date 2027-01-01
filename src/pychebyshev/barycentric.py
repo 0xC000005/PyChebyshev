@@ -1194,7 +1194,7 @@ class ChebyshevApproximation:
 
         References
         ----------
-        Ruiz & Zeron (2021), Section 3.4 — Ex Ante Error Estimation.
+        Ruiz & Zeron (2022), Section 3.4 — Ex Ante Error Estimation.
         """
         n = len(values)
         # Reverse to decreasing-node order for DCT-II convention
@@ -1242,7 +1242,7 @@ class ChebyshevApproximation:
         $$\\hat{E} = \\sum_{d=1}^{D}
         \\max_{\\text{slices along } d} \\max(|c_{n_d - 2}|, |c_{n_d - 1}|)$$
 
-        This adapts the ex ante error estimation from Ruiz & Zeron (2021),
+        This adapts the ex ante error estimation from Ruiz & Zeron (2022),
         Section 3.4, which uses only the last coefficient.
 
         Returns
@@ -2049,7 +2049,7 @@ class ChebyshevApproximation:
         References
         ----------
         Waldvogel (2006), "Fast Construction of the Fejér and
-        Clenshaw–Curtis Quadrature Rules", BIT Numer. Math. 46(2):195–202.
+        Clenshaw–Curtis Quadrature Rules", BIT Numer. Math. 46(1):195–202.
         """
         if self.tensor_values is None:
             raise RuntimeError("Call build() first")

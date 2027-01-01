@@ -1,13 +1,13 @@
 """Chebyshev Sliding approximation for high-dimensional functions.
 
-Implements the Sliding Technique from Chapter 7 of Ruiz & Zeron (2021),
+Implements the Sliding Technique from Chapter 7 of Ruiz & Zeron (2022),
 "Machine Learning for Risk Calculations". Decomposes a high-dimensional
 function into a sum of low-dimensional Chebyshev interpolants (slides)
 around a pivot point.
 
 References
 ----------
-- Ruiz & Zeron (2021), "Machine Learning for Risk Calculations",
+- Ruiz & Zeron (2022), "Machine Learning for Risk Calculations",
   Wiley Finance, Chapter 7: Sliding Technique
 """
 
@@ -238,7 +238,7 @@ class ChebyshevSlider:
     ) -> float:
         """Evaluate the slider approximation at a point.
 
-        Uses Equation 7.5 from Ruiz & Zeron (2021):
+        Uses Equation 7.5 from Ruiz & Zeron (2022):
             f(x) ≈ f(z) + Σ_i [s_i(x_i) - f(z)]
 
         For derivatives, only the slide containing that dimension contributes.
@@ -349,7 +349,7 @@ class ChebyshevSlider:
 
         Returns the sum of per-slide Chebyshev error estimates.
         Each slide's error is estimated independently using the
-        Chebyshev coefficient method from Ruiz & Zeron (2021),
+        Chebyshev coefficient method from Ruiz & Zeron (2022),
         Section 3.4.
 
         Note: This captures per-slide interpolation error only.

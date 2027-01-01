@@ -66,7 +66,7 @@ For scalar multiplication: $\|cf - cp_f\|_\infty = |c| \cdot \epsilon_f$.
 
 !!! note "Book reference"
     The linearity of Chebyshev Tensor operations is described in Section 3.9 of Ruiz
-    & Zeron (2021), *Machine Learning for Risk Calculations*, Wiley Finance.
+    & Zeron (2022), *Machine Learning for Risk Calculations*, Wiley Finance.
 
 ## Quick Start
 
@@ -285,7 +285,7 @@ grid refinement step and is not supported.
 
 - Berrut, J.-P. & Trefethen, L. N. (2004). "Barycentric Lagrange Interpolation."
   *SIAM Review* 46(3):501--517.
-- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
+- Ruiz, I. & Zeron, M. (2022). *Machine Learning for Risk Calculations.*
   Wiley Finance. Section 3.9.
 
 ## Matching domains

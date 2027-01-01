@@ -251,7 +251,7 @@ there's a feature you need.
 
 Planned for v0.21 but not built:
 
-- N-D rootfinding via Möller–Stetter colleague matrices (Trefethen 2017 ch. 24)
+- N-D rootfinding via Möller–Stetter colleague matrices
   on `ChebyshevApproximation` and `ChebyshevSpline`
 - Higher-order partial derivatives on demand (currently capped at
   construction-time `max_derivative_order`)

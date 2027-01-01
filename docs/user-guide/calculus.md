@@ -500,7 +500,7 @@ matrices, and barycentric evaluation.
 
 1. Waldvogel, J. (2006), "Fast Construction of the Fejér and
    Clenshaw--Curtis Quadrature Rules", *BIT Numerical Mathematics*
-   46(2):195--202.
+   46(1):195--202.
 
 2. Trefethen, L.N. (2013), *Approximation Theory and Approximation
    Practice*, SIAM, Chapters 18--21.

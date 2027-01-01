@@ -10,7 +10,7 @@ References
 - Oseledets & Tyrtyshnikov (2010), "TT-cross approximation for
   multidimensional arrays", Linear Algebra and its Applications
 - Oseledets (2011), "Tensor-Train Decomposition", SIAM J. Sci. Comput.
-- Ruiz & Zeron (2021), "Machine Learning for Risk Calculations",
+- Ruiz & Zeron (2022), "Machine Learning for Risk Calculations",
   Wiley Finance, Chapter 6: Tensor Train Format
 - Goreinov & Tyrtyshnikov (2001), "The maximal-volume concept in
   approximation by low-rank matrices"
@@ -2042,7 +2042,7 @@ class ChebyshevTT:
         The constant term is not counted.
 
         This is an approximate analog of the ex ante error estimation
-        from Ruiz & Zeron (2021), Section 3.4, adapted for TT format.
+        from Ruiz & Zeron (2022), Section 3.4, adapted for TT format.
 
         Returns
         -------
