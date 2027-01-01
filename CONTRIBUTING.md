@@ -15,20 +15,24 @@ and explain how you obtained the expected value. For benchmark changes,
 record the dependency versions, input points and error metric. See the
 [benchmark instructions](docs/benchmarks.md).
 
-## Targeted mutation checks
+## Mutation tests
 
-On Linux, run `uv run --locked python scripts/check_mutations.py`. CI runs
-this once on Python 3.13. A clean control must pass first. Each edit in a
-temporary copy must then fail its designated numerical or file-handling
-assertion. The script stops on a surviving mutation, an outdated source
-match or a broken test run. The checkout remains untouched.
+[mutmut](https://mutmut.readthedocs.io) makes small changes to the code and checks that a test
+fails for each. On pull requests that touch the code or tests, CI runs it on algebra, calculus,
+slicing and sensitivity, and needs 80% caught. Before a release, start the Mutation Tests workflow
+by hand to run it on the whole package.
 
-If a refactor changes a source match, update the edit to reproduce the same
-fault. Favor errors with an independent expected result, such as a wrong
-mixed derivative denominator or omitted interval weights. Removing division
-by the total mass of a complete normalized partition is equivalent in exact
-arithmetic. Avoid requiring an assertion to detect rounding differences.
-These selected cases give no whole-library mutation percentage.
+```bash
+uv run --locked --group mutation mutmut run "pychebyshev._calculus.*"  # one module
+uv run --locked --group mutation mutmut results                        # the changes no test caught
+uv run --locked --group mutation mutmut show NAME
+```
+
+A change can make the code ask for a lot of memory. On Linux, run `ulimit -d 4000000` first to
+stop any process at 4 GB.
+
+A surviving change can be harmless, such as a reworded message. Add a test only when the
+result would be wrong, and work out the expected value independently of the code.
 
 ## Binary fixtures
 
