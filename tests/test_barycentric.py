@@ -120,12 +120,6 @@ class TestEvalMethods:
         v2 = cheb_bs_5d.vectorized_eval(p, [0, 0, 0, 0, 0])
         assert abs(v1 - v2) < 1e-12
 
-    def test_fast_eval_matches_eval(self, cheb_bs_5d):
-        p = [100, 100, 1.0, 0.25, 0.05]
-        v1 = cheb_bs_5d.eval(p, [0, 0, 0, 0, 0])
-        v2 = cheb_bs_5d.fast_eval(p, [0, 0, 0, 0, 0])
-        assert abs(v1 - v2) < 1e-12
-
     def test_multi_matches_single(self, cheb_bs_5d):
         p = [100, 100, 1.0, 0.25, 0.05]
         derivs = [[0,0,0,0,0], [1,0,0,0,0], [2,0,0,0,0], [0,0,0,1,0], [0,0,0,0,1]]
@@ -150,9 +144,7 @@ class TestEvalMethods:
         p = [cheb_bs_5d.nodes[d][5] for d in range(5)]
         v1 = cheb_bs_5d.eval(p, [0, 0, 0, 0, 0])
         v2 = cheb_bs_5d.vectorized_eval(p, [0, 0, 0, 0, 0])
-        v3 = cheb_bs_5d.fast_eval(p, [0, 0, 0, 0, 0])
         assert abs(v1 - v2) < 1e-12
-        assert abs(v1 - v3) < 1e-12
 
     def test_build_required(self):
         def f(x, _):
@@ -186,16 +178,6 @@ class TestSerialization:
             orig = cheb_sin_3d.vectorized_eval(pt, [0, 0, 0])
             rest = loaded.vectorized_eval(pt, [0, 0, 0])
             np.testing.assert_allclose(rest, orig, atol=0, rtol=0)
-
-    def test_fast_eval_after_load(self, cheb_sin_3d, tmp_path):
-        path = tmp_path / "cheb.pkl"
-        cheb_sin_3d.save(path)
-        loaded = ChebyshevApproximation.load(path)
-
-        for pt in self.TEST_POINTS:
-            orig = cheb_sin_3d.fast_eval(pt, [0, 0, 0])
-            rest = loaded.fast_eval(pt, [0, 0, 0])
-            np.testing.assert_allclose(rest, orig, atol=1e-12)
 
     def test_function_is_none_after_load(self, cheb_sin_3d, tmp_path):
         path = tmp_path / "cheb.pkl"

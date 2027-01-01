@@ -134,7 +134,7 @@ def test_scaling_derived_fit_leaves_parent_unchanged(operation):
     assert parent.eval([0.25, 0.5], [0, 0]) == pytest.approx(0.75)
 
 
-def test_fast_eval_overlapping_calls_use_independent_scratch():
+def test_overlapping_calls_use_independent_scratch():
     fit = make_fit("dense", lambda p, _: sum(p))
     fit.build(verbose=False)
 
@@ -142,11 +142,10 @@ def test_fast_eval_overlapping_calls_use_independent_scratch():
         # Interleave two evaluations between axis reductions without timing threads.
         def __getitem__(self, index):
             if index == 0:
-                fit.fast_eval([0.25, -0.5], [0, 0])
+                fit.vectorized_eval([0.25, -0.5], [0, 0])
             return super().__getitem__(index)
 
-    with pytest.warns(DeprecationWarning):
-        assert fit.fast_eval(Overlap([0.25, 0.5]), [0, 0]) == pytest.approx(0.75)
+    assert fit.vectorized_eval(Overlap([0.25, 0.5]), [0, 0]) == pytest.approx(0.75)
 
 
 def test_scaling_parent_leaves_unsliced_slide_unchanged():

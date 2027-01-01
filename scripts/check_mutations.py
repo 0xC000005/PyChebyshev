@@ -221,7 +221,7 @@ MUTATIONS = [
         "narrow_interval_resolves_distinct_coordinates",
     ),
     (
-        "_jit",
+        "barycentric",
         "terms = weights * (distance / diff)",
         "terms = weights / diff",
         "slice_next_to_zero_node",

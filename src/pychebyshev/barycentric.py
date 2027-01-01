@@ -24,8 +24,6 @@ from collections.abc import Callable
 import numpy as np
 from numpy.polynomial.chebyshev import chebpts1
 
-from pychebyshev._jit import barycentric_interpolate_jit, normalized_weights
-
 
 def compute_barycentric_weights(nodes: np.ndarray) -> np.ndarray:
     """Compute barycentric weights for given nodes.
@@ -96,6 +94,12 @@ def compute_differentiation_matrix(nodes: np.ndarray, weights: np.ndarray) -> np
     return c
 
 
+def _normalized_weights(diff, weights, distance):
+    """Use the nearest gap as a common factor before dividing by node gaps."""
+    terms = weights * (distance / diff)
+    return terms / terms.sum()
+
+
 def barycentric_interpolate(x: float, nodes: np.ndarray, values: np.ndarray,
                             weights: np.ndarray, skip_check: bool = False) -> float:
     """Evaluate barycentric interpolation at a single point.
@@ -118,7 +122,12 @@ def barycentric_interpolate(x: float, nodes: np.ndarray, values: np.ndarray,
     float
         Interpolated value p(x).
     """
-    return barycentric_interpolate_jit(x, nodes, values, weights, skip_check)
+    diff = x - nodes
+    nearest = np.abs(diff).argmin()
+    distance = abs(diff[nearest])
+    if not skip_check and distance == 0:
+        return float(values[nearest])
+    return float(np.dot(_normalized_weights(diff, weights, distance), values))
 
 
 def _interpolation_basis(x, nodes, weights=None):
@@ -130,7 +139,7 @@ def _interpolation_basis(x, nodes, weights=None):
         return int(nearest), None
     if weights is None:
         weights = _root_weights(nodes)
-    return None, normalized_weights(diff, weights, distance)
+    return None, _normalized_weights(diff, weights, distance)
 
 
 def barycentric_derivative_analytical(x: float, nodes: np.ndarray, values: np.ndarray,
@@ -911,22 +920,6 @@ class ChebyshevApproximation:
                             x, nodes, values_1d, weights, diff_matrix, deriv
                         )
                 current = new
-
-    def fast_eval(
-        self,
-        point: list[float],
-        derivative_order: list[int] | None = None,
-        *,
-        derivative_id: int | None = None,
-    ) -> float:
-        """Deprecated alias for :meth:`vectorized_eval`."""
-        warnings.warn(
-            "fast_eval() is deprecated and will be removed in a future version. "
-            "Use vectorized_eval() instead.",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return self.vectorized_eval(point, derivative_order, derivative_id=derivative_id)
 
     @staticmethod
     def _matmul_last_axis(current: np.ndarray, rhs: np.ndarray) -> np.ndarray:

@@ -43,6 +43,11 @@ with the original function and re-save before relying on those results.
   using the largest sampled residual on later sweeps. A fixed seed can produce
   a different fit and evaluation count than in earlier versions.
 
+### Removed
+
+- `fast_eval()` and the optional Numba support (`pychebyshev[jit]`), deprecated
+  since 0.3.0. Use `vectorized_eval()`, which takes the same arguments.
+
 ### Fixed
 
 - `ChebyshevTT.sobol_indices()` stays accurate when a function has a large constant
@@ -75,8 +80,7 @@ with the original function and re-save before relying on those results.
   spline, slider and tensor-train rebuilds retain the previous fit if sampling
   fails. TT diagnostics still describe that fit.
 - Scaling a sliced or extruded slider or an empty slice of a spline no longer
-  changes its parent. The deprecated `fast_eval()` now delegates to
-  `vectorized_eval()` so overlapping evaluations use independent storage.
+  changes its parent.
 
 - Evaluation and slicing now rescale barycentric terms near nodes. A finite
   query just beside a root could otherwise produce infinity or NaN even
