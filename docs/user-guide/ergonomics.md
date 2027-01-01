@@ -123,7 +123,8 @@ duplicated — the clone has `function = None`.
 | `get_evaluation_points()` | all four | `np.ndarray` shape `(N, num_dim)` |
 | `get_num_evaluation_points()` | all four | `int` |
 
-`get_evaluation_points()` returns the flat `(N, num_dim)` grid, one row per point.
+`get_evaluation_points()` returns the flat `(N, num_dim)` grid, one row per point. Before `build()`
+it works on tensor trains, dense models with fixed node counts and models made with `defer_build=True`.
 
 ## Static helpers
 

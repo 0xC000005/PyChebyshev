@@ -1253,7 +1253,14 @@ class ChebyshevApproximation(_Interpolant):
         -------
         int
             Total number of grid points at which ``f`` is evaluated.
+
+        Raises
+        ------
+        RuntimeError
+            If a node count is automatic and the model is not built.
         """
+        if None in self.n_nodes:
+            self._check_built()
         return math.prod(map(int, self.n_nodes))
 
     def get_evaluation_points(self) -> np.ndarray:
@@ -1266,7 +1273,14 @@ class ChebyshevApproximation(_Interpolant):
         np.ndarray
             Shape ``(N, num_dimensions)`` where ``N = prod(n_nodes)``. Points
             are listed in C-order: dim-0 outermost, dim-(d-1) innermost.
+
+        Raises
+        ------
+        RuntimeError
+            If a node count is automatic and the model is not built.
         """
+        if None in self.n_nodes:
+            self._check_built()
         grids = np.meshgrid(*self.node_arrays, indexing="ij")
         return np.stack([g.ravel() for g in grids], axis=-1).astype(np.float64)
 

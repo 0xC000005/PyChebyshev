@@ -230,3 +230,22 @@ def test_building_without_a_function_is_a_clear_error(kind):
         copy.build()
     copy.function = smooth
     assert copy.build() is copy
+
+
+@pytest.mark.parametrize("model", [
+    ChebyshevApproximation(smooth, DOMAIN, error_threshold=1e-6),
+    ChebyshevSpline(smooth, DOMAIN, COUNTS, [[0.25], [], []]),
+    ChebyshevSlider(smooth, DOMAIN, COUNTS, [[2], [0, 1]], [0, 1, 2]),
+], ids=["automatic", "spline", "slider"])
+def test_a_grid_that_does_not_exist_yet_is_a_clear_error(model):
+    with pytest.raises(RuntimeError, match=r"Call build\(\) first"):
+        model.get_evaluation_points()
+    if not isinstance(model, ChebyshevSlider):
+        with pytest.raises(RuntimeError, match=r"Call build\(\) first"):
+            model.get_num_evaluation_points()
+
+
+def test_a_deferred_spline_gives_its_grid_before_it_has_values():
+    spline = ChebyshevSpline(None, DOMAIN, COUNTS, [[0.25], [], []], defer_build=True)
+    assert spline.get_num_evaluation_points() == 2 * 9 * 7 * 5
+    assert spline.get_evaluation_points().shape == (2 * 9 * 7 * 5, 3)

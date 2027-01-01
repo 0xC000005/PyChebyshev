@@ -235,6 +235,8 @@ All models:
   `function`. They used to raise `AttributeError`.
 - `build()` on a `ChebyshevSlider` or `ChebyshevTT` without a function, such as a loaded one, raises
   the same `RuntimeError` as on the other classes. It used to raise an unrelated `TypeError`.
+- `get_evaluation_points()` and `get_num_evaluation_points()` say "Call build() first" when the grid
+  is not known yet. They used to raise unrelated errors.
 - Scaling or negating a model that is not built raises `RuntimeError`. A scaled `ChebyshevSlider`
   claimed to be built but could not be evaluated; dense models and splines failed with an
   unrelated error.

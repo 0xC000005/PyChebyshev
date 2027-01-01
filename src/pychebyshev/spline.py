@@ -679,7 +679,14 @@ class ChebyshevSpline(_Interpolant):
         -------
         int
             Total number of grid points across all pieces.
+
+        Raises
+        ------
+        RuntimeError
+            If the spline is neither built nor made with ``defer_build=True``.
         """
+        if None in self._pieces:
+            self._check_built()
         return int(
             sum(math.prod(map(int, piece.n_nodes)) for piece in self._pieces)
         )
@@ -695,7 +702,14 @@ class ChebyshevSpline(_Interpolant):
         np.ndarray
             Shape ``(N, num_dimensions)`` where ``N`` equals
             ``get_num_evaluation_points()``.
+
+        Raises
+        ------
+        RuntimeError
+            If the spline is neither built nor made with ``defer_build=True``.
         """
+        if None in self._pieces:
+            self._check_built()
         parts = [piece.get_evaluation_points() for piece in self._pieces]
         return np.concatenate(parts, axis=0)
 

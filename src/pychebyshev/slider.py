@@ -308,7 +308,13 @@ class ChebyshevSlider(_Interpolant):
         np.ndarray
             Shape ``(N, num_dimensions)`` where ``N`` equals
             ``get_num_evaluation_points()``.
+
+        Raises
+        ------
+        RuntimeError
+            If the slider has not been built.
         """
+        self._check_built()
         pivot = np.array(self.pivot_point, dtype=np.float64)
         rows = []
         for slide, group in zip(self.slides, self.partition):
