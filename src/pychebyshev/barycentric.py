@@ -454,6 +454,34 @@ class _Interpolant:
             self._derivative_orders += (order,)
         return self._derivative_orders.index(order)
 
+    def __getstate__(self) -> dict:
+        """Return picklable state, excluding the original function."""
+        from pychebyshev._version import __version__
+
+        return {**self.__dict__, "function": None, "_pychebyshev_version": __version__}
+
+    def __setstate__(self, state: dict) -> None:
+        """Restore state from a pickled dict."""
+        from pychebyshev._version import __version__
+
+        saved_version = state.pop("_pychebyshev_version", None)
+        if "num_dimensions" in state:  # Now a property, so only older versions store it.
+            raise ValueError(
+                f"This model was pickled by pychebyshev {saved_version or '(unknown version)'}, "
+                f"and {__version__} cannot read it. Build it again. Or load it with the old "
+                "version and, if it is a dense model or a spline, save it with "
+                "format='binary'. Those files still load."
+            )
+        if saved_version != __version__:
+            warnings.warn(
+                f"This object was saved with pychebyshev {saved_version}, "
+                f"but you are loading it with {__version__}. "
+                f"Evaluation results may differ if internal data layout changed.",
+                UserWarning,
+                stacklevel=2,
+            )
+        self.__dict__.update(state)
+
 
 class ChebyshevApproximation(_Interpolant):
     """Multi-dimensional Chebyshev approximation using barycentric interpolation.
@@ -1350,36 +1378,14 @@ class ChebyshevApproximation(_Interpolant):
     # ------------------------------------------------------------------
 
     def __getstate__(self) -> dict:
-        """Return picklable state, excluding the original function."""
-        from pychebyshev._version import __version__
-
-        state = self.__dict__.copy()
-        state["function"] = None
-        state["_pychebyshev_version"] = __version__
+        state = super().__getstate__()
         # Loading recomputes these from the nodes. The matrices can dwarf the samples.
         if self.weights is not None:
             state["weights"] = state["diff_matrices"] = []
         return state
 
     def __setstate__(self, state: dict) -> None:
-        """Restore state from a saved model."""
-        from pychebyshev._version import __version__
-
-        saved_version = state.pop("_pychebyshev_version", None)
-        if saved_version is not None and saved_version != __version__:
-            warnings.warn(
-                f"This object was saved with pychebyshev {saved_version}, "
-                f"but you are loading it with {__version__}. "
-                f"Evaluation results may differ if internal data layout changed.",
-                UserWarning,
-                stacklevel=2,
-            )
-
-        self.__dict__.update(state)
-        self.function = None
-
-        # Files from 0.21.1 hold unscaled weights, which overflow or underflow on
-        # some grids, so ignore any that were saved.
+        super().__setstate__(state)
         if self.weights is not None:
             self.weights, self.diff_matrices = _axis_operators(self.node_arrays)
 

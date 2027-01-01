@@ -1,6 +1,7 @@
 """The same evaluation methods on all four classes."""
 import itertools
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -191,3 +192,12 @@ def test_integrating_out_every_dimension_is_an_error(kind):
     assert half == pytest.approx(left.integrate(), rel=1e-12)
     with pytest.raises(ValueError, match=r"call integrate\(\)"):
         left.integrate(dims=0)
+
+
+@pytest.mark.parametrize("kind", ["approx", "spline", "slider", "tt"])
+def test_old_pickles_give_a_clear_error(kind):
+    cls = {"approx": ChebyshevApproximation, "spline": ChebyshevSpline,
+           "slider": ChebyshevSlider, "tt": ChebyshevTT}[kind]
+    path = Path(__file__).parent / f"fixtures/{kind}_0.21.1.pkl"
+    with pytest.raises(ValueError, match=r"pickled by pychebyshev 0\.21\.1.*Build it again"):
+        cls.load(path)

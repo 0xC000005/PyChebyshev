@@ -17,7 +17,6 @@ import math
 import os
 import pickle
 import time
-import warnings
 from collections.abc import Callable, Sequence
 
 import numpy as np
@@ -277,32 +276,6 @@ class ChebyshevSlider(_Interpolant):
     # ------------------------------------------------------------------
     # Serialization
     # ------------------------------------------------------------------
-
-    def __getstate__(self) -> dict:
-        """Return picklable state, excluding the original function."""
-        from pychebyshev._version import __version__
-
-        state = self.__dict__.copy()
-        state["function"] = None
-        state["_pychebyshev_version"] = __version__
-        return state
-
-    def __setstate__(self, state: dict) -> None:
-        """Restore state from a pickled dict."""
-        from pychebyshev._version import __version__
-
-        saved_version = state.pop("_pychebyshev_version", None)
-        if saved_version is not None and saved_version != __version__:
-            warnings.warn(
-                f"This object was saved with pychebyshev {saved_version}, "
-                f"but you are loading it with {__version__}. "
-                f"Evaluation results may differ if internal data layout changed.",
-                UserWarning,
-                stacklevel=2,
-            )
-
-        self.__dict__.update(state)
-        self.function = None
 
     def get_constructor_type(self) -> str:
         """Return the class name."""
