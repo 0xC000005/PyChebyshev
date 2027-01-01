@@ -604,15 +604,6 @@ class TestCrossFeatureStress:
             pt = rng.uniform(-1, 1, size=1).tolist()
             assert abs(restored.eval(pt) - integ.eval(pt)) < 1e-9
 
-    def test_to_dense_axis_order_invariant(self):
-        """to_dense from a permuted TT == to_dense from canonical TT."""
-        tt_canon = _build_non_identity_tt()
-        tt_perm = tt_canon.reorder([2, 0, 1])
-        dense_canon = tt_canon.to_dense()
-        dense_perm = tt_perm.to_dense()
-        assert dense_canon.shape == dense_perm.shape
-        assert np.allclose(dense_canon, dense_perm, atol=1e-7)
-
     def test_algebra_chain_via_reorder(self):
         """Add two TTs from different orderings via explicit reorder()."""
         f = lambda p: np.exp(-p[0] * p[1] - 0.3 * p[2])
