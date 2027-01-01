@@ -103,8 +103,8 @@ MUTATIONS = [
     ),
     (
         "_calculus",
-        "list(dict.fromkeys(dims))",
-        "sorted(set(dims))",
+        "else list(dims)",
+        "else sorted(dims)",
         "bounds_follow_the_dimension_permutation",
     ),
     (
