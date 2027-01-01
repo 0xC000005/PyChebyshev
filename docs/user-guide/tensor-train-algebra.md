@@ -1,0 +1,39 @@
+# Tensor Train Algebra
+
+Built `ChebyshevTT` models support an exact inner product and in-place
+orthogonalization. For `+`, `-`, `*` and `/`, see [Tensor Train](tensor-train.md).
+
+## Inner product
+
+```python
+tt_a.inner_product(tt_b)    # -> float
+```
+
+Exact core-by-core contraction. Both TTs must share the same `domain`
+and `n_nodes`; mismatches raise `ValueError`. Complexity:
+O(d · n · r_a² · r_b²) ops, O(r_a · r_b) extra memory.
+
+## Orthogonalization
+
+```python
+tt.orth_left(position=k)     # cores [0..k-1] become left-orthogonal
+tt.orth_right(position=k)    # cores [k+1..d-1] become right-orthogonal
+```
+
+In-place mutation: the represented tensor is unchanged (QR absorbs R/L
+into the neighbor core), only core canonical form shifts. This is the
+convention in TT-Toolbox, t3f, and MoCaX — it differs from the
+PyChebyshev algebra ops (`+`, `-`, `*`, `/`) which return new objects.
+
+Use orthogonalization when you need numerically stable downstream
+operations (e.g., before repeated `inner_product` calls, or when
+composing with other TT operations manually).
+
+## Caveats
+
+- `error_estimate()` is a heuristic based on the trailing
+  Chebyshev coefficients of the tensor in each dimension (the TT-format analog of
+  the standard Chebyshev truncation-error proxy, Trefethen 2013 Ch. 18).
+  It is deterministic and cheap but conservative on highly-aliased
+  functions; for tight tolerances, cross-check against a held-out
+  evaluation set.

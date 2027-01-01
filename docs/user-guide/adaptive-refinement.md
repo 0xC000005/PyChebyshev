@@ -23,13 +23,23 @@ spl = ChebyshevSpline.auto_knots(
 spl.eval([0.3], [0])  # works without you specifying knots=[[0.3]]
 ```
 
-The algorithm scans `f` per-dimension, computes second differences as a curvature
-proxy, and clusters spikes where `|d²f|` exceeds a robust threshold. It's
-heuristic — tune `threshold_factor` upward for noisy inputs, downward to catch
-subtler kinks.
+Each dimension is scanned along several lines, because a kink may not show on all
+of them. A kink is a spike in the second difference. Each spike is then narrowed
+down by scanning again around it, so the knot lands on the kink, not on the
+nearest scan point.
+
+It can still miss a kink. Check the result against points you hold out:
+
+- **Kinks that move.** Knots split a dimension at a fixed value. The kink in
+  `max(x + y, 0)` depends on both inputs, so it gets no knot. Use a change of
+  variables, such as spot divided by strike.
+- **Weak kinks.** Lower `threshold_factor` to catch kinks that are small next to the
+  function's own curvature. Raise it for noisy functions.
+- **Kinks seen on one line only.** With two or more inputs, a kink must show in the
+  same place on at least two of the five lines.
 
 - `max_knots_per_dim` — max interior knots per dimension (prevents over-segmentation)
-- `n_scan_points` — density of grid points to scan each dimension
+- `n_scan_points` — scan points per line
 - `threshold_factor` — multiplier on the mean-based threshold (`mean(|d²f|)`); default 5.0
 
 Returns a `ChebyshevSpline` with auto-discovered knots and equal nodes per piece.
@@ -69,34 +79,31 @@ even though each piece is constant. Its first- and total-order indices are one.
 
 ## Auto dim-reordering for Tensor Train
 
-`ChebyshevTT` rank depends on dimension order. `with_auto_order` tries multiple
-permutations and returns the lowest-rank result:
+`ChebyshevTT` rank depends on dimension order: inputs that interact should sit next
+to each other. `with_auto_order` searches for a better order than the one you gave:
 
 ```python
 from pychebyshev import ChebyshevTT
 
-tt = ChebyshevTT.with_auto_order(
-    f, 5, domain, n_nodes=10,
-    max_rank=10,
-    n_trials=5,
-    method="greedy_swap",   # or "random"
-)
+tt = ChebyshevTT.with_auto_order(f, 5, domain, n_nodes=[10] * 5, max_rank=10)
 tt.eval([s, k, t, r, sigma])  # original dim order — permutation is transparent
 print(tt.dim_order)            # e.g. [4, 0, 2, 1, 3]
 ```
 
-- `max_rank` — cap on TT rank during build
-- `n_trials` — number of permutations to try (cost scales linearly)
-- `method` — permutation strategy:
-  - `"greedy_swap"` — iteratively swap dimensions to reduce local rank (O(d²))
-  - `"random"` — sample random permutations (parallelizable, but may miss optimum)
+It builds your order, then moves one dimension at a time through every position and
+keeps the order with the smallest ranks (*sifting*, Rudell 1993). That search runs on the
+finished model and never calls `f`. Finally it builds the best order it found.
 
-Returns a `ChebyshevTT` with `dim_order` transparently applied, so user code
-stays in original dimension order. Internally, the TT is reordered; all TT
-methods respect the permutation transparently (see "Full TT surface" below).
-
-Cost: `n_trials` × normal TT build time. Use only when TT rank is a bottleneck
-(typically d ≥ 5) or you're unsure of the best ordering.
+- **Accuracy comes first.** A build that met `tolerance` always beats one that did not.
+  Ranks only decide between builds that both met it. If neither did, you get the one with
+  the smaller residual. Check `tt.cross_diagnostics.stop_reason`; `"tolerance"` means success.
+- **Cost.** Two full builds at most. If your order misses `tolerance`, there is also one with at
+  most four nodes per dimension and a higher rank limit. It is usually cheaper than a full
+  build, but can cost twice as much when your grid is already that small.
+- **Limits.** The search is a heuristic, so a better order can exist. If your order misses
+  `tolerance`, the search can fail on eight or more inputs that all interact. When you
+  know which inputs interact, put them next to each other yourself.
+- `n_trials` — maximum passes over the dimensions. It stops when a pass finds nothing better.
 
 ### Realigning two auto-ordered TTs with `reorder()`
 
@@ -110,13 +117,16 @@ import numpy as np
 from pychebyshev import ChebyshevTT
 
 def f(p, _):
-    return np.sin(p[0]) + p[1] ** 2 + np.cos(p[2])
+    return np.sin(p[0] * p[2]) + p[1]
+
+def g(p, _):
+    return np.sin(p[0] * p[1]) + p[2]
 
 a = ChebyshevTT.with_auto_order(
-    f, 3, [[-1, 1]] * 3, [11] * 3, tolerance=1e-8, method="greedy_swap"
+    f, 3, [[-1, 1]] * 3, [11] * 3, tolerance=1e-8
 )
 b = ChebyshevTT.with_auto_order(
-    f, 3, [[-1, 1]] * 3, [11] * 3, tolerance=1e-8, method="random", n_trials=5
+    g, 3, [[-1, 1]] * 3, [11] * 3, tolerance=1e-8
 )
 
 # a + b  →  ValueError if a.dim_order != b.dim_order
@@ -185,5 +195,6 @@ reordering are PyChebyshev-unique adaptive features as of v0.20.
 
 ## References
 
+- Rudell, R. (1993). "Dynamic variable ordering for ordered binary decision diagrams." *ICCAD*, 42–47.
 - Saltelli, A., Annoni, P., Azzini, I., et al. (2010). "Variance based sensitivity analysis of model output. Design and estimator for the total sensitivity index." *Computer Physics Communications*, 181(2), 259–270.
 - Trefethen, L. N. (2013). *Approximation Theory and Approximation Practice.* SIAM. Chapter 6.

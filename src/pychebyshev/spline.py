@@ -21,6 +21,7 @@ import pickle
 import time
 import warnings
 from collections.abc import Callable
+from functools import partial
 
 import numpy as np
 
@@ -38,6 +39,45 @@ from pychebyshev.barycentric import (
 def _is_nested_n_nodes(n_nodes: list) -> bool:
     """Return True if n_nodes is in nested (per-sub-interval) form."""
     return any(isinstance(x, (list, tuple)) for x in n_nodes)
+
+
+_SPREAD = 1.32471795724474602596  # Plastic number, for an even spread of scan lines.
+
+
+def _sample_line(function, data, at, dim, xs):
+    """Evaluate ``function`` at ``at`` with coordinate ``dim`` replaced by each of ``xs``."""
+    ys = np.array([float(function([*at[:dim], float(x), *at[dim + 1:]], data)) for x in xs])
+    if not np.isfinite(ys).all():
+        raise ValueError(
+            f"function returned non-finite values during scan on dim {dim}; "
+            "auto_knots requires a finite-valued function over the entire domain"
+        )
+    return ys
+
+
+def _second_difference(xs, ys):
+    """Absolute second differences, with anything explained by rounding set to zero."""
+    bend = np.abs(np.diff(ys, n=2))
+    if len(bend) == 0:
+        return bend
+    slope = np.abs(np.diff(ys)).max() / (xs[1] - xs[0])
+    noise = np.abs(ys).max() + np.abs(xs).max() * slope
+    bend[bend <= 16 * np.finfo(float).eps * noise] = 0.0
+    return bend
+
+
+def _locate_kink(along, lo, hi):
+    """Narrow [lo, hi] around the largest second difference, at most until rounding hides it."""
+    for _ in range(20):  # Each step leaves a quarter of the interval.
+        xs = np.linspace(lo, hi, 9)
+        if not (np.diff(xs) > 0).all():
+            break
+        bend = _second_difference(xs, along(xs))
+        if bend.max() == 0:
+            break
+        i = int(bend.argmax())
+        lo, hi = xs[i], xs[i + 2]
+    return float(lo + (hi - lo) / 2)
 
 
 def _sum_pieces(pieces):
@@ -2052,17 +2092,16 @@ class ChebyshevSpline:
         n_nodes_per_piece: int = 10,
         additional_data=None,
     ) -> ChebyshevSpline:
-        """Build a ChebyshevSpline with knots auto-placed at function kinks.
+        """Build a ChebyshevSpline with knots placed at the function's kinks.
 
-        Algorithm: for each dimension, scan ``function`` on
-        ``n_scan_points`` evenly-spaced points (all other dims fixed at their
-        midpoints), compute ``|d²f|`` (second differences of the sampled
-        values), cluster spikes above ``threshold_factor × mean(|d²f|)``,
-        keep the top spike per cluster, cap at ``max_knots_per_dim``.
+        Scans each dimension along several lines, because a kink may not show on
+        all of them. A kink appears as a spike in the second difference. Each spike
+        is narrowed down by scanning again around it, so the knot lands on the kink
+        rather than on the nearest scan point.
 
-        ``mean`` is used instead of ``median`` so that sparse-signal inputs
-        (piecewise-linear functions where almost all second differences are
-        exactly zero) still yield a positive threshold.
+        Knots split a dimension at a fixed value. A kink whose position depends on
+        the other inputs, such as ``max(x + y, 0)``, shows up in a different place on
+        each line and gets no knot. Use a change of variables for those.
 
         Parameters
         ----------
@@ -2075,7 +2114,8 @@ class ChebyshevSpline:
         max_knots_per_dim : int, optional
             Maximum number of knots placed in any single dimension (default 5).
         n_scan_points : int, optional
-            Number of evenly-spaced scan points per dimension (default 200).
+            Number of evenly-spaced scan points per line (default 200). There is one
+            line for a 1-D function and five per dimension otherwise.
         threshold_factor : float, optional
             Spike threshold as a multiple of the mean ``|d²f|``.  Increase
             this to suppress knot placement for smooth functions (default 5.0).
@@ -2090,59 +2130,35 @@ class ChebyshevSpline:
             A built spline with auto-detected knots.
         """
         knots = []
-        midpoint = [(d[0] + d[1]) / 2.0 for d in domain]
+        for dim, (lo, hi) in enumerate(domain):
+            found = []  # (height, position, line) for every spike
+            for line in range(1 if num_dimensions == 1 else 5):
+                # The midpoint, then a fixed spread of points (R-sequence).
+                at = [
+                    a + (b - a) * ((0.5 + line * _SPREAD ** -(d + 1)) % 1)
+                    for d, (a, b) in enumerate(domain)
+                ]
+                along = partial(_sample_line, function, additional_data, at, dim)
+                xs = np.linspace(lo, hi, n_scan_points)
+                bend = _second_difference(xs, along(xs))
+                limit = threshold_factor * bend.mean() if len(bend) else 0.0
+                padded = np.concatenate([[0.0], bend, [0.0]])
+                peaks = (bend > limit) & (bend > padded[:-2]) & (bend >= padded[2:])
+                for i in np.flatnonzero(peaks):
+                    x = _locate_kink(along, xs[i], xs[i + 2])
+                    # A smooth function that is steepest at the edge ends up there.
+                    if min(x - lo, hi - x) > 1e-6 * (hi - lo):
+                        found.append((bend[i], x, line))
 
-        for dim_idx in range(num_dimensions):
-            lo, hi = domain[dim_idx]
-            xs = np.linspace(lo, hi, n_scan_points)
-            ys = np.empty(n_scan_points)
-            for i, x in enumerate(xs):
-                point = list(midpoint)
-                point[dim_idx] = float(x)
-                ys[i] = float(function(point, additional_data))
-
-            if not np.isfinite(ys).all():
-                raise ValueError(
-                    f"function returned non-finite values during scan on dim {dim_idx}; "
-                    "auto_knots requires a finite-valued function over the entire domain"
+            kept = []
+            cell = (hi - lo) / max(n_scan_points - 1, 1)
+            for _, x, line in sorted(found, reverse=True):
+                fixed = num_dimensions == 1 or any(
+                    other != line and abs(x - y) < cell for _, y, other in found
                 )
-
-            d2 = np.abs(np.diff(ys, n=2))
-            if len(d2) == 0:
-                knots.append([])
-                continue
-
-            mean_d2 = np.mean(d2)
-            if mean_d2 == 0:
-                knots.append([])
-                continue
-
-            threshold = threshold_factor * mean_d2
-            spike_indices = np.where(d2 > threshold)[0]
-            if len(spike_indices) == 0:
-                knots.append([])
-                continue
-
-            # Cluster nearby spike indices, keeping the peak per cluster.
-            cluster_radius = max(1, n_scan_points // (max_knots_per_dim * 4))
-            clusters = []
-            current_cluster = [int(spike_indices[0])]
-            for idx in spike_indices[1:]:
-                if int(idx) - current_cluster[-1] <= cluster_radius:
-                    current_cluster.append(int(idx))
-                else:
-                    clusters.append(current_cluster)
-                    current_cluster = [int(idx)]
-            clusters.append(current_cluster)
-
-            # Pick peak index from each cluster, sort by magnitude, cap count.
-            cluster_peaks = [max(c, key=lambda i: d2[i]) for c in clusters]
-            cluster_peaks.sort(key=lambda i: -d2[i])
-            cluster_peaks = cluster_peaks[:max_knots_per_dim]
-
-            # Map each d2 index back to physical x: d2[i] ≈ curvature at xs[i+1]
-            knot_xs = sorted(float(xs[i + 1]) for i in cluster_peaks)
-            knots.append(knot_xs)
+                if fixed and all(abs(x - y) > cell for y in kept):
+                    kept.append(x)
+            knots.append(sorted(kept[:max_knots_per_dim]))
 
         n_nodes = [n_nodes_per_piece] * num_dimensions
 

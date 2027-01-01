@@ -265,7 +265,7 @@ integrated dimension $d$, the algorithm:
 
 Full integration contracts all cores to a scalar.  Partial integration
 returns a new `ChebyshevTT` over the surviving dimensions.  The method works
-for TT objects built with any build strategy (`'cross'`, `'svd'`, `'als'`).
+for TT objects built with either build method (`'cross'` or `'svd'`).
 
 ```python
 from pychebyshev import ChebyshevTT

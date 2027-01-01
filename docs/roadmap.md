@@ -57,6 +57,9 @@ ChebyshevApproximation(
 
 ## v0.13 — Tensor Train Algebra and ALS :material-check:
 
+ALS and `run_completion()` were later removed: they needed the full grid, where TT-SVD is
+much faster and about as accurate.
+
 Alternating Least Squares as a new build method alongside TT-Cross and
 TT-SVD, plus TT-level algebra primitives.
 
