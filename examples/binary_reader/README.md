@@ -25,8 +25,7 @@ First, save a `.pcb` file from Python:
 ```python
 from pychebyshev import ChebyshevApproximation
 cheb = ChebyshevApproximation(
-    function=lambda pt, _: pt[0] + pt[1],
-    num_dimensions=2,
+    function=lambda pt: pt[0] + pt[1],
     domain=[(-1.0, 1.0), (-1.0, 1.0)],
     n_nodes=[3, 3],
 )
