@@ -63,7 +63,8 @@ maturity_slope = cheb.eval(point, derivative_id=maturity_id)
 Available on all four classes, in `eval()` and `eval_batch()`. Passing both `derivative_order` and
 `derivative_id` raises `ValueError`. An unknown id raises `KeyError`.
 
-IDs belong to one model. Pickle keeps them; binary `.pcb` does not.
+IDs belong to one model. Pickle and in-place arithmetic such as `model *= 2` keep them. Binary `.pcb`
+files and new models such as `2 * model` do not.
 
 ## Introspection
 

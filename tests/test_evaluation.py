@@ -202,3 +202,22 @@ def test_old_pickles_give_a_clear_error(kind):
     with pytest.raises(ValueError, match=r"pickled by pychebyshev 0\.21\.1.*Build it again"
                        ".*one node count per dimension"):
         cls.load(path)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_in_place_arithmetic_changes_the_model_and_keeps_its_ids(kind):
+    model, other, point = make(kind), make(kind), [0.3, 1, 2.2]
+    slope = model.get_derivative_id([1, 0, 0])
+    expected = model.eval(point, [1, 0, 0])
+    alias = model
+    for step, factor in [("+=", 2), ("*=", 6), ("-=", 5), ("/=", 2.5)]:
+        if step == "+=":
+            model += other
+        elif step == "*=":
+            model *= 3
+        elif step == "-=":
+            model -= other
+        else:
+            model /= 2
+        assert model is alias
+        assert model.eval(point, derivative_id=slope) == pytest.approx(factor * expected, rel=1e-9)

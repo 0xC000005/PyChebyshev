@@ -2478,21 +2478,29 @@ class ChebyshevTT(_Interpolant):
             raise ZeroDivisionError("division by zero")
         return self.__mul__(1.0 / float(scalar))
 
+    def _become(self, result: ChebyshevTT) -> ChebyshevTT:
+        """Take over the cores of ``result``, which has the same grid and axis order."""
+        self._coeff_cores = result._coeff_cores
+        self.max_rank = result.max_rank
+        self._cached_error_estimate = None
+        self.cross_diagnostics = None  # It describes the fit of the old cores.
+        return self
+
     def __iadd__(self, other) -> ChebyshevTT:
-        """In-place addition: ``tt += other`` (returns new object)."""
-        return self + other
+        """Add ``other`` to this TT in place."""
+        return self._become(self + other)
 
     def __isub__(self, other) -> ChebyshevTT:
-        """In-place subtraction: ``tt -= other`` (returns new object)."""
-        return self - other
+        """Subtract ``other`` from this TT in place."""
+        return self._become(self - other)
 
     def __imul__(self, scalar) -> ChebyshevTT:
-        """In-place scalar multiplication: ``tt *= scalar`` (returns new object)."""
-        return self * scalar
+        """Scale this TT in place."""
+        return self._become(self * scalar)
 
     def __itruediv__(self, scalar) -> ChebyshevTT:
-        """In-place scalar division: ``tt /= scalar`` (returns new object)."""
-        return self / scalar
+        """Divide this TT by a scalar in place."""
+        return self._become(self / scalar)
 
     def plot_1d(self, ax=None, n_points=200, fixed=None):
         """Plot the 1-D slice of this interpolant.

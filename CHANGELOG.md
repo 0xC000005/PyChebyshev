@@ -27,6 +27,8 @@ Old calls raise an error. The changes in the first list do not, so check those f
 - `n_nodes` and `domain` of a `ChebyshevTT` from `reorder()` or `with_auto_order()` are in your order
   of the dimensions. They used to be in the order of `dim_order`. `get_evaluation_points()`
   lists its rows in your order too, as `to_dense()` does.
+- `+=`, `-=`, `*=` and `/=` change a `ChebyshevTT` itself, as on the other classes. They used to
+  make a new model, so other variables that refer to the same model now see the change.
 - `build()` prints nothing by default. Pass `verbose=True` to see its progress.
 - The function gets the point only. If its second parameter has a default, it now keeps that
   default. Setting `model.additional_data` has no effect.

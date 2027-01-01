@@ -496,7 +496,6 @@ class TestTTScalarMul:
         tt_b = ChebyshevTT(f, [[-1, 1]], [6])
         tt_b.build(verbose=False)
         tt_a += tt_b
-        # __iadd__ may return new object; just verify eval is sum
         assert tt_a.eval([0.5]) == pytest.approx(1.0, abs=1e-6)
 
     def test_imul_scalar_in_place(self):

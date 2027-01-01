@@ -550,7 +550,7 @@ Result rank is automatically rounded to `max(tt_a.max_rank, tt_b.max_rank)` to
 prevent rank explosion on chained operations. Rebuild both
 models with a larger `max_rank` if the sum needs more accuracy.
 
-In-place variants (`+=`, `-=`, `*=`, `/=`) work identically and may return new objects.
+`+=`, `-=`, `*=` and `/=` change the model itself, which keeps its derivative IDs.
 
 `tt_a * tt_b` (TT-by-TT product) is **not supported** -- Chebyshev expansion is
 linear in coefficients, but the product of two Chebyshev expansions has higher
