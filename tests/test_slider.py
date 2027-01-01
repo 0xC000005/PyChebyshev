@@ -13,12 +13,12 @@ from pychebyshev import ChebyshevSlider
 # Test functions
 # ---------------------------------------------------------------------------
 
-def coupled_2d_plus_1d(x, _):
+def coupled_2d_plus_1d(x):
     """x0^3 * x1^2 + x2  —  coupling only within (x0, x1)."""
     return x[0] ** 3 * x[1] ** 2 + x[2]
 
 
-def polynomial_5d(x, _):
+def polynomial_5d(x):
     """Sum of squares: x0^2 + x1^2 + x2^2 + x3^2 + x4^2."""
     return sum(xi ** 2 for xi in x)
 
@@ -269,7 +269,7 @@ class TestBlackScholesSliding:
     def slider_bs_3d(self):
         K, r, q = 100.0, 0.05, 0.02
 
-        def bs(x, _):
+        def bs(x):
             return _bs_call_price(S=x[0], K=K, T=x[1], r=r, sigma=x[2], q=q)
 
         slider = ChebyshevSlider(
@@ -569,7 +569,7 @@ class TestCoverageGaps:
 
     def test_high_dim_str_truncation(self):
         """__str__() for 7D+ should truncate nodes, domain, pivot, partition."""
-        def f(x, _):
+        def f(x):
             return sum(x)
 
         slider = ChebyshevSlider(

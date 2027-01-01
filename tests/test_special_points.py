@@ -11,11 +11,11 @@ import pytest
 from pychebyshev import ChebyshevApproximation, ChebyshevSpline
 
 
-def _abs1d(x, _):
+def _abs1d(x):
     return abs(x[0])
 
 
-def _abs_sum_2d(x, _):
+def _abs_sum_2d(x):
     return abs(x[0]) + abs(x[1])
 
 
@@ -25,13 +25,13 @@ class TestDispatch:
 
     def test_special_points_none_returns_approximation(self):
         obj = ChebyshevApproximation(
-            lambda x, _: x[0] ** 2, 1, [[-1, 1]], [11]
+            lambda x: x[0] ** 2, 1, [[-1, 1]], [11]
         )
         assert type(obj) is ChebyshevApproximation
 
     def test_all_empty_special_points_returns_approximation(self):
         obj = ChebyshevApproximation(
-            lambda x, _: x[0] ** 2 + x[1] ** 2,
+            lambda x: x[0] ** 2 + x[1] ** 2,
             2, [[-1, 1], [-1, 1]], [11, 11],
             special_points=[[], []],
         )
@@ -85,7 +85,7 @@ class TestDispatch:
         # __init__ must accept special_points as a kwarg (via the
         # single-tensor path, Python calls __init__ with full kwargs).
         obj = ChebyshevApproximation(
-            lambda x, _: x[0], 1, [[-1, 1]], [11],
+            lambda x: x[0], 1, [[-1, 1]], [11],
             special_points=None,
         )
         assert type(obj) is ChebyshevApproximation
@@ -210,7 +210,7 @@ class TestAccuracy1D:
         assert max_err > 1e-3
 
     def test_abs_value_kink_off_origin(self):
-        def f(x, _):
+        def f(x):
             return abs(x[0] - 0.3)
         cheb = ChebyshevApproximation(
             f, 1, [[-1, 1]],
@@ -226,7 +226,7 @@ class TestAccuracy1D:
             )
 
     def test_multiple_kinks(self):
-        def f(x, _):
+        def f(x):
             return abs(x[0] + 0.5) + abs(x[0]) + abs(x[0] - 0.5)
         cheb = ChebyshevApproximation(
             f, 1, [[-1, 1]],
@@ -256,7 +256,7 @@ class TestAccuracy1D:
 
 class TestAccuracy2D:
     def test_kink_one_dim_only(self):
-        def f(x, _):
+        def f(x):
             return abs(x[0]) * (1.0 + x[1] ** 2)
         cheb = ChebyshevApproximation(
             f, 2, [[-1, 1], [-1, 1]],
@@ -287,7 +287,7 @@ class TestAccuracy2D:
                 )
 
     def test_per_sub_interval_different_ns(self):
-        def f(x, _):
+        def f(x):
             return abs(x[0]) + x[1] ** 4
         cheb = ChebyshevApproximation(
             f, 2, [[-1, 1], [-1, 1]],
@@ -327,7 +327,7 @@ class TestCrossFeature:
             special_points=[[0.0]],
         )
         b = ChebyshevApproximation(
-            lambda x, _: x[0] ** 2, 1, [[-1, 1]],
+            lambda x: x[0] ** 2, 1, [[-1, 1]],
             n_nodes=[[11, 11]],
             special_points=[[0.0]],
         )
@@ -392,14 +392,14 @@ class TestCrossFeature:
 class TestEdgeCases:
     def test_get_optimal_n1_no_special_points_works(self):
         n = ChebyshevApproximation.get_optimal_n1(
-            lambda x, _: math.sin(x[0]), (-1, 1), error_threshold=1e-6
+            lambda x: math.sin(x[0]), (-1, 1), error_threshold=1e-6
         )
         assert n >= 3
 
     def test_get_optimal_n1_rejects_special_points_kwarg(self):
         with pytest.raises(TypeError):
             ChebyshevApproximation.get_optimal_n1(
-                lambda x, _: abs(x[0]),
+                lambda x: abs(x[0]),
                 (-1, 1),
                 error_threshold=1e-6,
                 special_points=[[0.0]],
@@ -408,7 +408,7 @@ class TestEdgeCases:
     def test_many_kinks_one_dim(self):
         knots = [-0.6, -0.2, 0.1, 0.5]
         n_per_piece = [5] * (len(knots) + 1)
-        def f(x, _):
+        def f(x):
             return sum(abs(x[0] - k) for k in knots)
         cheb = ChebyshevApproximation(
             f, 1, [[-1, 1]],
@@ -422,11 +422,11 @@ class TestEdgeCases:
 
     def test_all_empty_special_points_behaves_like_single_tensor(self):
         a = ChebyshevApproximation(
-            lambda x, _: x[0] ** 2 + x[1] ** 2,
+            lambda x: x[0] ** 2 + x[1] ** 2,
             2, [[-1, 1], [-1, 1]], [11, 11],
         )
         b = ChebyshevApproximation(
-            lambda x, _: x[0] ** 2 + x[1] ** 2,
+            lambda x: x[0] ** 2 + x[1] ** 2,
             2, [[-1, 1], [-1, 1]], [11, 11],
             special_points=[[], []],
         )

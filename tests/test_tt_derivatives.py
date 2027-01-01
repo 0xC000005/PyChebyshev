@@ -18,7 +18,7 @@ def fit(f, domain, nodes):
 def test_mixed_derivatives_of_polynomial_are_exact(point):
     # The last two points are domain endpoints.
     tt = fit(
-        lambda p, _: p[0] ** 3 * p[1] ** 2 * p[2] ** 2 + p[0] * p[1],
+        lambda p: p[0] ** 3 * p[1] ** 2 * p[2] ** 2 + p[0] * p[1],
         [[-1, 1], [0, 2], [-3, 1]],
         [6, 5, 4],
     )
@@ -43,7 +43,7 @@ def test_mixed_derivatives_of_polynomial_are_exact(point):
 def test_high_degree_endpoint_derivatives_are_exact():
     # T24'(1) = 24^2 and T24''(1) = 24^2 (24^2 - 1) / 3.
     tt = fit(
-        lambda p, _: math.cos(24 * math.acos(np.clip(p[0], -1, 1))) * p[1],
+        lambda p: math.cos(24 * math.acos(np.clip(p[0], -1, 1))) * p[1],
         [[-1, 1], [-1, 1]],
         [25, 2],
     )
@@ -54,18 +54,18 @@ def test_high_degree_endpoint_derivatives_are_exact():
 @pytest.mark.parametrize("width", [1e-6, 1e6])
 def test_derivatives_follow_domain_scale(width):
     # f = (x/w)^2 (y/w)^2, so the (2, 2) derivative is 4 / w^4.
-    tt = fit(lambda p, _: (p[0] / width) ** 2 * (p[1] / width) ** 2, [[0, width]] * 2, [4, 4])
+    tt = fit(lambda p: (p[0] / width) ** 2 * (p[1] / width) ** 2, [[0, width]] * 2, [4, 4])
     actual = tt.eval_multi([0.4 * width, 0.9 * width], [[2, 2]])[0]
     assert actual * width**4 == pytest.approx(4, rel=1e-9)
 
 
 def test_one_node_dimension_has_zero_derivative():
-    tt = fit(lambda p, _: p[1], [[-1, 1], [-1, 1]], [1, 3])
+    tt = fit(lambda p: p[1], [[-1, 1], [-1, 1]], [1, 3])
     assert tt.eval_multi([0.2, 0.5], [[1, 0], [2, 0]]) == [0, 0]
 
 
 def test_negative_order_is_rejected():
-    tt = fit(lambda p, _: p[0] + p[1], [[-1, 1], [-1, 1]], [3, 3])
+    tt = fit(lambda p: p[0] + p[1], [[-1, 1], [-1, 1]], [3, 3])
     with pytest.raises(ValueError):
         tt.eval_multi([0.2, 0.5], [[-1, 0]])
 
@@ -73,13 +73,13 @@ def test_negative_order_is_rejected():
 def test_narrow_domain_derivative_stays_finite():
     # (2 / w)^2 overflows, but f'' = 0.03 / w^2 = 3e306 does not.
     w = 1e-154
-    tt = fit(lambda p, _: 0.015 * (p[0] / w) ** 2 + p[1], [[0, w], [-1, 1]], [4, 3])
+    tt = fit(lambda p: 0.015 * (p[0] / w) ** 2 + p[1], [[0, w], [-1, 1]], [4, 3])
     actual = tt.eval_multi([0.4 * w, 0.5], [[2, 0]])[0]
     assert actual / 3e306 == pytest.approx(1, rel=1e-9)
 
 
 @pytest.mark.parametrize("order", [[0], [0, 0, 0], [0, 0, 1]])
 def test_wrong_order_length_is_rejected(order):
-    tt = fit(lambda p, _: p[0] + p[1], [[-1, 1], [-1, 1]], [3, 3])
+    tt = fit(lambda p: p[0] + p[1], [[-1, 1], [-1, 1]], [3, 3])
     with pytest.raises(ValueError, match="num_dimensions=2"):
         tt.eval_multi([0.2, 0.5], [order])

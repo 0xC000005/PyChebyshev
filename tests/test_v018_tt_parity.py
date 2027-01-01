@@ -110,14 +110,6 @@ class TestTTFromValues:
         tt = ChebyshevTT.from_values(dense, 2, [[-1, 1], [-1, 1]], [4, 4])
         assert tt.get_descriptor() == ""
 
-    def test_additional_data_kwarg_threaded(self):
-        sentinel = {"x": 1}
-        dense = np.zeros((4, 4))
-        tt = ChebyshevTT.from_values(
-            dense, 2, [[-1, 1], [-1, 1]], [4, 4], additional_data=sentinel
-        )
-        assert tt.additional_data == sentinel
-
     def test_function_is_none_after_from_values(self):
         dense = np.zeros((4, 4))
         tt = ChebyshevTT.from_values(dense, 2, [[-1, 1], [-1, 1]], [4, 4])
@@ -130,7 +122,7 @@ class TestTTFromValues:
 
 class TestTTToDense:
     def test_returns_ndarray(self):
-        def f(x, _):
+        def f(x):
             return x[0] * x[1]
 
         tt = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [4, 4])
@@ -139,7 +131,7 @@ class TestTTToDense:
         assert isinstance(dense, np.ndarray)
 
     def test_to_dense_shape_matches_n_nodes(self):
-        def f(x, _):
+        def f(x):
             return x[0] + x[1] + x[2]
 
         tt = ChebyshevTT(f, 3, [[-1, 1]] * 3, [4, 5, 6])
@@ -148,7 +140,7 @@ class TestTTToDense:
         assert dense.shape == (4, 5, 6)
 
     def test_to_dense_values_match_eval_at_nodes(self):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.cos(x[1])
 
         n = 5
@@ -163,7 +155,7 @@ class TestTTToDense:
                 np.testing.assert_allclose(dense[i, j], expected, atol=1e-10)
 
     def test_to_dense_round_trip_via_from_values(self):
-        def f(x, _):
+        def f(x):
             return x[0] * math.sin(x[1])
 
         tt_a = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [8, 8])
@@ -176,7 +168,7 @@ class TestTTToDense:
         assert tt_a.eval(x_test) == pytest.approx(tt_b.eval(x_test), abs=1e-8)
 
     def test_to_dense_constant_function(self):
-        def f(x, _):
+        def f(x):
             return 3.0
 
         tt = ChebyshevTT(f, 2, [[0, 1], [0, 1]], [4, 4])
@@ -191,7 +183,7 @@ class TestTTToDense:
 
 class TestTTExtrude:
     def test_single_dim_extrude_returns_tt(self):
-        def f(x, _):
+        def f(x):
             return x[0] ** 2
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [5])
@@ -201,7 +193,7 @@ class TestTTExtrude:
         assert result.num_dimensions == 2
 
     def test_extrude_preserves_eval_at_existing_dims(self):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0])
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [10])
@@ -215,7 +207,7 @@ class TestTTExtrude:
                 )
 
     def test_extrude_constant_value_in_new_dim(self):
-        def f(x, _):
+        def f(x):
             return 7.0
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -225,7 +217,7 @@ class TestTTExtrude:
         assert result.eval([0.5, 2.5]) == pytest.approx(7.0, abs=1e-10)
 
     def test_extrude_validates_dim_idx_in_range(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -234,7 +226,7 @@ class TestTTExtrude:
             tt.extrude((5, (0, 1), 4))  # dim_idx 5 is way out of range
 
     def test_extrude_descriptor_preserved(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -245,7 +237,7 @@ class TestTTExtrude:
 
     def test_extrude_then_integrate_consistency(self):
         """Extrude over [0, 1] (vol=1) then integrate over the new dim → original × 1 = original."""
-        def f(x, _):
+        def f(x):
             return math.sin(x[0])
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [10])
@@ -264,7 +256,7 @@ class TestTTExtrude:
 
 class TestTTSlice:
     def test_single_dim_slice_returns_tt(self):
-        def f(x, _):
+        def f(x):
             return x[0] + x[1]
 
         tt = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [6, 6])
@@ -275,7 +267,7 @@ class TestTTSlice:
 
     def test_slice_at_node_uses_fast_path(self):
         """Slicing at a Chebyshev node should give exact result."""
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) * math.cos(x[1])
 
         n = 6
@@ -291,7 +283,7 @@ class TestTTSlice:
             )
 
     def test_slice_at_interior_value_matches_eval(self):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.cos(x[1])
 
         tt = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [10, 10])
@@ -305,7 +297,7 @@ class TestTTSlice:
 
     def test_slice_endpoint_dim_left(self):
         """Slice dim 0 (no left neighbor)."""
-        def f(x, _):
+        def f(x):
             return x[0] * x[1]
 
         tt = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [4, 6])
@@ -316,7 +308,7 @@ class TestTTSlice:
 
     def test_slice_endpoint_dim_right(self):
         """Slice the last dim (no right neighbor)."""
-        def f(x, _):
+        def f(x):
             return x[0] * x[1]
 
         tt = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [6, 4])
@@ -326,7 +318,7 @@ class TestTTSlice:
         assert result.eval([0.3]) == pytest.approx(0.15, abs=1e-8)
 
     def test_slice_validates_value_within_domain(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -335,7 +327,7 @@ class TestTTSlice:
             tt.slice((0, 5.0))  # outside [-1, 1]
 
     def test_slice_descriptor_preserved(self):
-        def f(x, _):
+        def f(x):
             return x[0] + x[1]
 
         tt = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [4, 4])
@@ -351,10 +343,10 @@ class TestTTSlice:
 
 class TestTTAddition:
     def test_add_two_tts_returns_tt(self):
-        def f(x, _):
+        def f(x):
             return x[0] + x[1]
 
-        def g(x, _):
+        def g(x):
             return math.sin(x[0]) + math.cos(x[1])
 
         tt_f = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [10, 10])
@@ -365,10 +357,10 @@ class TestTTAddition:
         assert isinstance(result, ChebyshevTT)
 
     def test_add_eval_matches_sum_of_evals(self):
-        def f(x, _):
+        def f(x):
             return x[0] + x[1]
 
-        def g(x, _):
+        def g(x):
             return math.sin(x[0])
 
         tt_f = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [10, 10])
@@ -382,7 +374,7 @@ class TestTTAddition:
             )
 
     def test_add_incompatible_domain_raises(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt_f = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -393,7 +385,7 @@ class TestTTAddition:
             tt_f + tt_g
 
     def test_add_incompatible_n_nodes_raises(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt_f = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -404,7 +396,7 @@ class TestTTAddition:
             tt_f + tt_g
 
     def test_subtract_returns_tt(self):
-        def f(x, _):
+        def f(x):
             return x[0] + x[1]
 
         tt_a = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [6, 6])
@@ -416,7 +408,7 @@ class TestTTAddition:
         assert result.eval([0.3, 0.4]) == pytest.approx(0.0, abs=1e-6)
 
     def test_negation(self):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0])
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [10])
@@ -425,7 +417,7 @@ class TestTTAddition:
         assert neg.eval([0.5]) == pytest.approx(-tt.eval([0.5]), abs=1e-10)
 
     def test_add_function_is_none_on_result(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt_a = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -438,7 +430,7 @@ class TestTTAddition:
     def test_chained_adds_respect_max_rank(self):
         """Sum of multiple TTs should be rounded to max_rank to prevent rank explosion."""
         def make_tt(coef):
-            def f(x, _):
+            def f(x):
                 return coef * (x[0] + x[1])
 
             tt = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [6, 6], max_rank=4)
@@ -457,7 +449,7 @@ class TestTTAddition:
 
 class TestTTScalarMul:
     def test_scalar_mul_returns_tt(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -466,7 +458,7 @@ class TestTTScalarMul:
         assert isinstance(result, ChebyshevTT)
 
     def test_scalar_mul_eval_scales(self):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0])
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [10])
@@ -478,7 +470,7 @@ class TestTTScalarMul:
             )
 
     def test_rmul_works(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -487,7 +479,7 @@ class TestTTScalarMul:
         assert isinstance(result, ChebyshevTT)
 
     def test_truediv_scalar(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -496,7 +488,7 @@ class TestTTScalarMul:
         assert result.eval([0.4]) == pytest.approx(0.2, abs=1e-10)
 
     def test_iadd_in_place(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt_a = ChebyshevTT(f, 1, [[-1, 1]], [6])
@@ -508,7 +500,7 @@ class TestTTScalarMul:
         assert tt_a.eval([0.5]) == pytest.approx(1.0, abs=1e-6)
 
     def test_imul_scalar_in_place(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -524,10 +516,10 @@ class TestTTScalarMul:
 class TestTTCrossFeatures:
     def test_algebra_then_integrate(self):
         """(tt_a + tt_b).integrate() == tt_a.integrate() + tt_b.integrate()."""
-        def f(x, _):
+        def f(x):
             return math.sin(x[0])
 
-        def g(x, _):
+        def g(x):
             return math.cos(x[0])
 
         tt_a = ChebyshevTT(f, 1, [[-1, 1]], [10])
@@ -541,7 +533,7 @@ class TestTTCrossFeatures:
 
     def test_clone_after_algebra(self):
         """v0.16 clone() works on algebra results."""
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt_a = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -555,7 +547,7 @@ class TestTTCrossFeatures:
 
     def test_extrude_then_get_evaluation_points(self):
         """v0.16 get_evaluation_points() works on extruded TT."""
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -565,7 +557,7 @@ class TestTTCrossFeatures:
         assert pts.shape == (4 * 5, 2)
 
     def test_slice_then_to_dense(self):
-        def f(x, _):
+        def f(x):
             return x[0] * x[1]
 
         tt = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [5, 5])
@@ -587,7 +579,7 @@ class TestTTCrossFeatures:
         )
 
     def test_serialization_round_trip_algebra(self, tmp_path):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt_a = ChebyshevTT(f, 1, [[-1, 1]], [4])

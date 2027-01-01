@@ -12,7 +12,7 @@ def test_adaptive_timestamp_probes_stay_inside_domain():
     lo = 1.7e9
     hi = lo + 64 * math.ulp(lo)
 
-    def cubic(p, _):
+    def cubic(p):
         assert lo < p[0] < hi
         return (2 * ((p[0] - lo) / (hi - lo)) - 1) ** 3
 
@@ -26,7 +26,7 @@ def test_unrepresentable_lookahead_rejected_before_endpoint_call():
     lo = 1.7e9
     hi = lo + 16 * math.ulp(lo)
 
-    def constant(p, _):
+    def constant(p):
         assert lo < p[0] < hi
         return 1.0
 
@@ -37,7 +37,7 @@ def test_unrepresentable_lookahead_rejected_before_endpoint_call():
 
 @pytest.mark.parametrize("w", [1e-14, 1e-12])
 def test_narrow_interval_resolves_distinct_coordinates(w):
-    a = ChebyshevApproximation(lambda p, _: p[0] / w, 1, [[0, w]], [8])
+    a = ChebyshevApproximation(lambda p: p[0] / w, 1, [[0, w]], [8])
     a.build(verbose=False)
     for u in (0.0, 0.5, 1.0):
         x = [u * w]
@@ -48,14 +48,14 @@ def test_narrow_interval_resolves_distinct_coordinates(w):
         assert a.vectorized_eval_multi(x, [[0]])[0] == expected
     sliced = a.extrude((1, (-1, 1), 3)).slice((0, w / 2))
     assert sliced.eval([0], [0]) == pytest.approx(0.5, abs=1e-12)
-    t = ChebyshevTT(lambda p, _: p[0] / w + p[1], 2, [[0, w], [-1, 1]], [8, 3])
+    t = ChebyshevTT(lambda p: p[0] / w + p[1], 2, [[0, w], [-1, 1]], [8, 3])
     t.build(method="svd", verbose=False)
     assert t.slice((0, w / 2)).eval([0]) == pytest.approx(0.5, abs=1e-12)
 
 
 def test_narrow_spline_distinguishes_knots_and_partial_intervals():
     w = 1e-14
-    s = ChebyshevSpline(lambda p, _: p[0] / w, 1, [[0, w]], [8], knots=[[w / 2]])
+    s = ChebyshevSpline(lambda p: p[0] / w, 1, [[0, w]], [8], knots=[[w / 2]])
     s.build(verbose=False)
     assert w * s.eval([w / 4], [1]) == pytest.approx(1, abs=1e-12)
     assert s.integrate(bounds=[(w / 4, 3 * w / 4)]) / w == pytest.approx(
@@ -65,7 +65,7 @@ def test_narrow_spline_distinguishes_knots_and_partial_intervals():
 
 @pytest.mark.parametrize("scale", [1e-100, 1e-18, 1e-16, 1.0, 1e160])
 def test_tensor_algebra_preserves_scaled_interaction(scale):
-    t = ChebyshevTT(lambda p, _: 1 + p[0] * p[1], 2, [[-1, 1]] * 2, [6, 6], max_rank=4)
+    t = ChebyshevTT(lambda p: 1 + p[0] * p[1], 2, [[-1, 1]] * 2, [6, 6], max_rank=4)
     t.build(method="svd", verbose=False)
     t = t * scale
     assert (t + t).eval([0.5, -0.5]) / scale == pytest.approx(1.5, abs=1e-12)
@@ -74,7 +74,7 @@ def test_tensor_algebra_preserves_scaled_interaction(scale):
 
 def test_spline_pickle_retains_piece_validation_error(tmp_path):
     s = ChebyshevSpline(
-        lambda p, _: 1 / (1 + 400 * p[0] ** 2),
+        lambda p: 1 / (1 + 400 * p[0] ** 2),
         1,
         [[-1, 1]],
         [None],
@@ -93,7 +93,7 @@ def test_spline_pickle_retains_piece_validation_error(tmp_path):
 
 @pytest.mark.parametrize("scale,n", [(1.0, 5), (1e300, 8)])
 def test_near_node_linear_reference(scale, n):
-    a = ChebyshevApproximation(lambda p, _: scale * (1 + p[0] / 4), 1, [[-1, 1]], [n])
+    a = ChebyshevApproximation(lambda p: scale * (1 + p[0] / 4), 1, [[-1, 1]], [n])
     a.build(verbose=False)
     root = a.nodes[0][n // 2]
     for x in (root, math.nextafter(root, -1), math.nextafter(root, 1)):
@@ -106,7 +106,7 @@ def test_near_node_linear_reference(scale, n):
 
 @pytest.mark.parametrize("kind", ["dense", "tt"])
 def test_slice_next_to_zero_node(kind):
-    def linear(p, _):
+    def linear(p):
         return 1 + p[0] + p[1]
 
     args = (linear, 2, [[-1, 1]] * 2, [5, 4])

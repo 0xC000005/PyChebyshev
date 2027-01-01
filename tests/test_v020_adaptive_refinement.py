@@ -16,13 +16,13 @@ from pychebyshev import (
 # T2: sobol_indices() instance method
 # ============================================================================
 
-def _t2_f_x(x, _):
+def _t2_f_x(x):
     return x[0]
 
-def _t2_f_xy(x, _):
+def _t2_f_xy(x):
     return x[0] + x[1]
 
-def _t2_f_xy_product(x, _):
+def _t2_f_xy_product(x):
     return x[0] * x[1]
 
 
@@ -58,7 +58,7 @@ class TestSobolIndicesInstance:
 
     def test_total_order_geq_first_order(self):
         cheb = ChebyshevApproximation(
-            lambda x, _: math.sin(x[0]) + x[0] * x[1] + math.cos(x[1]),
+            lambda x: math.sin(x[0]) + x[0] * x[1] + math.cos(x[1]),
             2, [[-1, 1], [-1, 1]], [10, 10],
         )
         cheb.build(verbose=False)
@@ -68,7 +68,7 @@ class TestSobolIndicesInstance:
 
     def test_spline_sobol_returns_dict(self):
         spl = ChebyshevSpline(
-            lambda x, _: abs(x[0]), 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8],
+            lambda x: abs(x[0]), 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8],
         )
         spl.build(verbose=False)
         result = spl.sobol_indices()
@@ -81,7 +81,7 @@ class TestSobolIndicesInstance:
         Regression test for the v0.20 DCT convention bug — fails with
         norm='ortho' + post-hoc c_0 halving (returns ~0.333 and ~0.667).
         """
-        def f(x, _):
+        def f(x):
             return x[0] + x[1] + x[0] * x[1]
 
         cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [10, 10])
@@ -97,7 +97,7 @@ class TestSobolIndicesInstance:
 
         Verifies first_order[0] ≈ 0.584 (the bug returned 0.424).
         """
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.cos(x[1]) + x[0] * x[1]
 
         cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [12, 12])
@@ -112,13 +112,13 @@ class TestSobolIndicesInstance:
 # T3: ChebyshevSpline.auto_knots()
 # ============================================================================
 
-def _t3_f_abs(x, _):
+def _t3_f_abs(x):
     return abs(x[0])
 
-def _t3_f_two_kinks(x, _):
+def _t3_f_two_kinks(x):
     return max(0, x[0]) + max(0, x[0] - 0.5)
 
-def _t3_f_smooth(x, _):
+def _t3_f_smooth(x):
     return math.sin(x[0])
 
 
@@ -161,7 +161,7 @@ class TestAutoKnots:
         assert len(knots) <= 1
 
     def test_auto_knots_rejects_nan_function(self):
-        def f(x, _):
+        def f(x):
             if x[0] > 0.5:
                 return float("nan")
             return abs(x[0])
@@ -174,7 +174,7 @@ class TestAutoKnots:
 # T4: TT auto dim reordering
 # ============================================================================
 
-def _t4_f_5d(x, _):
+def _t4_f_5d(x):
     return math.sin(x[0]) * math.cos(x[2]) + x[1] * x[4]
 
 
@@ -188,7 +188,7 @@ class TestAutoDimOrder:
         assert tt.num_dimensions == 5
 
     def test_dim_order_property_default(self):
-        def f(x, _):
+        def f(x):
             return x[0]
         tt = ChebyshevTT(f, 1, [[-1, 1]], [4])
         tt.build(verbose=False)
@@ -311,7 +311,7 @@ class TestDimOrderGuards:
         With _dim_order=[1,0], eval([a, b]) permutes to [b, a] before
         contracting the cores, so the TT correctly evaluates f(a, b).
         """
-        def perm_f(point, ad):
+        def perm_f(point):
             # point arrives in PERMUTED order [orig_dim_1, orig_dim_0]
             return math.sin(point[1]) + math.cos(point[0])
 
@@ -322,7 +322,7 @@ class TestDimOrderGuards:
 
     def test_eval_multi_identity_dim_order_works(self):
         """eval_multi should NOT raise when dim_order is identity."""
-        def f(x, _):
+        def f(x):
             return x[0] + x[1]
 
         # Standard build always has identity dim_order
@@ -435,7 +435,7 @@ class TestDimOrderGuards:
 
     def test_full_integrate_works_with_non_identity_dim_order(self):
         """Full integration is dim_order-invariant — should NOT raise."""
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) * math.cos(x[1])
 
         tt = ChebyshevTT.with_auto_order(
@@ -453,7 +453,7 @@ class TestDimOrderGuards:
 
 class TestNaNGuards:
     def test_build_rejects_nan_function(self):
-        def f(x, _):
+        def f(x):
             return float("nan") if x[0] > 0 else x[0]
 
         cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [6])
@@ -461,7 +461,7 @@ class TestNaNGuards:
             cheb.build(verbose=False)
 
     def test_build_rejects_inf_function(self):
-        def f(x, _):
+        def f(x):
             return float("inf") if x[0] > 0.9 else x[0]
 
         cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [10])
@@ -478,7 +478,7 @@ class TestTTSobolParity:
     ChebyshevApproximation.sobol_indices on the same function."""
 
     def test_separable_2d(self):
-        def f(x, _):
+        def f(x):
             return x[0] + x[1]
 
         cheb = ChebyshevApproximation(f, 2, [(-1, 1), (-1, 1)], [7, 7])
@@ -492,7 +492,7 @@ class TestTTSobolParity:
                 assert abs(cheb_idx[key][d] - tt_idx[key][d]) < 1e-9
 
     def test_quadratic_3d(self):
-        def f(x, _):
+        def f(x):
             return x[0] ** 2 + 0.5 * x[1] ** 2 + 0.25 * x[2] ** 2
 
         cheb = ChebyshevApproximation(f, 3, [(-1, 1)] * 3, [10, 10, 10])
@@ -507,7 +507,7 @@ class TestTTSobolParity:
 
     def test_user_frame_after_reorder(self):
         """sobol_indices keys must be user-frame, even after reorder."""
-        def f(x, _):
+        def f(x):
             return x[0] + 0.01 * x[1] + 0.01 * x[2]
 
         tt = ChebyshevTT(f, num_dimensions=3, domain=[(-1, 1)] * 3, n_nodes=[8, 8, 8])
@@ -520,7 +520,7 @@ class TestTTSobolParity:
         assert idx["first_order"][2] < 0.01
 
     def test_before_build_raises(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt = ChebyshevTT(f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5])
@@ -531,7 +531,7 @@ class TestTTSobolParity:
         """Cross-validate TT sobol against Approximation under non-uniform
         per-dim domains AND non-identity _dim_order — the configuration that
         v0.21.0 cluster bugs hid behind uniform-domain test coverage."""
-        def f(x, _): return (x[0] - 0.2) ** 2 + 0.5 * (x[1] / 2.0) ** 2 + 0.25 * (x[2] / 3.0) ** 2
+        def f(x): return (x[0] - 0.2) ** 2 + 0.5 * (x[1] / 2.0) ** 2 + 0.25 * (x[2] / 3.0) ** 2
         cheb = ChebyshevApproximation(f, 3, [(-1, 1), (-2, 2), (-3, 3)], [10, 10, 10])
         tt = ChebyshevTT(
             f, num_dimensions=3,

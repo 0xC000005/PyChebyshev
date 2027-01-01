@@ -11,11 +11,11 @@ import pytest
 from pychebyshev import ChebyshevApproximation
 
 
-def _sin2d(x, _):
+def _sin2d(x):
     return math.sin(x[0]) + math.sin(x[1])
 
 
-def _sin3d(x, _):
+def _sin3d(x):
     return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
 
 
@@ -126,7 +126,7 @@ class TestDoublingLoop:
     def test_1d_converges(self):
         """Simple 1-D function should converge well under max_n."""
         cheb = ChebyshevApproximation(
-            lambda x, _: math.sin(x[0]),
+            lambda x: math.sin(x[0]),
             1, [[-1, 1]], error_threshold=1e-8,
         )
         cheb.build(verbose=False)
@@ -163,7 +163,7 @@ class TestDoublingLoop:
     def test_already_accurate_stops_immediately(self):
         """A low-frequency function should stop at the minimum N (3)."""
         cheb = ChebyshevApproximation(
-            lambda x, _: x[0] + x[1],  # linear — exact at N=3
+            lambda x: x[0] + x[1],  # linear — exact at N=3
             2, [[-1, 1], [-1, 1]],
             error_threshold=1e-6,
         )
@@ -174,7 +174,7 @@ class TestDoublingLoop:
     def test_tight_threshold_eventual(self):
         """Tight ε on a smooth function hits a reasonable N."""
         cheb = ChebyshevApproximation(
-            lambda x, _: math.exp(-x[0]**2),
+            lambda x: math.exp(-x[0]**2),
             1, [[-2, 2]], error_threshold=1e-12,
         )
         cheb.build(verbose=False)
@@ -183,7 +183,7 @@ class TestDoublingLoop:
     def test_rebuild_with_tighter_threshold_rebuilds_auto_dims(self):
         """Second build() with a tighter threshold must re-run the doubling loop."""
         cheb = ChebyshevApproximation(
-            lambda x, _: math.sin(x[0]),
+            lambda x: math.sin(x[0]),
             1, [[-1, 1]], error_threshold=1e-4,
         )
         cheb.build(verbose=False)
@@ -209,7 +209,7 @@ class TestMaxNCap:
         # aliases to antisymmetric values at n=3, causing the
         # last-coefficient error estimate to be 0 and the doubling
         # loop to exit before the cap is reached.
-        def wiggly(x, _):
+        def wiggly(x):
             return math.sin(20 * x[0]) + math.cos(17 * x[0])
 
         cheb = ChebyshevApproximation(
@@ -235,7 +235,7 @@ class TestMaxNCap:
     def test_no_warning_when_threshold_met(self):
         """Successful auto-N build should not emit any RuntimeWarning."""
         cheb = ChebyshevApproximation(
-            lambda x, _: math.sin(x[0]) + math.sin(x[1]),
+            lambda x: math.sin(x[0]) + math.sin(x[1]),
             2, [[-1, 1], [-1, 1]], error_threshold=1e-6,
         )
         with warnings.catch_warnings(record=True) as caught:
@@ -274,7 +274,7 @@ class TestGetOptimalN1:
 
     def test_returns_int_above_minimum(self):
         n = ChebyshevApproximation.get_optimal_n1(
-            lambda x, _: math.sin(x[0]),
+            lambda x: math.sin(x[0]),
             domain_1d=[-1, 1],
             error_threshold=1e-8,
         )
@@ -284,7 +284,7 @@ class TestGetOptimalN1:
     def test_smooth_low_freq_small_n(self):
         """Linear function is exact at N=3."""
         n = ChebyshevApproximation.get_optimal_n1(
-            lambda x, _: x[0],
+            lambda x: x[0],
             domain_1d=[-1, 1],
             error_threshold=1e-10,
         )
@@ -299,12 +299,12 @@ class TestGetOptimalN1:
         # sin(kx) + cos(kx) breaks the antisymmetry and exercises the
         # "higher frequency needs more nodes" invariant cleanly.
         n_low = ChebyshevApproximation.get_optimal_n1(
-            lambda x, _: math.sin(x[0]) + math.cos(x[0]),
+            lambda x: math.sin(x[0]) + math.cos(x[0]),
             domain_1d=[-1, 1],
             error_threshold=1e-8,
         )
         n_high = ChebyshevApproximation.get_optimal_n1(
-            lambda x, _: math.sin(10 * x[0]) + math.cos(10 * x[0]),
+            lambda x: math.sin(10 * x[0]) + math.cos(10 * x[0]),
             domain_1d=[-1, 1],
             error_threshold=1e-8,
         )
@@ -315,7 +315,7 @@ class TestGetOptimalN1:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             n = ChebyshevApproximation.get_optimal_n1(
-                lambda x, _: math.sin(50 * x[0]) + math.cos(43 * x[0]),
+                lambda x: math.sin(50 * x[0]) + math.cos(43 * x[0]),
                 domain_1d=[-1, 1],
                 error_threshold=1e-14,
                 max_n=8,
@@ -333,7 +333,7 @@ class TestSplineErrorThreshold:
     def test_1d_with_knot(self):
         from pychebyshev import ChebyshevSpline
 
-        def abs_fn(x, _):
+        def abs_fn(x):
             return abs(x[0])
 
         spl = ChebyshevSpline(
@@ -367,7 +367,7 @@ class TestSplineErrorThreshold:
         """Backward compat: existing fixed-N spline builds unchanged."""
         from pychebyshev import ChebyshevSpline
 
-        def abs_fn(x, _):
+        def abs_fn(x):
             return abs(x[0])
 
         spl = ChebyshevSpline(
@@ -384,7 +384,7 @@ class TestSplineErrorThreshold:
         """total_build_evals on an unbuilt auto-N spline returns 0, no crash."""
         from pychebyshev import ChebyshevSpline
 
-        def abs_fn(x, _):
+        def abs_fn(x):
             return abs(x[0])
 
         spl = ChebyshevSpline(

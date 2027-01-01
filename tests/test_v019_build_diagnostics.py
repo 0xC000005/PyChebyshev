@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import os
 import time
+from functools import partial
 
 import numpy as np
 import pytest
@@ -43,7 +44,7 @@ class TestMaybeProgress:
 # ============================================================================
 
 # Module-level functions (picklable for ProcessPoolExecutor)
-def _t3_f_simple(x, _):
+def _t3_f_simple(x):
     return math.sin(x[0]) + math.cos(x[1])
 
 
@@ -51,7 +52,7 @@ def _t3_f_with_ad(x, ad):
     return ad["k"] * x[0]
 
 
-def _slow_end(x, _):
+def _slow_end(x):
     if x[0] < 600:
         return 0
     time.sleep(0.002)
@@ -69,7 +70,7 @@ class TestParallelBuildApproximation:
         np.testing.assert_allclose(seq.tensor_values, par.tensor_values, rtol=1e-12)
 
     def test_workers_share_slow_neighbours(self):
-        workers = _evaluate_in_parallel(_slow_end, [[i] for i in range(640)], None, 2)
+        workers = _evaluate_in_parallel(_slow_end, [[i] for i in range(640)], 2)
         assert len(set(workers[600:])) == 2
 
     def test_n_workers_minus_one_uses_cpu_count(self):
@@ -95,11 +96,10 @@ class TestParallelBuildApproximation:
                 _t3_f_simple, 2, [[-1, 1], [-1, 1]], [4, 4], n_workers=-5
             )
 
-    def test_parallel_with_additional_data(self):
+    def test_parallel_with_bound_data(self):
         sentinel = {"k": 7}
         cheb = ChebyshevApproximation(
-            _t3_f_with_ad, 1, [[-1, 1]], [4],
-            additional_data=sentinel, n_workers=2,
+            partial(_t3_f_with_ad, ad=sentinel), 1, [[-1, 1]], [4], n_workers=2,
         )
         cheb.build(verbose=False)
         # f(x, ad) = 7 * x; eval at 0.5 should be 3.5
@@ -116,11 +116,11 @@ class TestParallelBuildApproximation:
 # T4: Parallel build (Spline)
 # ============================================================================
 
-def _t4_f_abs(x, _):
+def _t4_f_abs(x):
     return abs(x[0])
 
 
-def _t4_f_x_squared(x, _):
+def _t4_f_x_squared(x):
     return x[0] ** 2
 
 
@@ -163,7 +163,7 @@ class TestParallelBuildSpline:
 
     def test_special_points_dispatch_forwards_n_workers(self):
         """ChebyshevApproximation.__new__ dispatch to Spline must forward n_workers."""
-        def f(x, _):
+        def f(x):
             return abs(x[0])
 
         obj = ChebyshevApproximation(
@@ -181,11 +181,11 @@ class TestParallelBuildSpline:
 # T5: Progress bars (verbose=2) on all 4 classes
 # ============================================================================
 
-def _t5_f_simple(x, _):
+def _t5_f_simple(x):
     return x[0]
 
 
-def _t5_f_2d(x, _):
+def _t5_f_2d(x):
     return x[0] + x[1]
 
 
@@ -232,11 +232,11 @@ class TestProgressBars:
 # T6: plot_convergence on ChebyshevApproximation
 # ============================================================================
 
-def _t6_f_sin(x, _):
+def _t6_f_sin(x):
     return math.sin(x[0])
 
 
-def _t6_f_x(x, _):
+def _t6_f_x(x):
     return x[0]
 
 
@@ -288,15 +288,15 @@ class TestPlotConvergence:
 # T7: plot_1d / plot_2d_surface / plot_2d_contour on all 4 classes
 # ============================================================================
 
-def _t7_f_1d(x, _):
+def _t7_f_1d(x):
     return math.sin(x[0])
 
 
-def _t7_f_2d(x, _):
+def _t7_f_2d(x):
     return math.sin(x[0]) + math.cos(x[1])
 
 
-def _t7_f_3d(x, _):
+def _t7_f_3d(x):
     return x[0] + x[1] + x[2]
 
 
@@ -380,7 +380,7 @@ class TestPlot2DSurface:
         assert ax is not None
 
     def test_plot_2d_surface_spline(self, matplotlib_or_skip):
-        def f(x, _):
+        def f(x):
             return abs(x[0]) + abs(x[1])
         spl = ChebyshevSpline(
             f, 2, [[-1, 1], [-1, 1]],
@@ -391,7 +391,7 @@ class TestPlot2DSurface:
         assert ax is not None
 
     def test_plot_2d_surface_slider(self, matplotlib_or_skip):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.cos(x[1])
         slider = ChebyshevSlider(
             f, 2, [[-1, 1], [-1, 1]], [6, 6],
@@ -402,7 +402,7 @@ class TestPlot2DSurface:
         assert ax is not None
 
     def test_plot_2d_surface_tt(self, matplotlib_or_skip):
-        def f(x, _):
+        def f(x):
             return x[0] * x[1]
         tt = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [6, 6])
         tt.build(verbose=False)
@@ -445,7 +445,7 @@ class TestPlot2DContour:
         assert ax is not None
 
     def test_plot_2d_contour_spline(self, matplotlib_or_skip):
-        def f(x, _):
+        def f(x):
             return abs(x[0]) + abs(x[1])
         spl = ChebyshevSpline(
             f, 2, [[-1, 1], [-1, 1]],
@@ -456,7 +456,7 @@ class TestPlot2DContour:
         assert ax is not None
 
     def test_plot_2d_contour_slider(self, matplotlib_or_skip):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.cos(x[1])
         slider = ChebyshevSlider(
             f, 2, [[-1, 1], [-1, 1]], [6, 6],
@@ -467,7 +467,7 @@ class TestPlot2DContour:
         assert ax is not None
 
     def test_plot_2d_contour_tt(self, matplotlib_or_skip):
-        def f(x, _):
+        def f(x):
             return x[0] * x[1]
         tt = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [6, 6])
         tt.build(verbose=False)
@@ -479,11 +479,11 @@ class TestPlot2DContour:
 # T8: Cross-feature tests
 # ============================================================================
 
-def _t8_f(x, _):
+def _t8_f(x):
     return math.sin(x[0])
 
 
-def _t8_f_2d(x, _):
+def _t8_f_2d(x):
     return x[0] + x[1]
 
 
@@ -532,12 +532,11 @@ class TestCrossFeatures:
         with pytest.raises(RuntimeError, match="function"):
             sum_obj.plot_convergence()
 
-    def test_n_workers_with_descriptor_and_additional_data(self):
-        """Parallel build threads through additional_data; descriptor preserved."""
+    def test_n_workers_with_descriptor_and_bound_data(self):
+        """A partial reaches the workers; descriptor preserved."""
         sentinel = {"k": 5}
         cheb = ChebyshevApproximation(
-            _t8_f_with_ad, 1, [[-1, 1]], [4],
-            additional_data=sentinel, n_workers=2,
+            partial(_t8_f_with_ad, ad=sentinel), 1, [[-1, 1]], [4], n_workers=2,
         )
         cheb.set_descriptor("source")
         cheb.build(verbose=False)
@@ -571,6 +570,6 @@ def test_parallel_points_are_sent_in_chunks(monkeypatch):
     monkeypatch.setattr(_parallel, "ProcessPoolExecutor", Pool)
     for count in (3, 1000):
         points = [[float(i)] for i in range(count)]
-        result = _parallel._evaluate_in_parallel(lambda x, _: 2 * x[0], points, None, 2)
+        result = _parallel._evaluate_in_parallel(lambda x: 2 * x[0], points, 2)
         assert result.tolist() == [2.0 * i for i in range(count)]
     assert sizes == [1, 15]

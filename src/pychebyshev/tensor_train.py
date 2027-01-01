@@ -251,7 +251,7 @@ def _tt_cross(
     Parameters
     ----------
     func : callable
-        Function f(point, data) -> float where point is a list of floats.
+        Function f(point) -> float where point is a list of floats.
     grids : list of 1D ndarray
         Chebyshev nodes per dimension, in the original domain.
     max_rank : int
@@ -295,7 +295,7 @@ def _tt_cross(
         key = tuple(int(grid_indices[dim]) for dim in range(d))
         if key not in _cache:
             point = [float(grids[dim][key[dim]]) for dim in range(d)]
-            _cache[key] = func(point, None)
+            _cache[key] = func(point)
         return _cache[key]
 
     def _eval_tt(cores, grid_indices):
@@ -646,7 +646,7 @@ def _tt_svd(
     Parameters
     ----------
     func : callable
-        Function f(point, data) -> float.
+        Function f(point) -> float.
     grids : list of 1D ndarray
         Chebyshev nodes per dimension, in the original domain.
     max_rank : int
@@ -680,7 +680,7 @@ def _tt_svd(
     total_evals = 0
     for idx in np.ndindex(*n):
         point = [float(grids[dim][idx[dim]]) for dim in range(d)]
-        T[idx] = func(point, None)
+        T[idx] = func(point)
         total_evals += 1
 
     cores, capped = _tt_svd_from_tensor(T, max_rank, tol)
@@ -856,9 +856,8 @@ class ChebyshevTT:
     Parameters
     ----------
     function : callable
-        Function to approximate. Signature: ``f(point, data) -> float``
-        where ``point`` is a list of floats and ``data`` is arbitrary
-        additional data (can be None).
+        Function to approximate. Signature: ``f(point) -> float``
+        where ``point`` is a list of floats.
     num_dimensions : int
         Number of input dimensions.
     domain : list of (float, float)
@@ -876,7 +875,7 @@ class ChebyshevTT:
     Examples
     --------
     >>> import math
-    >>> def f(x, _):
+    >>> def f(x):
     ...     return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
     >>> tt = ChebyshevTT(f, 3, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11])
     >>> tt.build(verbose=False, seed=0)
@@ -895,7 +894,6 @@ class ChebyshevTT:
         max_rank: int = 10,
         tolerance: float = 1e-6,
         max_sweeps: int = 10,
-        additional_data: object = None,
         *,
         max_derivative_order: int = 2,
     ):
@@ -911,7 +909,6 @@ class ChebyshevTT:
         self._coeff_cores: list[np.ndarray] | None = None
         self._built: bool = False
         self.descriptor: str = ""
-        self.additional_data = additional_data
         self._build_time: float = 0.0
         self._total_build_evals: int = 0
         self._cached_error_estimate: float | None = None
@@ -999,18 +996,16 @@ class ChebyshevTT:
             grids.append(np.sort(nodes_scaled))
 
         # Step 2: Build value cores
-        # Wrap function so that additional_data is threaded through.
-        _data = self.additional_data
-        _raw_func = self.function
+        function = self.function
 
-        def _func_with_data(point, _ignored_data):
-            return _raw_func(self._user_point(point), _data)
+        def storage_function(point):
+            return function(self._user_point(point))
 
         if method == "cross":
             if verbose:
                 print("  Running TT-Cross...")
             value_cores, n_evals, cross_diagnostics = _tt_cross(
-                _func_with_data,
+                storage_function,
                 grids,
                 max_rank=self.max_rank,
                 tol=self.tolerance,
@@ -1026,7 +1021,7 @@ class ChebyshevTT:
                 )
         else:
             value_cores, n_evals, capped = _tt_svd(
-                _func_with_data,
+                storage_function,
                 grids,
                 max_rank=self.max_rank,
                 tol=self.tolerance,
@@ -1395,7 +1390,6 @@ class ChebyshevTT:
         result_tt.max_sweeps = self.max_sweeps
         result_tt.max_derivative_order = self.max_derivative_order
         result_tt.descriptor = self.descriptor
-        result_tt.additional_data = self.additional_data
         result_tt.method = self.method
         result_tt._dim_order = new_dim_order
         return result_tt
@@ -1701,7 +1695,6 @@ class ChebyshevTT:
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.additional_data = self.additional_data
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
@@ -1812,7 +1805,6 @@ class ChebyshevTT:
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.additional_data = self.additional_data
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
@@ -2238,7 +2230,6 @@ class ChebyshevTT:
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.additional_data = self.additional_data
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = cores
@@ -2360,7 +2351,7 @@ class ChebyshevTT:
     def clone(self) -> ChebyshevTT:
         """Return an independent deep copy of this interpolant.
 
-        All mutable state (TT cores, descriptor, additional_data) is
+        All mutable state (TT cores, descriptor) is
         duplicated. Mutating the clone does not affect the original.
 
         Note
@@ -2434,7 +2425,6 @@ class ChebyshevTT:
         max_rank: int | None = None,
         tolerance: float = 1e-6,
         max_derivative_order: int = 2,
-        additional_data=None,
         descriptor: str = "",
     ) -> ChebyshevTT:
         """Build a TT interpolant directly from a precomputed dense tensor.
@@ -2455,7 +2445,6 @@ class ChebyshevTT:
         tolerance : float
             TT-SVD singular-value truncation tolerance.
         max_derivative_order : int
-        additional_data : object or None
         descriptor : str
 
         Returns
@@ -2510,7 +2499,6 @@ class ChebyshevTT:
         obj.tolerance = tolerance
         obj.max_sweeps = 10
         obj.max_derivative_order = max_derivative_order
-        obj.additional_data = additional_data
         obj.descriptor = descriptor
         obj.method = "svd"
         obj._coeff_cores = coeff_cores
@@ -2532,7 +2520,6 @@ class ChebyshevTT:
         max_rank: int = 10,
         tolerance: float = 1e-6,
         max_sweeps: int = 10,
-        additional_data=None,
         n_trials: int = 5,
         seed: int | None = 0,
     ) -> ChebyshevTT:
@@ -2552,7 +2539,7 @@ class ChebyshevTT:
         Parameters
         ----------
         function : callable
-            Function ``f(point, data) -> float`` in the *original* dimension
+            Function ``f(point) -> float`` in the *original* dimension
             order (i.e., ``point[0]`` is the first user dimension, etc.).
         num_dimensions : int
             Number of input dimensions.
@@ -2566,8 +2553,6 @@ class ChebyshevTT:
             Convergence tolerance. Default is 1e-6.
         max_sweeps : int, optional
             Maximum TT-Cross sweeps. Default is 10.
-        additional_data : object, optional
-            Passed through to ``function`` as its second argument.
         n_trials : int, optional
             Maximum number of passes over the dimensions. The search stops earlier
             when a pass finds nothing better. 0 keeps the given order. Default is 5.
@@ -2591,7 +2576,6 @@ class ChebyshevTT:
                 function, num_dimensions,
                 [domain[d] for d in order], [counts[d] for d in order],
                 max_rank=rank, tolerance=tolerance, max_sweeps=max_sweeps,
-                additional_data=additional_data,
             )
             tt._dim_order = list(order)
             return tt, tt._build(verbose=False, seed=seed)
@@ -2828,7 +2812,6 @@ class ChebyshevTT:
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.additional_data = self.additional_data
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = rounded
@@ -2854,7 +2837,6 @@ class ChebyshevTT:
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.additional_data = self.additional_data
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
@@ -2892,7 +2874,6 @@ class ChebyshevTT:
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.additional_data = self.additional_data
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores

@@ -100,7 +100,7 @@ class TestTTFullIntegrate:
                               = (−cos(1) + cos(−1)) · (sin(1) − sin(−1))
                               = 0 · (2 sin(1)) = 0
         """
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) * math.cos(x[1])
 
         tt = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [12, 12])
@@ -110,7 +110,7 @@ class TestTTFullIntegrate:
 
     def test_constant_function(self):
         """f(x) = 7 over [0, 2] × [0, 3] integrates to 7 × 6 = 42."""
-        def f(x, _):
+        def f(x):
             return 7.0
 
         tt = ChebyshevTT(f, 2, [[0, 2], [0, 3]], [4, 4])
@@ -122,7 +122,7 @@ class TestTTFullIntegrate:
         """5-D separable function vs scipy.integrate.nquad."""
         from scipy.integrate import nquad
 
-        def f_scalar(x, _):
+        def f_scalar(x):
             return math.exp(-(x[0] ** 2 + x[1] ** 2 + x[2] ** 2 + x[3] ** 2 + x[4] ** 2))
 
         domain = [[-1, 1]] * 5
@@ -143,7 +143,7 @@ class TestTTFullIntegrate:
 
 class TestTTPartialIntegrate:
     def test_returns_tt_with_correct_dim(self):
-        def f(x, _):
+        def f(x):
             return x[0] + x[1] + x[2]
 
         tt = ChebyshevTT(f, 3, [[-1, 1]] * 3, [6, 6, 6])
@@ -155,7 +155,7 @@ class TestTTPartialIntegrate:
 
     def test_partial_consistent_with_consecutive(self):
         """integrate([0, 1]) should equal integrate([1]).integrate([0])."""
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) * math.cos(x[1]) * (1 + x[2] ** 2)
 
         tt1 = ChebyshevTT(f, 3, [[-1, 1]] * 3, [10, 10, 10])
@@ -179,7 +179,7 @@ class TestTTPartialIntegrate:
 
     def test_endpoint_dim_left(self):
         """Integrate over dim 0 (no left neighbor)."""
-        def f(x, _):
+        def f(x):
             return x[0] * x[1]
 
         tt = ChebyshevTT(f, 2, [[-1, 1]] * 2, [4, 6])
@@ -191,7 +191,7 @@ class TestTTPartialIntegrate:
 
     def test_endpoint_dim_right(self):
         """Integrate over last dim (no right neighbor)."""
-        def f(x, _):
+        def f(x):
             return x[0] * x[1]
 
         tt = ChebyshevTT(f, 2, [[-1, 1]] * 2, [6, 4])
@@ -201,7 +201,7 @@ class TestTTPartialIntegrate:
         assert result.eval([0.5]) == pytest.approx(0.0, abs=1e-10)
 
     def test_descriptor_preserved(self):
-        def f(x, _):
+        def f(x):
             return x[0] * x[1]
 
         tt = ChebyshevTT(f, 2, [[-1, 1]] * 2, [4, 4])
@@ -209,17 +209,6 @@ class TestTTPartialIntegrate:
         tt.set_descriptor("source")
         result = tt.integrate(dims=[0])
         assert result.get_descriptor() == "source"
-
-    def test_additional_data_preserved(self):
-        sentinel = {"k": 42}
-
-        def f(x, ad):
-            return ad["k"] * x[0]
-
-        tt = ChebyshevTT(f, 2, [[-1, 1]] * 2, [4, 4], additional_data=sentinel)
-        tt.build(verbose=False)
-        result = tt.integrate(dims=[0])
-        assert result.additional_data == sentinel
 
 
 # ============================================================================
@@ -229,7 +218,7 @@ class TestTTPartialIntegrate:
 class TestTTIntegrateBoundsAndValidation:
     def test_with_sub_interval_bounds(self):
         """∫_0^1 x dx = 0.5 over [-1, 1]."""
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -239,13 +228,13 @@ class TestTTIntegrateBoundsAndValidation:
 
     def test_sub_interval_away_from_the_origin(self):
         """Integrating x²y over x in [3, 4] at y = 2 gives 74/3."""
-        tt = ChebyshevTT(lambda x, _: x[0] ** 2 * x[1], 2, [[2, 5], [1, 3]], [5, 4])
+        tt = ChebyshevTT(lambda x: x[0] ** 2 * x[1], 2, [[2, 5], [1, 3]], [5, 4])
         tt.build(verbose=False)
         result = tt.integrate(dims=[0], bounds=[(3, 4)])
         assert result.eval([2]) == pytest.approx(74 / 3, abs=1e-9)
 
     def test_validation_dims_oob(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt = ChebyshevTT(f, 2, [[-1, 1]] * 2, [4, 4])
@@ -254,7 +243,7 @@ class TestTTIntegrateBoundsAndValidation:
             tt.integrate(dims=[5])
 
     def test_validation_bounds_outside_domain(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt = ChebyshevTT(f, 1, [[-1, 1]], [4])
@@ -263,7 +252,7 @@ class TestTTIntegrateBoundsAndValidation:
             tt.integrate(dims=[0], bounds=[(-2.0, 2.0)])
 
     def test_validation_bounds_length_mismatch(self):
-        def f(x, _):
+        def f(x):
             return x[0]
 
         tt = ChebyshevTT(f, 2, [[-1, 1]] * 2, [4, 4])
@@ -273,7 +262,7 @@ class TestTTIntegrateBoundsAndValidation:
 
     def test_dims_order_invariance(self):
         """integrate(dims=[0, 1]) == integrate(dims=[1, 0])."""
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.cos(x[1])
 
         tt = ChebyshevTT(f, 2, [[-1, 1]] * 2, [10, 10])
@@ -286,7 +275,7 @@ class TestTTIntegrateBoundsAndValidation:
         assert a == pytest.approx(b, abs=1e-10)
 
     def test_works_after_method_svd(self):
-        def f(x, _):
+        def f(x):
             return x[0] * x[1]
 
         tt = ChebyshevTT(f, 2, [[-1, 1]] * 2, [6, 6])
@@ -295,7 +284,7 @@ class TestTTIntegrateBoundsAndValidation:
         assert result == pytest.approx(0.0, abs=1e-10)
 
     def test_serialization_round_trip(self, tmp_path):
-        def f(x, _):
+        def f(x):
             return x[0] * x[1]
 
         tt = ChebyshevTT(f, 2, [[-1, 1]] * 2, [6, 6])
@@ -309,7 +298,7 @@ class TestTTIntegrateBoundsAndValidation:
     def test_out_of_domain_error_uses_user_frame_dim(self):
         """Issue #20: error message must reference the user-frame dim
         the user passed, not the storage-frame index."""
-        def f(x, _): return x[0] + x[1] + x[2]
+        def f(x): return x[0] + x[1] + x[2]
         tt = ChebyshevTT(
             f, num_dimensions=3,
             domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[5, 5, 5],
@@ -331,7 +320,7 @@ class TestTTIntegrateBoundsAndValidation:
 class TestSliderFullIntegrate:
     def test_pivot_only_function(self):
         """f(x, y) = constant; integral = constant * vol(D)."""
-        def f(x, _):
+        def f(x):
             return 5.0
 
         slider = ChebyshevSlider(
@@ -345,7 +334,7 @@ class TestSliderFullIntegrate:
 
     def test_additive_function_sum_of_x(self):
         """f(x, y) = x + y over [-1, 1]^2 → ∫ = 0."""
-        def f(x, _):
+        def f(x):
             return x[0] + x[1]
 
         slider = ChebyshevSlider(
@@ -359,7 +348,7 @@ class TestSliderFullIntegrate:
     def test_separable_function_against_analytical(self):
         """f(x, y) = sin(x) + cos(y) over [-1, 1]^2.
         ∫∫ sin(x) dx dy = 0; ∫∫ cos(y) dx dy = 4 sin(1)."""
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.cos(x[1])
 
         slider = ChebyshevSlider(
@@ -375,7 +364,7 @@ class TestSliderFullIntegrate:
         """5-D additive function vs scipy nquad."""
         from scipy.integrate import nquad
 
-        def f_scalar(x, _):
+        def f_scalar(x):
             return sum(math.sin(xi) for xi in x)
 
         domain = [[-1, 1]] * 5
@@ -400,7 +389,7 @@ class TestSliderFullIntegrate:
 
 class TestSliderPartialIntegrate:
     def test_returns_slider(self):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.cos(x[1]) + x[2]
 
         slider = ChebyshevSlider(
@@ -414,7 +403,7 @@ class TestSliderPartialIntegrate:
 
     def test_partial_disjoint_slide_passes_through(self):
         """A slide whose group is disjoint from integrate dims must pass through."""
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + x[1] ** 2
 
         slider = ChebyshevSlider(
@@ -430,7 +419,7 @@ class TestSliderPartialIntegrate:
 
     def test_full_partial_consistency(self):
         """integrate(dims=[0,1,2]) == integrate(dims=[0,1]).integrate(dims=[0])."""
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.cos(x[1]) + x[2] ** 2
 
         slider = ChebyshevSlider(
@@ -450,7 +439,7 @@ class TestSliderPartialIntegrate:
         assert step2 == pytest.approx(joint, abs=1e-6)
 
     def test_descriptor_preserved(self):
-        def f(x, _):
+        def f(x):
             return x[0] + x[1]
 
         slider = ChebyshevSlider(
@@ -467,7 +456,7 @@ class TestSliderPartialIntegrate:
 
         partition=[[0, 1]] is one 2D slide; integrating dim 0 leaves a 1D slide over dim 1.
         """
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) * math.cos(x[1])
 
         slider = ChebyshevSlider(
@@ -488,7 +477,7 @@ class TestSliderPartialIntegrate:
 
         partition=[[0, 1, 2]] is a 3D slide; integrate=[1] reduces it to 2D over (0, 2).
         """
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.cos(x[1]) + x[2] ** 2
 
         slider = ChebyshevSlider(
@@ -512,7 +501,7 @@ class TestSliderPartialIntegrate:
         - slide 0 (group [0,1]): "partial" — reduces to 1D over dim 1
         - slide 1 (group [2]): "none" — passes through unchanged
         """
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) * math.cos(x[1]) + x[2]
 
         slider = ChebyshevSlider(
@@ -537,7 +526,7 @@ class TestSliderPartialIntegrate:
 class TestCrossClassIntegrateConsistency:
     def test_approx_vs_tt_separable(self):
         """Same separable function fit by Approximation and TT integrate equally."""
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) * math.cos(x[1])
 
         domain = [[-1, 1]] * 2
@@ -551,7 +540,7 @@ class TestCrossClassIntegrateConsistency:
 
     def test_approx_vs_slider_additive(self):
         """Additive function: Approximation and Slider integrate equally."""
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.cos(x[1])
 
         domain = [[-1, 1]] * 2
@@ -567,7 +556,7 @@ class TestCrossClassIntegrateConsistency:
 
     def test_unit_volume_normalization_all_classes(self):
         """Constant 1 integrates to vol(D) on all four classes."""
-        def f(x, _):
+        def f(x):
             return 1.0
 
         domain = [[0, 2], [0, 3]]
@@ -593,7 +582,7 @@ class TestCrossClassIntegrateConsistency:
 
     def test_partial_integrate_then_eval(self):
         """Partial integrate result is evaluable."""
-        def f(x, _):
+        def f(x):
             return x[0] * x[1] + x[0]
 
         tt = ChebyshevTT(f, 2, [[-1, 1]] * 2, [6, 6])
@@ -609,7 +598,7 @@ class TestCrossClassIntegrateConsistency:
 
 class TestSliderIntegrateValidation:
     def test_integrate_on_unbuilt_slider_raises(self):
-        def f(x, _):
+        def f(x):
             return x[0]
         slider = ChebyshevSlider(
             f, 1, [[-1, 1]], [4],
@@ -620,7 +609,7 @@ class TestSliderIntegrateValidation:
             slider.integrate()
 
     def test_integrate_dims_oob(self):
-        def f(x, _):
+        def f(x):
             return x[0]
         slider = ChebyshevSlider(
             f, 1, [[-1, 1]], [4],
@@ -631,7 +620,7 @@ class TestSliderIntegrateValidation:
             slider.integrate(dims=[5])
 
     def test_integrate_negative_dim(self):
-        def f(x, _):
+        def f(x):
             return x[0]
         slider = ChebyshevSlider(
             f, 1, [[-1, 1]], [4],
@@ -642,7 +631,7 @@ class TestSliderIntegrateValidation:
             slider.integrate(dims=[-1])
 
     def test_integrate_bounds_outside_domain(self):
-        def f(x, _):
+        def f(x):
             return x[0]
         slider = ChebyshevSlider(
             f, 1, [[-1, 1]], [4],
@@ -664,7 +653,7 @@ class TestSliderTo1DChebyshev:
     def test_to_1d_chebyshev_recovers_function(self):
         """1-D Slider built from f(x) = x^3, _to_1d_chebyshev returns
         a 1-D Approximation with the same values."""
-        def f(x, _): return x[0] ** 3
+        def f(x): return x[0] ** 3
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[7],
             partition=[[0]], pivot_point=[0.0],
@@ -679,7 +668,7 @@ class TestSliderTo1DChebyshev:
 
     def test_to_1d_chebyshev_preserves_domain_and_n_nodes(self):
         """The 1-D Approximation has the same domain and n_nodes as input."""
-        def f(x, _): return x[0]
+        def f(x): return x[0]
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(-2.5, 3.5)], n_nodes=[9],
             partition=[[0]], pivot_point=[0.0],
@@ -697,7 +686,7 @@ class TestSliderRoots:
 
     def test_roots_quadratic_1d(self):
         """1-D Slider: roots of x^2 - 0.25 on [-1,1] are {-0.5, 0.5}."""
-        def f(x, _): return x[0] ** 2 - 0.25
+        def f(x): return x[0] ** 2 - 0.25
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10],
             partition=[[0]], pivot_point=[0.0],
@@ -710,7 +699,7 @@ class TestSliderRoots:
 
     def test_roots_no_roots_1d(self):
         """1-D Slider: exp(x) on [0,1] has no roots."""
-        def f(x, _): return math.exp(x[0])
+        def f(x): return math.exp(x[0])
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(0, 1)], n_nodes=[10],
             partition=[[0]], pivot_point=[0.5],
@@ -721,7 +710,7 @@ class TestSliderRoots:
 
     def test_roots_2d_fixed(self):
         """2-D Slider: f(x,y) = x - y, with y fixed at 0.3, root at x=0.3."""
-        def f(x, _): return x[0] - x[1]
+        def f(x): return x[0] - x[1]
         slider = ChebyshevSlider(
             f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[5, 5],
             partition=[[0], [1]], pivot_point=[0.0, 0.0],
@@ -733,7 +722,7 @@ class TestSliderRoots:
 
     def test_roots_3d_fixed(self):
         """3-D Slider: f(x,y,z) = x*y - z, with y=2, z=0.5, root at x=0.25."""
-        def f(x, _): return x[0] * x[1] - x[2]
+        def f(x): return x[0] * x[1] - x[2]
         slider = ChebyshevSlider(
             f, num_dimensions=3,
             domain=[(-1, 1), (1, 3), (-1, 1)], n_nodes=[7, 7, 7],
@@ -746,7 +735,7 @@ class TestSliderRoots:
 
     def test_roots_missing_fixed_raises(self):
         """Multi-D without full fixed dict raises ValueError."""
-        def f(x, _): return x[0] + x[1]
+        def f(x): return x[0] + x[1]
         slider = ChebyshevSlider(
             f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[5, 5],
             partition=[[0], [1]], pivot_point=[0.0, 0.0],
@@ -757,7 +746,7 @@ class TestSliderRoots:
 
     def test_roots_fixed_out_of_domain_raises(self):
         """Fixed value outside domain raises ValueError."""
-        def f(x, _): return x[0] + x[1]
+        def f(x): return x[0] + x[1]
         slider = ChebyshevSlider(
             f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[5, 5],
             partition=[[0], [1]], pivot_point=[0.0, 0.0],
@@ -768,7 +757,7 @@ class TestSliderRoots:
 
     def test_roots_before_build_raises(self):
         """roots() before build() raises RuntimeError."""
-        def f(x, _): return x[0]
+        def f(x): return x[0]
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5],
             partition=[[0]], pivot_point=[0.0],
@@ -786,7 +775,7 @@ class TestSliderMinimize:
 
     def test_minimize_quadratic_1d(self):
         """1-D Slider: min of (x-0.3)^2 + 1 is 1.0 at x=0.3."""
-        def f(x, _): return (x[0] - 0.3) ** 2 + 1.0
+        def f(x): return (x[0] - 0.3) ** 2 + 1.0
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10],
             partition=[[0]], pivot_point=[0.0],
@@ -798,7 +787,7 @@ class TestSliderMinimize:
 
     def test_minimize_constant(self):
         """Constant 5 — min is 5, location is at left endpoint."""
-        def f(x, _): return 5.0
+        def f(x): return 5.0
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(-2, 4)], n_nodes=[5],
             partition=[[0]], pivot_point=[0.0],
@@ -809,7 +798,7 @@ class TestSliderMinimize:
 
     def test_minimize_2d_fixed(self):
         """2-D Slider: min of (x-0.5)^2 + y at y=0 is 0 at x=0.5."""
-        def f(x, _): return (x[0] - 0.5) ** 2 + x[1]
+        def f(x): return (x[0] - 0.5) ** 2 + x[1]
         slider = ChebyshevSlider(
             f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[8, 8],
             partition=[[0], [1]], pivot_point=[0.0, 0.0],
@@ -821,7 +810,7 @@ class TestSliderMinimize:
 
     def test_minimize_endpoint(self):
         """Linear x on [0,1] — min is 0 at x=0."""
-        def f(x, _): return x[0]
+        def f(x): return x[0]
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(0, 1)], n_nodes=[5],
             partition=[[0]], pivot_point=[0.5],
@@ -832,7 +821,7 @@ class TestSliderMinimize:
         assert abs(loc - 0.0) < 1e-10
 
     def test_minimize_missing_fixed_raises(self):
-        def f(x, _): return x[0] + x[1]
+        def f(x): return x[0] + x[1]
         slider = ChebyshevSlider(
             f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[5, 5],
             partition=[[0], [1]], pivot_point=[0.0, 0.0],
@@ -842,7 +831,7 @@ class TestSliderMinimize:
             slider.minimize(dim=0)
 
     def test_minimize_before_build_raises(self):
-        def f(x, _): return x[0]
+        def f(x): return x[0]
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5],
             partition=[[0]], pivot_point=[0.0],
@@ -860,7 +849,7 @@ class TestSliderMaximize:
 
     def test_maximize_quadratic_1d(self):
         """1-D Slider: max of -(x-0.3)^2 + 5 is 5 at x=0.3."""
-        def f(x, _): return -(x[0] - 0.3) ** 2 + 5.0
+        def f(x): return -(x[0] - 0.3) ** 2 + 5.0
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10],
             partition=[[0]], pivot_point=[0.0],
@@ -872,7 +861,7 @@ class TestSliderMaximize:
 
     def test_maximize_constant(self):
         """Constant 7 — max is 7."""
-        def f(x, _): return 7.0
+        def f(x): return 7.0
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(-2, 4)], n_nodes=[5],
             partition=[[0]], pivot_point=[0.0],
@@ -883,7 +872,7 @@ class TestSliderMaximize:
 
     def test_maximize_2d_fixed(self):
         """2-D Slider: max of -(x-0.5)^2 + y at y=1 is 1 at x=0.5."""
-        def f(x, _): return -(x[0] - 0.5) ** 2 + x[1]
+        def f(x): return -(x[0] - 0.5) ** 2 + x[1]
         slider = ChebyshevSlider(
             f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[8, 8],
             partition=[[0], [1]], pivot_point=[0.0, 0.0],
@@ -895,7 +884,7 @@ class TestSliderMaximize:
 
     def test_maximize_endpoint(self):
         """Linear x on [0,1] — max is 1 at x=1."""
-        def f(x, _): return x[0]
+        def f(x): return x[0]
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(0, 1)], n_nodes=[5],
             partition=[[0]], pivot_point=[0.5],
@@ -906,7 +895,7 @@ class TestSliderMaximize:
         assert abs(loc - 1.0) < 1e-10
 
     def test_maximize_missing_fixed_raises(self):
-        def f(x, _): return x[0] + x[1]
+        def f(x): return x[0] + x[1]
         slider = ChebyshevSlider(
             f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[5, 5],
             partition=[[0], [1]], pivot_point=[0.0, 0.0],
@@ -916,7 +905,7 @@ class TestSliderMaximize:
             slider.maximize(dim=0)
 
     def test_maximize_before_build_raises(self):
-        def f(x, _): return x[0]
+        def f(x): return x[0]
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5],
             partition=[[0]], pivot_point=[0.0],
@@ -934,7 +923,7 @@ class TestSliderCalculusCrossFeature:
 
     def test_roots_after_extrude(self):
         """Extrude a 1-D slider to 2-D, roots along original dim still work."""
-        def f(x, _): return x[0] ** 2 - 0.25
+        def f(x): return x[0] ** 2 - 0.25
         slider_1d = ChebyshevSlider(
             f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10],
             partition=[[0]], pivot_point=[0.0],
@@ -949,7 +938,7 @@ class TestSliderCalculusCrossFeature:
 
     def test_minimize_after_slice(self):
         """Slice a 3-D slider down to 2-D, then minimize along surviving dim."""
-        def f(x, _): return (x[0] - 0.2) ** 2 + x[1] ** 2 + x[2]
+        def f(x): return (x[0] - 0.2) ** 2 + x[1] ** 2 + x[2]
         slider_3d = ChebyshevSlider(
             f, num_dimensions=3, domain=[(-1, 1)] * 3, n_nodes=[7, 7, 7],
             partition=[[0], [1], [2]], pivot_point=[0.0, 0.0, 0.0],
@@ -963,8 +952,8 @@ class TestSliderCalculusCrossFeature:
 
     def test_maximize_after_algebra(self):
         """Slider built via algebra (no .function) — maximize still works."""
-        def f(x, _): return x[0]
-        def g(x, _): return -x[0]
+        def f(x): return x[0]
+        def g(x): return -x[0]
         s_f = ChebyshevSlider(
             f, num_dimensions=1, domain=[[-1, 1]], n_nodes=[5],
             partition=[[0]], pivot_point=[0.0],
@@ -983,7 +972,7 @@ class TestSliderCalculusCrossFeature:
 
     def test_roots_2d_coupled_partition(self):
         """Slider with 2-D coupled group [[0,1]] — roots in dim 0 with dim 1 fixed."""
-        def f(x, _): return x[0] * x[1] - 0.1
+        def f(x): return x[0] * x[1] - 0.1
         slider = ChebyshevSlider(
             f, num_dimensions=2, domain=[(-1, 1), (0.5, 1.5)], n_nodes=[6, 6],
             partition=[[0, 1]], pivot_point=[0.0, 1.0],
@@ -997,7 +986,7 @@ class TestSliderCalculusCrossFeature:
     def test_save_load_round_trip_preserves_roots(self):
         """Pickle round-trip preserves roots()."""
         import pickle
-        def f(x, _): return x[0] ** 2 - 0.25
+        def f(x): return x[0] ** 2 - 0.25
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10],
             partition=[[0]], pivot_point=[0.0],
@@ -1017,7 +1006,7 @@ class TestTTTo1DChebyshev:
     def test_to_1d_chebyshev_recovers_function(self):
         """1-D TT built from f(x) = x^3, _to_1d_chebyshev returns
         a 1-D Approximation with the same values."""
-        def f(x, _): return x[0] ** 3
+        def f(x): return x[0] ** 3
         tt = ChebyshevTT(
             f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[7],
         )
@@ -1030,7 +1019,7 @@ class TestTTTo1DChebyshev:
 
     def test_to_1d_chebyshev_preserves_domain_and_n_nodes(self):
         """The 1-D Approximation has the same domain and n_nodes as input."""
-        def f(x, _): return x[0]
+        def f(x): return x[0]
         tt = ChebyshevTT(
             f, num_dimensions=1, domain=[(-2.5, 3.5)], n_nodes=[9],
         )
@@ -1047,7 +1036,7 @@ class TestTTRoots:
 
     def test_roots_quadratic_1d(self):
         """1-D TT: roots of x^2 - 0.25 on [-1,1] are {-0.5, 0.5}."""
-        def f(x, _): return x[0] ** 2 - 0.25
+        def f(x): return x[0] ** 2 - 0.25
         tt = ChebyshevTT(f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10])
         tt.build(verbose=False)
         roots = tt.roots()
@@ -1057,7 +1046,7 @@ class TestTTRoots:
 
     def test_roots_no_roots_1d(self):
         """1-D TT: exp(x) on [0,1] has no roots."""
-        def f(x, _): return math.exp(x[0])
+        def f(x): return math.exp(x[0])
         tt = ChebyshevTT(f, num_dimensions=1, domain=[(0, 1)], n_nodes=[10])
         tt.build(verbose=False)
         roots = tt.roots()
@@ -1065,7 +1054,7 @@ class TestTTRoots:
 
     def test_roots_2d_fixed(self):
         """2-D TT: f(x,y) = x - y, with y fixed at 0.3, root at x=0.3."""
-        def f(x, _): return x[0] - x[1]
+        def f(x): return x[0] - x[1]
         tt = ChebyshevTT(f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[5, 5])
         tt.build(verbose=False)
         roots = tt.roots(dim=0, fixed={1: 0.3})
@@ -1074,7 +1063,7 @@ class TestTTRoots:
 
     def test_roots_3d_fixed(self):
         """3-D TT: f(x,y,z) = x*y - z, with y=2, z=0.5, root at x=0.25."""
-        def f(x, _): return x[0] * x[1] - x[2]
+        def f(x): return x[0] * x[1] - x[2]
         tt = ChebyshevTT(
             f, num_dimensions=3,
             domain=[(-1, 1), (1, 3), (-1, 1)], n_nodes=[7, 7, 7],
@@ -1085,21 +1074,21 @@ class TestTTRoots:
         assert abs(roots[0] - 0.25) < 1e-8
 
     def test_roots_missing_fixed_raises(self):
-        def f(x, _): return x[0] + x[1]
+        def f(x): return x[0] + x[1]
         tt = ChebyshevTT(f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[5, 5])
         tt.build(verbose=False)
         with pytest.raises(ValueError):
             tt.roots(dim=0)
 
     def test_roots_fixed_out_of_domain_raises(self):
-        def f(x, _): return x[0] + x[1]
+        def f(x): return x[0] + x[1]
         tt = ChebyshevTT(f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[5, 5])
         tt.build(verbose=False)
         with pytest.raises(ValueError):
             tt.roots(dim=0, fixed={1: 5.0})
 
     def test_roots_before_build_raises(self):
-        def f(x, _): return x[0]
+        def f(x): return x[0]
         tt = ChebyshevTT(f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5])
         with pytest.raises(RuntimeError, match="build"):
             tt.roots()
@@ -1113,7 +1102,7 @@ class TestTTMinimize:
     """Tests for ChebyshevTT.minimize()."""
 
     def test_minimize_quadratic_1d(self):
-        def f(x, _): return (x[0] - 0.3) ** 2 + 1.0
+        def f(x): return (x[0] - 0.3) ** 2 + 1.0
         tt = ChebyshevTT(f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10])
         tt.build(verbose=False)
         val, loc = tt.minimize()
@@ -1121,14 +1110,14 @@ class TestTTMinimize:
         assert abs(loc - 0.3) < 1e-10
 
     def test_minimize_constant(self):
-        def f(x, _): return 5.0
+        def f(x): return 5.0
         tt = ChebyshevTT(f, num_dimensions=1, domain=[(-2, 4)], n_nodes=[5])
         tt.build(verbose=False)
         val, _ = tt.minimize()
         assert abs(val - 5.0) < 1e-10
 
     def test_minimize_2d_fixed(self):
-        def f(x, _): return (x[0] - 0.5) ** 2 + x[1]
+        def f(x): return (x[0] - 0.5) ** 2 + x[1]
         tt = ChebyshevTT(f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[8, 8])
         tt.build(verbose=False)
         val, loc = tt.minimize(dim=0, fixed={1: 0.0})
@@ -1137,7 +1126,7 @@ class TestTTMinimize:
 
     def test_minimize_endpoint(self):
         """Linear x on [0,1] — min at x=0."""
-        def f(x, _): return x[0]
+        def f(x): return x[0]
         tt = ChebyshevTT(f, num_dimensions=1, domain=[(0, 1)], n_nodes=[5])
         tt.build(verbose=False)
         val, loc = tt.minimize()
@@ -1145,14 +1134,14 @@ class TestTTMinimize:
         assert abs(loc - 0.0) < 1e-9
 
     def test_minimize_missing_fixed_raises(self):
-        def f(x, _): return x[0] + x[1]
+        def f(x): return x[0] + x[1]
         tt = ChebyshevTT(f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[5, 5])
         tt.build(verbose=False)
         with pytest.raises(ValueError):
             tt.minimize(dim=0)
 
     def test_minimize_before_build_raises(self):
-        def f(x, _): return x[0]
+        def f(x): return x[0]
         tt = ChebyshevTT(f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5])
         with pytest.raises(RuntimeError, match="build"):
             tt.minimize()
@@ -1166,7 +1155,7 @@ class TestTTMaximize:
     """Tests for ChebyshevTT.maximize()."""
 
     def test_maximize_quadratic_1d(self):
-        def f(x, _): return -(x[0] - 0.3) ** 2 + 5.0
+        def f(x): return -(x[0] - 0.3) ** 2 + 5.0
         tt = ChebyshevTT(f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10])
         tt.build(verbose=False)
         val, loc = tt.maximize()
@@ -1174,14 +1163,14 @@ class TestTTMaximize:
         assert abs(loc - 0.3) < 1e-10
 
     def test_maximize_constant(self):
-        def f(x, _): return 7.0
+        def f(x): return 7.0
         tt = ChebyshevTT(f, num_dimensions=1, domain=[(-2, 4)], n_nodes=[5])
         tt.build(verbose=False)
         val, _ = tt.maximize()
         assert abs(val - 7.0) < 1e-10
 
     def test_maximize_2d_fixed(self):
-        def f(x, _): return -(x[0] - 0.5) ** 2 + x[1]
+        def f(x): return -(x[0] - 0.5) ** 2 + x[1]
         tt = ChebyshevTT(f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[8, 8])
         tt.build(verbose=False)
         val, loc = tt.maximize(dim=0, fixed={1: 1.0})
@@ -1189,7 +1178,7 @@ class TestTTMaximize:
         assert abs(loc - 0.5) < 1e-9
 
     def test_maximize_endpoint(self):
-        def f(x, _): return x[0]
+        def f(x): return x[0]
         tt = ChebyshevTT(f, num_dimensions=1, domain=[(0, 1)], n_nodes=[5])
         tt.build(verbose=False)
         val, loc = tt.maximize()
@@ -1197,14 +1186,14 @@ class TestTTMaximize:
         assert abs(loc - 1.0) < 1e-9
 
     def test_maximize_missing_fixed_raises(self):
-        def f(x, _): return x[0] + x[1]
+        def f(x): return x[0] + x[1]
         tt = ChebyshevTT(f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[5, 5])
         tt.build(verbose=False)
         with pytest.raises(ValueError):
             tt.maximize(dim=0)
 
     def test_maximize_before_build_raises(self):
-        def f(x, _): return x[0]
+        def f(x): return x[0]
         tt = ChebyshevTT(f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5])
         with pytest.raises(RuntimeError, match="build"):
             tt.maximize()
@@ -1221,7 +1210,7 @@ class TestTTCalculusCrossFeature:
         """with_auto_order builds a TT with potentially non-identity _dim_order;
         roots in user-frame must still find the correct values."""
         # Function with known root structure along dim 0
-        def f(x, _): return (x[0] - 0.4) * (1.0 + 0.1 * x[1] + 0.2 * x[2])
+        def f(x): return (x[0] - 0.4) * (1.0 + 0.1 * x[1] + 0.2 * x[2])
         tt = ChebyshevTT.with_auto_order(
             f, num_dimensions=3, domain=[(-1, 1)] * 3, n_nodes=[10, 10, 10],
             n_trials=3,
@@ -1233,7 +1222,7 @@ class TestTTCalculusCrossFeature:
 
     def test_minimize_after_reorder(self):
         """Explicit reorder([2, 0, 1]) preserves user-frame minimize results."""
-        def f(x, _): return (x[0] - 0.2) ** 2 + x[1] ** 2 + x[2] ** 2
+        def f(x): return (x[0] - 0.2) ** 2 + x[1] ** 2 + x[2] ** 2
         tt = ChebyshevTT(
             f, num_dimensions=3, domain=[(-1, 1)] * 3, n_nodes=[8, 8, 8],
         )
@@ -1246,7 +1235,7 @@ class TestTTCalculusCrossFeature:
 
     def test_maximize_after_extrude(self):
         """Extrude a 1-D TT to 2-D; max along original dim still works."""
-        def f(x, _): return -(x[0] - 0.3) ** 2 + 5.0
+        def f(x): return -(x[0] - 0.3) ** 2 + 5.0
         tt_1d = ChebyshevTT(f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10])
         tt_1d.build(verbose=False)
         tt_2d = tt_1d.extrude([(1, (-1.0, 1.0), 5)])
@@ -1256,7 +1245,7 @@ class TestTTCalculusCrossFeature:
 
     def test_roots_after_slice(self):
         """Slice a 3-D TT to 2-D, then roots along surviving dim."""
-        def f(x, _): return x[0] * x[1] - 0.1 + 0.0 * x[2]
+        def f(x): return x[0] * x[1] - 0.1 + 0.0 * x[2]
         tt = ChebyshevTT(
             f, num_dimensions=3, domain=[(-1, 1), (0.5, 1.5), (-1, 1)],
             n_nodes=[7, 7, 7],
@@ -1270,8 +1259,8 @@ class TestTTCalculusCrossFeature:
 
     def test_minimize_after_algebra(self):
         """TT built via algebra (e.g. tt + 2*other) — minimize still works."""
-        def f(x, _): return x[0]
-        def g(x, _): return -x[0]
+        def f(x): return x[0]
+        def g(x): return -x[0]
         tf = ChebyshevTT(f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5])
         tg = ChebyshevTT(g, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5])
         tf.build(verbose=False)
@@ -1285,7 +1274,7 @@ class TestTTCalculusCrossFeature:
     def test_save_load_round_trip_preserves_roots(self):
         """Pickle round-trip preserves TT.roots()."""
         import pickle
-        def f(x, _): return x[0] ** 2 - 0.25
+        def f(x): return x[0] ** 2 - 0.25
         tt = ChebyshevTT(f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10])
         tt.build(verbose=False)
         roots_before = tt.roots()
@@ -1301,7 +1290,7 @@ class TestTTCalculusCrossFeature:
         # User-frame dim 0: domain [-1, 1], root at x=0.4
         # User-frame dim 1: domain [-2, 2]
         # User-frame dim 2: domain [-3, 3]
-        def f(x, _): return (x[0] - 0.4) * (1.0 + 0.0 * x[1] + 0.0 * x[2])
+        def f(x): return (x[0] - 0.4) * (1.0 + 0.0 * x[1] + 0.0 * x[2])
         tt = ChebyshevTT(
             f, num_dimensions=3,
             domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[8, 8, 8],
@@ -1318,7 +1307,7 @@ class TestTTCalculusCrossFeature:
 
     def test_roots_non_uniform_domain_user_frame_out_of_range_raises(self):
         """A fixed value outside the user-frame domain must raise ValueError."""
-        def f(x, _): return x[0] + x[1] + x[2]
+        def f(x): return x[0] + x[1] + x[2]
         tt = ChebyshevTT(
             f, num_dimensions=3,
             domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[5, 5, 5],
@@ -1331,7 +1320,7 @@ class TestTTCalculusCrossFeature:
 
     def test_minimize_non_uniform_domain_after_reorder(self):
         """Same non-uniform-domain pattern for minimize."""
-        def f(x, _): return (x[0] - 0.3) ** 2 + 0.0 * x[1] + 0.0 * x[2]
+        def f(x): return (x[0] - 0.3) ** 2 + 0.0 * x[1] + 0.0 * x[2]
         tt = ChebyshevTT(
             f, num_dimensions=3,
             domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[8, 8, 8],
@@ -1344,7 +1333,7 @@ class TestTTCalculusCrossFeature:
 
     def test_maximize_non_uniform_domain_after_reorder(self):
         """Same non-uniform-domain pattern for maximize."""
-        def f(x, _): return -(x[0] - 0.3) ** 2 + 0.0 * x[1] + 0.0 * x[2]
+        def f(x): return -(x[0] - 0.3) ** 2 + 0.0 * x[1] + 0.0 * x[2]
         tt = ChebyshevTT(
             f, num_dimensions=3,
             domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[8, 8, 8],
@@ -1366,7 +1355,7 @@ class TestCrossClassCalculusConsistency:
 
     def test_slider_matches_approx_roots(self):
         """Same quadratic, same nodes — Slider.roots == Approx.roots."""
-        def f(x, _): return x[0] ** 2 - 0.25
+        def f(x): return x[0] ** 2 - 0.25
         cheb = ChebyshevApproximation(f, 1, [(-1, 1)], [10])
         slider = ChebyshevSlider(
             f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10],
@@ -1380,7 +1369,7 @@ class TestCrossClassCalculusConsistency:
 
     def test_tt_matches_approx_roots(self):
         """Same quadratic — TT.roots == Approx.roots."""
-        def f(x, _): return x[0] ** 2 - 0.25
+        def f(x): return x[0] ** 2 - 0.25
         cheb = ChebyshevApproximation(f, 1, [(-1, 1)], [10])
         tt = ChebyshevTT(f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10])
         cheb.build(verbose=False)
@@ -1391,7 +1380,7 @@ class TestCrossClassCalculusConsistency:
 
     def test_slider_matches_approx_minmax_2d(self):
         """2-D function — Slider min/max == Approx min/max with same fixed."""
-        def f(x, _): return (x[0] - 0.2) ** 2 + (x[1] - 0.1) ** 2
+        def f(x): return (x[0] - 0.2) ** 2 + (x[1] - 0.1) ** 2
         cheb = ChebyshevApproximation(f, 2, [(-1, 1), (-1, 1)], [9, 9])
         slider = ChebyshevSlider(
             f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[9, 9],
@@ -1406,7 +1395,7 @@ class TestCrossClassCalculusConsistency:
 
     def test_tt_matches_approx_minmax_3d(self):
         """3-D — TT min/max == Approx min/max with same fixed."""
-        def f(x, _): return (x[0] - 0.3) ** 2 + (x[1] + 0.1) ** 2 + x[2]
+        def f(x): return (x[0] - 0.3) ** 2 + (x[1] + 0.1) ** 2 + x[2]
         cheb = ChebyshevApproximation(f, 3, [(-1, 1)] * 3, [7, 7, 7])
         tt = ChebyshevTT(f, num_dimensions=3, domain=[(-1, 1)] * 3, n_nodes=[7, 7, 7])
         cheb.build(verbose=False)

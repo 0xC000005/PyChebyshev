@@ -283,7 +283,7 @@ class TestSplineArithmetic:
 
     def test_different_knots_raises(self, algebra_spline_f):
         """Splines with different knots cannot be combined."""
-        def h(x, _): return x[0] ** 2
+        def h(x): return x[0] ** 2
         s2 = ChebyshevSpline(h, 1, [[-1, 1]], [15], [[0.5]])
         s2.build(verbose=False)
         with pytest.raises(ValueError, match="[Kk]not"):
@@ -387,7 +387,7 @@ class TestSliderArithmetic:
             assert abs(approx - exact) < 1e-6
 
     def test_different_partition_raises(self, algebra_slider_f):
-        def h(x, _): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
+        def h(x): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
         s2 = ChebyshevSlider(h, 3, [[-1, 1]] * 3, [8] * 3,
                              [[0, 1], [2]], [0, 0, 0])
         s2.build(verbose=False)
@@ -395,7 +395,7 @@ class TestSliderArithmetic:
             _ = algebra_slider_f + s2
 
     def test_different_pivot_raises(self, algebra_slider_f):
-        def h(x, _): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
+        def h(x): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
         s2 = ChebyshevSlider(h, 3, [[-1, 1]] * 3, [8] * 3,
                              [[0], [1], [2]], [0.5, 0, 0])
         s2.build(verbose=False)
@@ -536,7 +536,7 @@ class TestCompatibility:
     """Tests for error handling on incompatible operands."""
 
     def test_different_n_nodes_raises(self):
-        def f(x, _): return math.sin(x[0])
+        def f(x): return math.sin(x[0])
         a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
         b = ChebyshevApproximation(f, 1, [[-1, 1]], [15])
         a.build(verbose=False); b.build(verbose=False)
@@ -544,7 +544,7 @@ class TestCompatibility:
             _ = a + b
 
     def test_different_domain_raises(self):
-        def f(x, _): return math.sin(x[0])
+        def f(x): return math.sin(x[0])
         a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
         b = ChebyshevApproximation(f, 1, [[-2, 2]], [11])
         a.build(verbose=False); b.build(verbose=False)
@@ -552,8 +552,8 @@ class TestCompatibility:
             _ = a + b
 
     def test_different_dimensions_raises(self):
-        def f1(x, _): return math.sin(x[0])
-        def f2(x, _): return math.sin(x[0]) + math.sin(x[1])
+        def f1(x): return math.sin(x[0])
+        def f2(x): return math.sin(x[0]) + math.sin(x[1])
         a = ChebyshevApproximation(f1, 1, [[-1, 1]], [11])
         b = ChebyshevApproximation(f2, 2, [[-1, 1], [-1, 1]], [11, 11])
         a.build(verbose=False); b.build(verbose=False)
@@ -561,7 +561,7 @@ class TestCompatibility:
             _ = a + b
 
     def test_different_max_derivative_order_raises(self):
-        def f(x, _): return math.sin(x[0])
+        def f(x): return math.sin(x[0])
         a = ChebyshevApproximation(f, 1, [[-1, 1]], [11], max_derivative_order=2)
         b = ChebyshevApproximation(f, 1, [[-1, 1]], [11], max_derivative_order=3)
         a.build(verbose=False); b.build(verbose=False)
@@ -569,7 +569,7 @@ class TestCompatibility:
             _ = a + b
 
     def test_unbuilt_left_raises(self):
-        def f(x, _): return math.sin(x[0])
+        def f(x): return math.sin(x[0])
         a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
         b = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
         b.build(verbose=False)
@@ -577,7 +577,7 @@ class TestCompatibility:
             _ = a + b
 
     def test_unbuilt_right_raises(self):
-        def f(x, _): return math.sin(x[0])
+        def f(x): return math.sin(x[0])
         a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
         b = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
         a.build(verbose=False)
@@ -585,7 +585,7 @@ class TestCompatibility:
             _ = a + b
 
     def test_unbuilt_spline_raises(self):
-        def f(x, _): return abs(x[0])
+        def f(x): return abs(x[0])
         a = ChebyshevSpline(f, 1, [[-1, 1]], [15], knots=[[0.0]])
         b = ChebyshevSpline(f, 1, [[-1, 1]], [15], knots=[[0.0]])
         b.build(verbose=False)
@@ -593,7 +593,7 @@ class TestCompatibility:
             _ = a + b
 
     def test_unbuilt_slider_raises(self):
-        def f(x, _): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
+        def f(x): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
         a = ChebyshevSlider(f, 3, [[-1, 1]] * 3, [8] * 3,
                             [[0], [1], [2]], [0, 0, 0])
         b = ChebyshevSlider(f, 3, [[-1, 1]] * 3, [8] * 3,
@@ -603,14 +603,14 @@ class TestCompatibility:
             _ = a + b
 
     def test_mul_non_scalar_returns_not_implemented(self):
-        def f(x, _): return math.sin(x[0])
+        def f(x): return math.sin(x[0])
         a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
         a.build(verbose=False)
         with pytest.raises(TypeError):
             _ = a * "hello"
 
     def test_add_cross_type_raises(self):
-        def f(x, _): return math.sin(x[0])
+        def f(x): return math.sin(x[0])
         a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
         a.build(verbose=False)
         s = ChebyshevSpline(f, 1, [[-1, 1]], [11], knots=[[0.0]])
@@ -620,7 +620,7 @@ class TestCompatibility:
 
     def test_mul_two_chebs_raises(self):
         """cheb * cheb is not supported (not element-wise)."""
-        def f(x, _): return math.sin(x[0])
+        def f(x): return math.sin(x[0])
         a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
         b = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
         a.build(verbose=False); b.build(verbose=False)
@@ -634,9 +634,9 @@ class TestPortfolioUseCase:
     @pytest.fixture(scope="class")
     def instruments(self):
         """Three 'instrument' CTs on the same 2D grid."""
-        def call_like(x, _): return max(x[0] - 0.5, 0.0) * math.exp(-0.05 * x[1])
-        def put_like(x, _): return max(0.5 - x[0], 0.0) * math.exp(-0.05 * x[1])
-        def straddle(x, _): return abs(x[0] - 0.5) * math.exp(-0.05 * x[1])
+        def call_like(x): return max(x[0] - 0.5, 0.0) * math.exp(-0.05 * x[1])
+        def put_like(x): return max(0.5 - x[0], 0.0) * math.exp(-0.05 * x[1])
+        def straddle(x): return abs(x[0] - 0.5) * math.exp(-0.05 * x[1])
 
         domain = [[0.0, 1.0], [0.0, 1.0]]
         ns = [20, 12]
@@ -705,8 +705,8 @@ class TestMixedDomainSyntax:
 
     def test_chebyshev_algebra_tuple_vs_list_domain(self):
         """ChebyshevApproximation: tuple domain + list domain combine OK."""
-        def f(x, _): return x[0]
-        def g(x, _): return -x[0]
+        def f(x): return x[0]
+        def g(x): return -x[0]
         cheb_tuple = ChebyshevApproximation(f, 1, [(-1, 1)], [5])
         cheb_list = ChebyshevApproximation(g, 1, [[-1, 1]], [5])
         cheb_tuple.build(verbose=False)
@@ -717,8 +717,8 @@ class TestMixedDomainSyntax:
 
     def test_slider_algebra_tuple_vs_list_domain(self):
         """ChebyshevSlider: same parity through scalar mul + add."""
-        def f(x, _): return x[0]
-        def g(x, _): return -x[0]
+        def f(x): return x[0]
+        def g(x): return -x[0]
         s_f = ChebyshevSlider(
             f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5],
             partition=[[0]], pivot_point=[0.0],
@@ -737,7 +737,7 @@ class TestMixedDomainSyntax:
 
     def test_n_nodes_int_vs_list_difference_still_fails(self):
         """Sanity: legitimate n_nodes mismatch still raises."""
-        def f(x, _): return x[0]
+        def f(x): return x[0]
         cheb_5 = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
         cheb_7 = ChebyshevApproximation(f, 1, [[-1, 1]], [7])
         cheb_5.build(verbose=False)

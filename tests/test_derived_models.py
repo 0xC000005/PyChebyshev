@@ -17,7 +17,7 @@ from pychebyshev.barycentric import compute_barycentric_weights
 BOX = [[-1, 1], [0, 3]]
 
 
-def smooth(x, _):
+def smooth(x):
     return math.exp(0.5 * x[0]) + x[1] ** 2
 
 
@@ -26,7 +26,7 @@ def built(model):
     return model
 
 
-def mixed(x, _):
+def mixed(x):
     # Low exact ranks, so a random TT-Cross start cannot change the best order.
     return (1 + x[0] * x[2]) * (1 + x[1] ** 2)
 
@@ -59,7 +59,7 @@ def test_rebound_function_uses_the_callers_axis_order(make):
     tt.build(verbose=False)
     point = [0.3, 2.0, 1.5]
     assert tt.dim_order == order
-    assert tt.eval(point) == pytest.approx(mixed(point, None), abs=1e-5)
+    assert tt.eval(point) == pytest.approx(mixed(point), abs=1e-5)
 
 
 def test_auto_order_keeps_the_callers_function():
@@ -72,7 +72,7 @@ def test_auto_order_keeps_the_callers_function():
 def test_loading_repairs_overflowed_weights(domain, n):
     lo, hi = domain
     model = built(
-        ChebyshevApproximation(lambda x, _: math.exp((x[0] - lo) / (hi - lo)), 1, [domain], [n])
+        ChebyshevApproximation(lambda x: math.exp((x[0] - lo) / (hi - lo)), 1, [domain], [n])
     )
     # 0.21.1 stored the unscaled products, which leave the double range here.
     state = model.__getstate__()
@@ -89,7 +89,7 @@ def test_loading_repairs_overflowed_weights(domain, n):
 
 @pytest.mark.parametrize("kind", ["dense", "spline", "slider"])
 def test_saved_files_leave_out_what_loading_recomputes(kind):
-    def f(x, _):
+    def f(x):
         return math.sin(x[0])
 
     if kind == "dense":
@@ -124,7 +124,7 @@ def test_constant_has_no_sobol_sensitivity(value, dim):
 @pytest.mark.parametrize("constant", [0.0, 1e4, 1e6, 1e7])
 def test_tt_sensitivity_does_not_depend_on_a_large_constant(constant):
     model = ChebyshevTT(
-        lambda x, _=None: constant + 1e-3 * x[0] + 2e-3 * x[1] * x[2],
+        lambda x: constant + 1e-3 * x[0] + 2e-3 * x[1] * x[2],
         3, [[-1, 1]] * 3, [7, 7, 7],
     )
     model.build(verbose=False, seed=1)
@@ -137,7 +137,7 @@ def test_tt_sensitivity_does_not_depend_on_a_large_constant(constant):
 
 
 def test_small_signal_on_an_offset_keeps_its_sensitivity():
-    model = built(ChebyshevApproximation(lambda x, _: 1 + 1e-9 * x[0], 2, BOX, [5, 5]))
+    model = built(ChebyshevApproximation(lambda x: 1 + 1e-9 * x[0], 2, BOX, [5, 5]))
     assert model.sobol_indices()["first_order"][0] == pytest.approx(1, abs=1e-6)
 
 
@@ -151,7 +151,7 @@ def test_derived_models_answer_settings_and_rebuild():
         combined.function = smooth
         combined.build(verbose=False)
         assert combined.eval([0.3, 2.0], [0, 0]) == pytest.approx(
-            smooth([0.3, 2.0], None), abs=1e-5
+            smooth([0.3, 2.0]), abs=1e-5
         )
 
 
@@ -162,7 +162,7 @@ def test_splines_with_resolved_or_uneven_counts_combine(counts, options):
     spline = built(ChebyshevSpline(smooth, 2, BOX, counts, knots=[[0.0], []], **options))
     total = spline + spline
     assert total.eval([0.3, 2.0], [0, 0]) == pytest.approx(
-        2 * smooth([0.3, 2.0], None), abs=1e-4
+        2 * smooth([0.3, 2.0]), abs=1e-4
     )
 
 
@@ -182,7 +182,7 @@ def test_auto_sized_spline_saves_in_the_portable_format(tmp_path):
 
     uneven = built(
         ChebyshevSpline(
-            lambda x, _: math.exp(8 * max(x[0], 0)), 1, [[-1, 1]], knots=[[0.0]],
+            lambda x: math.exp(8 * max(x[0], 0)), 1, [[-1, 1]], knots=[[0.0]],
             error_threshold=1e-6,
         )
     )

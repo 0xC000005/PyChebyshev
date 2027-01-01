@@ -24,7 +24,7 @@ from pychebyshev import ChebyshevApproximation
 class TestSimple3D:
     def test_price_accuracy(self, cheb_sin_3d):
         p = [0.1, 0.3, 1.7]
-        exact = sin_sum_3d(p, None)
+        exact = sin_sum_3d(p)
         approx = cheb_sin_3d.eval(p, [0, 0, 0])
         assert abs(approx - exact) / abs(exact) * 100 < 1.0
 
@@ -147,7 +147,7 @@ class TestEvalMethods:
         assert abs(v1 - v2) < 1e-12
 
     def test_build_required(self):
-        def f(x, _):
+        def f(x):
             return x[0]
         cheb = ChebyshevApproximation(f, 1, [[0, 1]], [5])
         with pytest.raises(RuntimeError, match="build"):
@@ -203,7 +203,7 @@ class TestSerialization:
             )
 
     def test_save_before_build_raises(self, tmp_path):
-        def f(x, _):
+        def f(x):
             return x[0]
         cheb = ChebyshevApproximation(f, 1, [[0, 1]], [5])
         with pytest.raises(RuntimeError, match="unbuilt"):
@@ -237,7 +237,7 @@ class TestSerialization:
 
 class TestRepr:
     def test_repr_unbuilt(self):
-        def f(x, _):
+        def f(x):
             return x[0]
         cheb = ChebyshevApproximation(f, 2, [[0, 1], [0, 1]], [11, 11])
         r = repr(cheb)
@@ -251,7 +251,7 @@ class TestRepr:
         assert "dims=3" in r
 
     def test_str_unbuilt(self):
-        def f(x, _):
+        def f(x):
             return x[0]
         cheb = ChebyshevApproximation(f, 2, [[0, 1], [2, 3]], [11, 11])
         s = str(cheb)
@@ -282,7 +282,7 @@ class TestErrorEstimation:
         Chebyshev coefficients, so for odd n the last coefficient can
         land on an even index and be spuriously near zero.
         """
-        def sin_1d(x, _):
+        def sin_1d(x):
             return math.sin(x[0])
 
         n_values = [6, 8, 10, 12, 14]
@@ -300,7 +300,7 @@ class TestErrorEstimation:
 
     def test_error_estimate_tracks_empirical_1d(self):
         """Error estimate should be within 2 orders of magnitude of empirical error."""
-        def sin_1d(x, _):
+        def sin_1d(x):
             return math.sin(x[0])
 
         cheb = ChebyshevApproximation(sin_1d, 1, [[-1, 1]], [10])
@@ -343,7 +343,7 @@ class TestErrorEstimation:
 
     def test_error_estimate_not_built(self):
         """error_estimate() should raise RuntimeError if not built."""
-        def f(x, _):
+        def f(x):
             return x[0]
         cheb = ChebyshevApproximation(f, 1, [[0, 1]], [5])
         with pytest.raises(RuntimeError, match="build"):
@@ -351,7 +351,7 @@ class TestErrorEstimation:
 
     def test_chebyshev_coefficients_1d_simple(self):
         """Chebyshev coefficients of x^2 should be c_0=0.5, c_2=0.5, rest ~0."""
-        def x_squared(x, _):
+        def x_squared(x):
             return x[0] ** 2
 
         cheb = ChebyshevApproximation(x_squared, 1, [[-1, 1]], [10])
@@ -373,7 +373,7 @@ class TestErrorEstimation:
 
     def test_error_estimate_high_n_near_zero(self):
         """With 30 nodes, sin(x) error estimate should be near machine epsilon."""
-        def sin_1d(x, _):
+        def sin_1d(x):
             return math.sin(x[0])
 
         cheb = ChebyshevApproximation(sin_1d, 1, [[-1, 1]], [30])
@@ -389,7 +389,7 @@ class TestErrorEstimation:
 class TestCoverageGaps:
     def test_verbose_build(self, capsys):
         """Build with verbose=True should print progress messages."""
-        def f(x, _):
+        def f(x):
             return x[0]
 
         cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
@@ -400,7 +400,7 @@ class TestCoverageGaps:
 
     def test_eval_before_build_raises(self):
         """eval() before build() should raise RuntimeError."""
-        def f(x, _):
+        def f(x):
             return x[0]
 
         cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
@@ -409,7 +409,7 @@ class TestCoverageGaps:
 
     def test_vectorized_eval_multi_before_build_raises(self):
         """vectorized_eval_multi() before build() should raise RuntimeError."""
-        def f(x, _):
+        def f(x):
             return x[0]
 
         cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
@@ -438,7 +438,7 @@ class TestCoverageGaps:
 
     def test_high_dim_str_truncation(self):
         """__str__() for 7D+ should truncate nodes and domain display."""
-        def f(x, _):
+        def f(x):
             return sum(x)
 
         cheb = ChebyshevApproximation(f, 7, [[-1, 1]] * 7, [3] * 7)
@@ -467,7 +467,7 @@ class TestErrorEstimatePerDim:
         from pychebyshev import ChebyshevApproximation
 
         cheb = ChebyshevApproximation(
-            lambda x, _: math.sin(x[0]),
+            lambda x: math.sin(x[0]),
             1, [[-1, 1]], [5],
         )
         with pytest.raises(RuntimeError, match="build"):
@@ -480,7 +480,7 @@ class TestVectorizedEvalBatchDerivativeHoist:
 
     def test_batch_eval_value_only(self):
         """Batch eval with derivative_order=[0] returns same as per-point eval."""
-        def f(x, _): return x[0] ** 2 + 0.5 * x[0]
+        def f(x): return x[0] ** 2 + 0.5 * x[0]
         cheb = ChebyshevApproximation(f, 1, [(-1, 1)], [10])
         cheb.build(verbose=False)
         points = np.array([[-0.7], [-0.3], [0.0], [0.4], [0.8]])
@@ -493,7 +493,7 @@ class TestVectorizedEvalBatchDerivativeHoist:
 
     def test_batch_eval_with_derivative(self):
         """Batch eval with derivative_order=[1] returns same as per-point."""
-        def f(x, _): return x[0] ** 2 + 0.5 * x[0]
+        def f(x): return x[0] ** 2 + 0.5 * x[0]
         cheb = ChebyshevApproximation(f, 1, [(-1, 1)], [10])
         cheb.build(verbose=False)
         points = np.array([[-0.7], [-0.3], [0.0], [0.4], [0.8]])
@@ -528,7 +528,7 @@ class TestVectorizedEvalBatchDerivativeHoist:
 
     def test_batch_eval_2d_with_derivative(self):
         """2D function, mixed derivative — batch matches per-point."""
-        def f(x, _): return x[0] ** 2 + x[1] ** 2
+        def f(x): return x[0] ** 2 + x[1] ** 2
         cheb = ChebyshevApproximation(f, 2, [(-1, 1), (-1, 1)], [8, 8])
         cheb.build(verbose=False)
         points = np.array([[-0.5, 0.3], [0.2, -0.4], [0.7, 0.1]])

@@ -11,19 +11,19 @@ from pathlib import Path
 from pychebyshev import ChebyshevApproximation, ChebyshevSpline
 
 
-def f_2d(x, _):
+def f_2d(x):
     return x[0] * x[1]
 
 
-def f_axes(x, _):
+def f_axes(x):
     return x[0] - 10 * x[1] ** 3
 
 
-def f_5d_bs(x, _):
+def f_5d_bs(x):
     return math.sin(x[0]) + math.cos(x[1]) + x[2] ** 2 + x[3] * x[4]
 
 
-def f_kink(x, _):
+def f_kink(x):
     return abs(x[0])
 
 

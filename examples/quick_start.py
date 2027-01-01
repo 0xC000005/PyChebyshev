@@ -5,7 +5,7 @@ import math
 from pychebyshev import ChebyshevApproximation
 
 
-def f(x, _):
+def f(x):
     """A smooth 2D function: sin(x) * exp(-y)."""
     return math.sin(x[0]) * math.exp(-x[1])
 
@@ -21,7 +21,7 @@ cheb.build()
 
 # Evaluate at a test point
 point = [1.0, 0.5]
-exact = f(point, None)
+exact = f(point)
 approx = cheb.vectorized_eval(point, [0, 0])
 
 print(f"Exact:  {exact:.10f}")

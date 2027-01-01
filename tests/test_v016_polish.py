@@ -23,7 +23,7 @@ class TestGetMaxDerivativeOrder:
         assert cheb_sin_3d.get_max_derivative_order() == 2
 
     def test_approximation_returns_custom(self):
-        def f(x, _):
+        def f(x):
             return x[0] ** 4
 
         cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [8], max_derivative_order=4)
@@ -34,7 +34,7 @@ class TestGetMaxDerivativeOrder:
         assert spline_abs_1d.get_max_derivative_order() == 2
 
     def test_slider_returns_value(self):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.sin(x[1])
 
         slider = ChebyshevSlider(
@@ -48,7 +48,7 @@ class TestGetMaxDerivativeOrder:
         assert tt_sin_3d.get_max_derivative_order() == 2
 
     def test_tt_returns_custom(self):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.cos(x[1])
 
         tt = ChebyshevTT(
@@ -58,7 +58,7 @@ class TestGetMaxDerivativeOrder:
         assert tt.get_max_derivative_order() == 4
 
     def test_tt_max_derivative_order_survives_pickle(self, tmp_path):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0])
 
         tt = ChebyshevTT(
@@ -77,7 +77,7 @@ class TestGetMaxDerivativeOrder:
 
 class TestGetErrorThreshold:
     def test_approximation_with_threshold(self):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0])
 
         cheb = ChebyshevApproximation(f, 1, [[-1, 1]], error_threshold=1e-6)
@@ -88,7 +88,7 @@ class TestGetErrorThreshold:
         assert cheb_sin_3d.get_error_threshold() is None
 
     def test_spline_with_threshold(self):
-        def f(x, _):
+        def f(x):
             return abs(x[0])
 
         spl = ChebyshevSpline(
@@ -110,7 +110,7 @@ class TestGetSpecialPoints:
         assert cheb_sin_3d.get_special_points() is None
 
     def test_approximation_all_empty_special_points(self):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.sin(x[1])
 
         cheb = ChebyshevApproximation(
@@ -127,7 +127,7 @@ class TestGetSpecialPoints:
         assert sp == [[0.0]]
 
     def test_approximation_dispatches_to_spline_when_kink_declared(self):
-        def f(x, _):
+        def f(x):
             return abs(x[0])
 
         # __new__ dispatch route: special_points with any non-empty list →
@@ -200,7 +200,7 @@ class TestGetNumEvaluationPoints:
         assert spline_abs_1d.get_num_evaluation_points() == expected
 
     def test_slider_matches_total_build_evals(self):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.sin(x[1])
 
         slider = ChebyshevSlider(
@@ -238,7 +238,7 @@ class TestGetEvaluationPoints:
         assert len(pts) == cheb_sin_3d.get_num_evaluation_points()
 
     def test_approximation_unique_nodes_per_dim(self):
-        def f(x, _):
+        def f(x):
             return x[0] + x[1]
 
         cheb = ChebyshevApproximation(f, 2, [[-1, 1], [0, 1]], [4, 4])
@@ -254,7 +254,7 @@ class TestGetEvaluationPoints:
         assert len(pts) == spline_abs_1d.get_num_evaluation_points()
 
     def test_slider_returns_2d_array(self):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.sin(x[1])
 
         slider = ChebyshevSlider(
@@ -275,7 +275,7 @@ class TestGetEvaluationPoints:
 
     def test_consistency_with_get_num_eval_points(self):
         """The fundamental contract: len(get_evaluation_points) == get_num_evaluation_points."""
-        def f(x, _):
+        def f(x):
             return x[0] * x[1]
 
         cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [5, 7])
@@ -299,7 +299,7 @@ class TestClone:
         assert clone is not original
 
     def test_slider_clone(self):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.sin(x[1])
 
         slider = ChebyshevSlider(
@@ -330,24 +330,9 @@ class TestClone:
         clone.tensor_values[0, 0, 0] = -999.0
         assert cheb_sin_3d.tensor_values[0, 0, 0] == original_value
 
-    def test_clone_preserves_additional_data(self):
-        sentinel = {"sentinel": 42}
-
-        def f(x, ad):
-            return ad["sentinel"] + x[0]
-
-        cheb = ChebyshevApproximation(
-            f, 1, [[-1, 1]], [4], additional_data=sentinel,
-        )
-        cheb.build(verbose=False)
-        clone = cheb.clone()
-        # additional_data is deepcopied
-        assert clone.additional_data == sentinel
-        assert clone.additional_data is not sentinel
-
     def test_clone_of_factory_built_object(self):
         """Object built via from_values has function=None; clone preserves that."""
-        def f(x, _):
+        def f(x):
             return x[0] ** 2
 
         original = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
@@ -435,7 +420,7 @@ class TestSetOriginalFunctionValues:
         assert cheb.is_construction_finished() is False
 
     def test_set_values_then_evaluable(self):
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.cos(x[1])
 
         # Reference: standard build
@@ -452,7 +437,7 @@ class TestSetOriginalFunctionValues:
         assert deferred.eval([0.3, -0.2], [0, 0]) == pytest.approx(ref.eval([0.3, -0.2], [0, 0]))
 
     def test_bit_identical_to_from_values(self):
-        def f(x, _):
+        def f(x):
             return x[0] * x[1]
 
         ref = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [4, 4])
@@ -507,7 +492,7 @@ class TestSetOriginalFunctionValues:
         assert cheb.get_descriptor() == "deferred"
 
     def test_spline_defer_and_set(self):
-        def f(x, _):
+        def f(x):
             return abs(x[0])
 
         ref = ChebyshevSpline(f, 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8])
@@ -560,16 +545,6 @@ class TestSetOriginalFunctionValues:
         deferred.set_original_function_values([np.zeros(8), np.ones(8)])
         assert deferred.is_construction_finished() is True
 
-    def test_spline_defer_threads_additional_data_to_pieces(self):
-        """defer_build path must thread additional_data to pieces, matching build()."""
-        sentinel = {"x": 7}
-        deferred = ChebyshevSpline(
-            None, 1, [[-1, 1]], knots=[[0.0]], n_nodes=[4],
-            additional_data=sentinel, defer_build=True,
-        )
-        for piece in deferred._pieces:
-            assert piece.additional_data == sentinel
-
 
 # ============================================================================
 # A10: typed helpers Domain, Ns, SpecialPoints
@@ -591,7 +566,7 @@ class TestTypedHelpers:
     def test_approximation_accepts_typed_domain(self):
         from pychebyshev import Domain
 
-        def f(x, _):
+        def f(x):
             return x[0] ** 2
 
         cheb = ChebyshevApproximation(f, 1, Domain([(-1.0, 1.0)]), [4])
@@ -601,7 +576,7 @@ class TestTypedHelpers:
     def test_approximation_accepts_typed_ns(self):
         from pychebyshev import Ns
 
-        def f(x, _):
+        def f(x):
             return x[0] + x[1]
 
         cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], Ns([4, 5]))
@@ -611,7 +586,7 @@ class TestTypedHelpers:
     def test_approximation_mixed_typed_and_raw(self):
         from pychebyshev import Domain, Ns
 
-        def f(x, _):
+        def f(x):
             return math.sin(x[0])
 
         cheb = ChebyshevApproximation(f, 1, Domain([(-1.0, 1.0)]), Ns([6]))
@@ -621,7 +596,7 @@ class TestTypedHelpers:
     def test_approximation_accepts_typed_special_points(self):
         from pychebyshev import SpecialPoints
 
-        def f(x, _):
+        def f(x):
             return abs(x[0])
 
         # SpecialPoints with a kink → __new__ dispatches to Spline
@@ -634,7 +609,7 @@ class TestTypedHelpers:
     def test_typed_and_raw_produce_identical_interpolants(self):
         from pychebyshev import Domain, Ns
 
-        def f(x, _):
+        def f(x):
             return x[0] * x[1]
 
         a = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [5, 5])
@@ -648,7 +623,7 @@ class TestTypedHelpers:
     def test_slider_accepts_typed_domain(self):
         from pychebyshev import Domain
 
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.sin(x[1])
 
         slider = ChebyshevSlider(
@@ -665,7 +640,7 @@ class TestTypedHelpers:
     def test_spline_accepts_typed_domain_and_ns(self):
         from pychebyshev import Domain, Ns
 
-        def f(x, _):
+        def f(x):
             return abs(x[0])
 
         # n_nodes=[8] means 8 nodes per piece (1D spline, 1 knot → 2 pieces)
@@ -682,7 +657,7 @@ class TestTypedHelpers:
     def test_tt_accepts_typed_domain_and_ns(self):
         from pychebyshev import Domain, Ns
 
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) * math.cos(x[1])
 
         tt = ChebyshevTT(
@@ -699,7 +674,7 @@ class TestTypedHelpers:
     def test_slider_accepts_typed_ns(self):
         from pychebyshev import Ns
 
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.sin(x[1])
 
         slider = ChebyshevSlider(
@@ -720,7 +695,7 @@ class TestTypedHelpers:
         so __init__ runs and unwraps the typed helper at line 360."""
         from pychebyshev import SpecialPoints
 
-        def f(x, _):
+        def f(x):
             return math.sin(x[0]) + math.sin(x[1])
 
         cheb = ChebyshevApproximation(
@@ -741,7 +716,7 @@ class TestTypedHelpers:
 class TestDeferBuildRejections:
     def test_defer_build_with_function_rejected(self):
         """defer_build=True must reject a non-None function (would be ignored)."""
-        def f(x, _):
+        def f(x):
             return x[0]
 
         with pytest.raises(ValueError, match="function=None|requires function"):
@@ -792,7 +767,7 @@ class TestSplineSetValuesPaths:
 
     def test_spline_set_values_already_built_rejected(self):
         """Calling set_original_function_values on a built spline must reject."""
-        def f(x, _):
+        def f(x):
             return abs(x[0])
 
         spl = ChebyshevSpline(f, 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8])

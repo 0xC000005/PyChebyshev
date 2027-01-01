@@ -52,9 +52,8 @@ class ChebyshevSlider:
     Parameters
     ----------
     function : callable
-        Function to approximate. Signature: ``f(point, data) -> float``
-        where ``point`` is a list of floats and ``data`` is arbitrary
-        additional data (can be None).
+        Function to approximate. Signature: ``f(point) -> float``
+        where ``point`` is a list of floats.
     num_dimensions : int
         Total number of input dimensions.
     domain : list of (float, float)
@@ -73,7 +72,7 @@ class ChebyshevSlider:
     Examples
     --------
     >>> import math
-    >>> def f(x, _):
+    >>> def f(x):
     ...     return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
     >>> slider = ChebyshevSlider(
     ...     f, 3, [[-1,1], [-1,1], [-1,1]], [11,11,11],
@@ -94,7 +93,6 @@ class ChebyshevSlider:
         partition: Sequence[Sequence[int]],
         pivot_point: PointLike,
         max_derivative_order: int = 2,
-        additional_data: object = None,
     ):
         self.function = function
         self.num_dimensions = num_dimensions
@@ -104,7 +102,6 @@ class ChebyshevSlider:
         _validate_length("pivot_point", self.pivot_point, num_dimensions)
         self.max_derivative_order = max_derivative_order
         self.descriptor: str = ""
-        self.additional_data = additional_data
 
         # Validate partition
         all_dims = sorted(d for group in partition for d in group)
@@ -142,7 +139,7 @@ class ChebyshevSlider:
         start = time.time()
 
         # Evaluate pivot value
-        pivot_value = float(self.function(list(self.pivot_point), self.additional_data))
+        pivot_value = float(self.function(list(self.pivot_point)))
         if not math.isfinite(pivot_value):
             raise ValueError("Slider pivot value must be finite")
 
@@ -166,11 +163,11 @@ class ChebyshevSlider:
             pivot = self.pivot_point
 
             def make_slide_func(grp, pvt):
-                def slide_func(sub_point, data):
+                def slide_func(sub_point):
                     full_point = list(pvt)
                     for local_i, global_d in enumerate(grp):
                         full_point[global_d] = sub_point[local_i]
-                    return self.function(full_point, data)
+                    return self.function(full_point)
                 return slide_func
 
             slide = ChebyshevApproximation(
@@ -179,7 +176,6 @@ class ChebyshevSlider:
                 slide_domain,
                 slide_n_nodes,
                 max_derivative_order=self.max_derivative_order,
-                additional_data=self.additional_data,
             )
             slide.build(verbose=False)
             slides.append(slide)
@@ -494,7 +490,7 @@ class ChebyshevSlider:
     def clone(self) -> ChebyshevSlider:
         """Return an independent deep copy of this interpolant.
 
-        All mutable state (slides, descriptor, additional_data) is duplicated.
+        All mutable state (slides, descriptor) is duplicated.
         Mutating the clone does not affect the original.
 
         Note
@@ -597,7 +593,6 @@ class ChebyshevSlider:
         obj._dim_to_slide = source._dim_to_slide
         obj._built = True
         obj.descriptor = ""
-        obj.additional_data = None
         obj._cached_error_estimate = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
@@ -699,7 +694,6 @@ class ChebyshevSlider:
         obj._dim_to_slide = dim_to_slide
         obj._built = True
         obj.descriptor = ""
-        obj.additional_data = None
         obj._cached_error_estimate = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
@@ -837,7 +831,6 @@ class ChebyshevSlider:
         obj._dim_to_slide = dim_to_slide
         obj._built = True
         obj.descriptor = ""
-        obj.additional_data = None
         obj._cached_error_estimate = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
@@ -1094,7 +1087,6 @@ class ChebyshevSlider:
         obj._dim_to_slide = dim_to_slide
         obj._built = True
         obj.descriptor = self.descriptor
-        obj.additional_data = self.additional_data
         obj._cached_error_estimate = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []

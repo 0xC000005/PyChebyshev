@@ -31,8 +31,8 @@ MUTATIONS = [
     ),
     (
         "slider",
-        "pivot_value = float(self.function(list(self.pivot_point), self.additional_data))",
-        "self.pivot_value = pivot_value = float(self.function(list(self.pivot_point), self.additional_data))",
+        "pivot_value = float(self.function(list(self.pivot_point)))",
+        "self.pivot_value = pivot_value = float(self.function(list(self.pivot_point)))",
         "nonfinite_pivot_cannot_replace_good_slider",
     ),
     (
@@ -181,8 +181,8 @@ MUTATIONS = [
     ),
     (
         "tensor_train",
-        "_raw_func(self._user_point(point), _data)",
-        "_raw_func(point, _data)",
+        "return function(self._user_point(point))",
+        "return function(point)",
         "rebound_function_uses_the_callers_axis_order",
     ),
     (

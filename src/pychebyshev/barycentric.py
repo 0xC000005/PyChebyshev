@@ -280,9 +280,8 @@ class ChebyshevApproximation:
     Parameters
     ----------
     function : callable
-        Function to approximate. Signature: ``f(point, data) -> float``
-        where ``point`` is a list of floats and ``data`` is arbitrary
-        additional data (can be None).
+        Function to approximate. Signature: ``f(point) -> float``
+        where ``point`` is a list of floats.
     num_dimensions : int
         Number of input dimensions.
     domain : list of (float, float)
@@ -316,7 +315,7 @@ class ChebyshevApproximation:
     Examples
     --------
     >>> import math
-    >>> def f(x, _):
+    >>> def f(x):
     ...     return math.sin(x[0]) + math.sin(x[1])
     >>> cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
     >>> cheb.build(verbose=False)
@@ -346,7 +345,6 @@ class ChebyshevApproximation:
         error_threshold: float | None = None,
         max_n: int = 64,
         special_points: SpecialPoints | KnotsLike | None = None,
-        additional_data: object = None,
         *,
         defer_build: bool = False,
         n_workers: int | None = None,
@@ -397,7 +395,6 @@ class ChebyshevApproximation:
                     max_derivative_order=max_derivative_order,
                     error_threshold=error_threshold,
                     max_n=max_n,
-                    additional_data=additional_data,
                     defer_build=defer_build,
                     n_workers=n_workers,
                 )
@@ -413,7 +410,6 @@ class ChebyshevApproximation:
         error_threshold: float | None = None,
         max_n: int = 64,
         special_points: SpecialPoints | KnotsLike | None = None,
-        additional_data: object = None,
         *,
         defer_build: bool = False,
         n_workers: int | None = None,
@@ -431,7 +427,6 @@ class ChebyshevApproximation:
         self.max_derivative_order = max_derivative_order
         self.special_points = special_points
         self.descriptor: str = ""
-        self.additional_data = additional_data
         from pychebyshev._parallel import _normalize_n_workers
         self.n_workers = _normalize_n_workers(n_workers)
         self._derivative_id_registry: dict[tuple[int, ...], int] = {}
@@ -646,7 +641,7 @@ class ChebyshevApproximation:
                 for idx in np.ndindex(shape)
             ]
             values = _evaluate_in_parallel(
-                self.function, points, self.additional_data, self.n_workers
+                self.function, points, self.n_workers
             ).reshape(shape)
             calls += len(points)
             # The probe grid differs from the fitted grid along ``dim`` only.
@@ -667,7 +662,7 @@ class ChebyshevApproximation:
                 (1 - t) * lo + t * hi
                 for t, (lo, hi) in zip(weights, self.domain, strict=True)
             ]
-            expected = float(self.function(list(probe), self.additional_data))
+            expected = float(self.function(list(probe)))
             diff = residual(expected, self._evaluate(probe, [[0] * self.num_dimensions])[0])
             calls += 1
             if diff > self.error_threshold:
@@ -785,9 +780,7 @@ class ChebyshevApproximation:
             tensor_values = np.zeros(self.n_nodes)
             for idx in np.ndindex(*self.n_nodes):
                 point = [self.nodes[d][idx[d]] for d in range(self.num_dimensions)]
-                tensor_values[idx] = float(
-                    self.function(point, self.additional_data)
-                )
+                tensor_values[idx] = float(self.function(point))
         else:
             # Parallel path: build points list, dispatch to pool, reshape
             from pychebyshev._parallel import _evaluate_in_parallel
@@ -796,7 +789,7 @@ class ChebyshevApproximation:
                 for idx in np.ndindex(*self.n_nodes)
             ]
             flat = _evaluate_in_parallel(
-                self.function, points, self.additional_data, self.n_workers
+                self.function, points, self.n_workers
             )
             tensor_values = flat.reshape(self.n_nodes)
 
@@ -1335,8 +1328,8 @@ class ChebyshevApproximation:
     def clone(self) -> ChebyshevApproximation:
         """Return an independent deep copy of this interpolant.
 
-        All mutable state (tensors, descriptor, additional_data,
-        derivative-id registry) is duplicated. Mutating the clone does not
+        All mutable state (tensors, descriptor, derivative-id
+        registry) is duplicated. Mutating the clone does not
         affect the original.
 
         Note
@@ -1394,7 +1387,6 @@ class ChebyshevApproximation:
             cheb = ChebyshevApproximation(
                 self.function, self.num_dimensions, self.domain,
                 n_nodes=[n] * self.num_dimensions,
-                additional_data=self.additional_data,
             )
             cheb.build(verbose=False)
             errors.append(cheb.error_estimate())
@@ -1675,8 +1667,7 @@ class ChebyshevApproximation:
         Parameters
         ----------
         function : callable
-            Signature ``f(point, data) -> float`` where ``point`` is a
-            list of length 1.
+            Signature ``f(point) -> float`` where ``point`` is a list of length 1.
         domain_1d : tuple or list
             ``(lo, hi)`` bounds.
         error_threshold : float
@@ -1800,7 +1791,6 @@ class ChebyshevApproximation:
         obj._cached_error_estimate = None
         obj.special_points = None
         obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
@@ -1833,7 +1823,6 @@ class ChebyshevApproximation:
         obj._cached_error_estimate = None
         obj.special_points = None
         obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
@@ -1919,7 +1908,6 @@ class ChebyshevApproximation:
         obj.n_evaluations = 0
         obj.special_points = None
         obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
         obj._cached_error_estimate = None
         obj._derivative_id_registry = {}
@@ -2007,7 +1995,6 @@ class ChebyshevApproximation:
         obj.n_evaluations = 0
         obj.special_points = None
         obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
         obj._cached_error_estimate = None
         obj._derivative_id_registry = {}
@@ -2122,7 +2109,6 @@ class ChebyshevApproximation:
         obj.n_evaluations = 0
         obj.special_points = None
         obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
         obj._cached_error_estimate = None
         obj._derivative_id_registry = {}

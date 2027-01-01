@@ -1,7 +1,7 @@
 """Tests for v0.15 ergonomics bundle.
 
 Currently covers: descriptor.
-Will be extended for: additional_data, derivative_id, introspection trio.
+Will be extended for: derivative_id, introspection trio.
 """
 
 from __future__ import annotations
@@ -19,13 +19,13 @@ from pychebyshev import (
 )
 
 
-def _f3d(point, data):
+def _f3d(point):
     """3-D smooth function for unit tests; ignores data unless asked."""
     x, y, z = point
     return math.sin(x) + math.cos(y) * z
 
 
-def _f2d(point, data):
+def _f2d(point):
     x, y = point
     return math.sin(x) + math.cos(y)
 
@@ -132,7 +132,7 @@ class TestIsConstructionFinished:
         values = np.zeros((9, 9, 9))
         for idx in np.ndindex(9, 9, 9):
             point = [nodes_per_dim[d][idx[d]] for d in range(3)]
-            values[idx] = _f3d(point, None)
+            values[idx] = _f3d(point)
         cheb2 = ChebyshevApproximation.from_values(
             values, 3, [(-1, 1)] * 3, [9, 9, 9]
         )
@@ -188,7 +188,7 @@ class TestGetUsedNs:
     @pytest.mark.parametrize("n_nodes", [None, [None, 3], [[None, None], [3]]])
     def test_automatic_spline_reports_every_piece(self, n_nodes):
         spl = ChebyshevSpline(
-            lambda x, _: (x[0] if x[0] < 0 else math.sin(9 * x[0])) + x[1],
+            lambda x: (x[0] if x[0] < 0 else math.sin(9 * x[0])) + x[1],
             2, [[-1, 1]] * 2, n_nodes, [[0.0], []], error_threshold=1e-8,
         )
         before = spl.get_used_ns()
@@ -204,196 +204,6 @@ class TestGetUsedNs:
     def test_tt_flat(self):
         tt = _build_tt_3d()
         assert tt.get_used_ns() == [7, 7, 7]
-
-
-class TestAdditionalDataApprox:
-    """additional_data on ChebyshevApproximation."""
-
-    def test_default_is_none(self):
-        cheb = ChebyshevApproximation(_f3d, 3, [(-1, 1)] * 3, [9, 9, 9])
-        assert cheb.additional_data is None
-
-    def test_attribute_stores_value(self):
-        payload = {"strike": 100.0}
-        cheb = ChebyshevApproximation(
-            _f3d, 3, [(-1, 1)] * 3, [9, 9, 9], additional_data=payload
-        )
-        assert cheb.additional_data is payload
-
-    def test_threaded_into_function_during_build(self):
-        captured = []
-
-        def f_records(point, data):
-            captured.append(data)
-            return point[0] + point[1] + point[2]
-
-        payload = {"strike": 100.0}
-        cheb = ChebyshevApproximation(
-            f_records, 3, [(-1, 1)] * 3, [5, 5, 5], additional_data=payload
-        )
-        cheb.build(verbose=False)
-        assert all(d is payload for d in captured)
-        assert len(captured) == 5 * 5 * 5
-
-    def test_pickle_round_trip_preserves(self, tmp_path):
-        payload = {"strike": 100.0, "rate": 0.05}
-        cheb = ChebyshevApproximation(
-            _f3d, 3, [(-1, 1)] * 3, [9, 9, 9], additional_data=payload
-        )
-        cheb.build(verbose=False)
-        path = tmp_path / "cheb.pkl"
-        cheb.save(str(path))
-        restored = ChebyshevApproximation.load(str(path))
-        assert restored.additional_data == payload
-
-    def test_binary_save_with_additional_data_raises(self, tmp_path):
-        payload = {"strike": 100.0}
-        cheb = ChebyshevApproximation(
-            _f3d, 3, [(-1, 1)] * 3, [9, 9, 9], additional_data=payload
-        )
-        cheb.build(verbose=False)
-        path = tmp_path / "cheb.pcb"
-        with pytest.raises(NotImplementedError, match="cannot store additional_data"):
-            cheb.save(str(path), format="binary")
-
-    def test_binary_save_with_none_succeeds(self, tmp_path):
-        cheb = _build_approx_3d()
-        assert cheb.additional_data is None
-        path = tmp_path / "cheb.pcb"
-        cheb.save(str(path), format="binary")
-        restored = ChebyshevApproximation.load(str(path))
-        assert restored.additional_data is None
-
-
-class TestAdditionalDataSpline:
-    """additional_data on ChebyshevSpline propagates to pieces.
-
-    Fixture shape: n_nodes=[[7, 7], [7]], knots=[[0.0], []]
-    Dim 0 has 1 knot at 0.0 → 2 pieces, each with 7 nodes.
-    Dim 1 has 0 knots → 1 piece with 7 nodes.
-    Total pieces: 2 x 1 = 2.
-    """
-
-    def test_default_is_none(self):
-        spl = ChebyshevSpline(_f2d, 2, [(-1, 1), (-1, 1)], [[7, 7], [7]],
-                              [[0.0], []])
-        assert spl.additional_data is None
-
-    def test_propagated_to_each_piece(self):
-        payload = {"strike": 100.0}
-        spl = ChebyshevSpline(_f2d, 2, [(-1, 1), (-1, 1)], [[7, 7], [7]],
-                              [[0.0], []], additional_data=payload)
-        spl.build(verbose=False)
-        # Internal pieces stored on self._pieces (list of ChebyshevApproximation)
-        for piece in np.asarray(spl._pieces).flat:
-            assert piece.additional_data is payload
-
-    def test_threaded_into_function_during_build(self):
-        captured = []
-
-        def f_records(point, data):
-            captured.append(data)
-            return point[0] + point[1]
-
-        payload = {"strike": 100.0}
-        spl = ChebyshevSpline(f_records, 2, [(-1, 1), (-1, 1)],
-                              [[5, 5], [5]], [[0.0], []],
-                              additional_data=payload)
-        spl.build(verbose=False)
-        assert len(captured) > 0
-        assert all(d is payload for d in captured)
-
-    def test_pickle_round_trip_preserves(self, tmp_path):
-        payload = {"strike": 100.0}
-        spl = ChebyshevSpline(_f2d, 2, [(-1, 1), (-1, 1)], [[7, 7], [7]],
-                              [[0.0], []], additional_data=payload)
-        spl.build(verbose=False)
-        path = tmp_path / "spl.pkl"
-        spl.save(str(path))
-        restored = ChebyshevSpline.load(str(path))
-        assert restored.additional_data == payload
-
-    def test_binary_save_with_additional_data_raises(self, tmp_path):
-        payload = {"strike": 100.0}
-        # Use flat n_nodes so the nested-n_nodes guard is not triggered first.
-        spl = ChebyshevSpline(_f2d, 2, [(-1, 1), (-1, 1)], [7, 7],
-                              [[0.0], []], additional_data=payload)
-        spl.build(verbose=False)
-        path = tmp_path / "spl.pcb"
-        with pytest.raises(NotImplementedError, match="cannot store additional_data"):
-            spl.save(str(path), format="binary")
-
-
-class TestAdditionalDataSliderTT:
-    """additional_data on ChebyshevSlider and ChebyshevTT."""
-
-    def test_slider_default_is_none(self):
-        sld = ChebyshevSlider(
-            _f3d, 3, [(-1, 1)] * 3, [7, 7, 7],
-            partition=[[0], [1, 2]], pivot_point=[0.0, 0.0, 0.0],
-        )
-        assert sld.additional_data is None
-
-    def test_slider_threaded_into_pivot_and_slides(self):
-        captured = []
-
-        def f_records(point, data):
-            captured.append(data)
-            return point[0] + point[1] + point[2]
-
-        payload = {"strike": 100.0}
-        sld = ChebyshevSlider(
-            f_records, 3, [(-1, 1)] * 3, [5, 5, 5],
-            partition=[[0], [1, 2]], pivot_point=[0.0, 0.0, 0.0],
-            additional_data=payload,
-        )
-        sld.build(verbose=False)
-        assert len(captured) > 0
-        assert all(d is payload for d in captured)
-
-    def test_slider_pickle_round_trip(self, tmp_path):
-        payload = {"strike": 100.0}
-        sld = ChebyshevSlider(
-            _f3d, 3, [(-1, 1)] * 3, [7, 7, 7],
-            partition=[[0], [1, 2]], pivot_point=[0.0, 0.0, 0.0],
-            additional_data=payload,
-        )
-        sld.build(verbose=False)
-        path = tmp_path / "sld.pkl"
-        sld.save(str(path))
-        restored = ChebyshevSlider.load(str(path))
-        assert restored.additional_data == payload
-
-    def test_tt_default_is_none(self):
-        tt = ChebyshevTT(_f3d, 3, [(-1, 1)] * 3, [7, 7, 7],
-                         tolerance=1e-6, max_rank=8)
-        assert tt.additional_data is None
-
-    def test_tt_threaded_into_function(self):
-        captured = []
-
-        def f_records(point, data):
-            captured.append(data)
-            return point[0] + point[1] + point[2]
-
-        payload = {"strike": 100.0}
-        tt = ChebyshevTT(f_records, 3, [(-1, 1)] * 3, [7, 7, 7],
-                         tolerance=1e-6, max_rank=8,
-                         additional_data=payload)
-        tt.build(verbose=False)
-        assert len(captured) > 0
-        assert all(d is payload for d in captured)
-
-    def test_tt_pickle_round_trip(self, tmp_path):
-        payload = {"strike": 100.0}
-        tt = ChebyshevTT(_f3d, 3, [(-1, 1)] * 3, [7, 7, 7],
-                         tolerance=1e-6, max_rank=8,
-                         additional_data=payload)
-        tt.build(verbose=False)
-        path = tmp_path / "tt.pkl"
-        tt.save(str(path))
-        restored = ChebyshevTT.load(str(path))
-        assert restored.additional_data == payload
 
 
 class TestDerivativeIdApprox:
@@ -542,7 +352,7 @@ class TestDerivativeIdSlider:
 class TestFactoryPathResets:
     """Factory-path operations (extrude, slice, algebra) reset v0.15 metadata.
 
-    Derived interpolants start fresh — they don't inherit descriptor, additional_data,
+    Derived interpolants start fresh — they don't inherit descriptor
     or the derivative_id registry from the source. This is by design: derived objects
     are mathematically a new function (algebra) or new domain (extrude/slice), and
     inheriting metadata could mislead users about provenance.
@@ -554,13 +364,6 @@ class TestFactoryPathResets:
         b = _build_approx_3d()
         result = a + b
         assert result.get_descriptor() == ""
-
-    def test_algebra_resets_additional_data(self):
-        a = _build_approx_3d()
-        a.additional_data = {"key": "source"}
-        b = _build_approx_3d()
-        result = a + b
-        assert result.additional_data is None
 
     def test_algebra_resets_derivative_id_registry(self):
         a = _build_approx_3d()
@@ -574,21 +377,17 @@ class TestFactoryPathResets:
     def test_extrude_resets_metadata_approx(self):
         cheb = _build_approx_3d()
         cheb.set_descriptor("source")
-        cheb.additional_data = {"key": "source"}
         cheb.get_derivative_id([1, 0, 0])
         ext = cheb.extrude((3, (-1.0, 1.0), 5))
         assert ext.get_descriptor() == ""
-        assert ext.additional_data is None
         assert ext.get_derivative_id([1, 0, 0, 0]) == 0  # fresh registry
 
     def test_slice_resets_metadata_approx(self):
         cheb = _build_approx_3d()
         cheb.set_descriptor("source")
-        cheb.additional_data = {"key": "source"}
         cheb.get_derivative_id([1, 0, 0])
         sl = cheb.slice((0, 0.3))
         assert sl.get_descriptor() == ""
-        assert sl.additional_data is None
         assert sl.get_derivative_id([1, 0]) == 0  # fresh registry, lower dim
 
 

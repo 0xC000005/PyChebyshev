@@ -19,7 +19,7 @@ from pychebyshev import (
 KINDS = ("dense", "spline", "slider", "tt")
 
 
-def bilinear(x, _):
+def bilinear(x):
     return x[0] + 2 * x[1]
 
 
@@ -58,7 +58,7 @@ def test_changing_the_inputs_leaves_the_model_alone(kind):
 
 def test_changing_the_knots_or_partition_leaves_the_model_alone():
     knots, partition = [[0.5], []], [[0], [1]]
-    spline = make("spline", [[0, 1], [0, 1]], [3, 3], lambda x, _: abs(x[0] - 0.5), knots=knots)
+    spline = make("spline", [[0, 1], [0, 1]], [3, 3], lambda x: abs(x[0] - 0.5), knots=knots)
     slider = make("slider", [[0, 1], [0, 1]], [3, 3], partition=partition)
     knots[0][0] = 0.2
     partition.reverse()
@@ -100,7 +100,7 @@ def test_typed_and_tuple_inputs_match_lists(kind):
 
 def test_typed_special_points_still_select_a_spline():
     model = ChebyshevApproximation(
-        lambda x, _: abs(x[0]), 1, Domain([(-1, 1)]), [[3, 3]], special_points=SpecialPoints([[0.0]])
+        lambda x: abs(x[0]), 1, Domain([(-1, 1)]), [[3, 3]], special_points=SpecialPoints([[0.0]])
     )
     model.build(verbose=False)
     assert model.eval([-0.25], [0]) == pytest.approx(0.25, abs=1e-15)
@@ -206,7 +206,7 @@ def test_reordered_tensor_train_checks_the_callers_axes():
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_evaluation_supports_every_order_up_to_the_maximum(kind):
-    def quartic(x, _):
+    def quartic(x):
         return x[0] ** 4 + x[1]
 
     model = make(kind, [[0, 2], [0, 1]], [5, 3], quartic, max_derivative_order=4)
@@ -216,7 +216,7 @@ def test_evaluation_supports_every_order_up_to_the_maximum(kind):
 
 
 def test_raising_the_maximum_order_of_a_loaded_spline_takes_effect(tmp_path):
-    def cubic(x, _):
+    def cubic(x):
         return x[0] ** 3 + x[1]
 
     make("spline", [[0, 1], [0, 1]], [4, 3], cubic).save(tmp_path / "s.pcb", format="binary")
@@ -228,7 +228,7 @@ def test_raising_the_maximum_order_of_a_loaded_spline_takes_effect(tmp_path):
 def test_roots_and_extrema_at_the_edge_stay_in_the_domain():
     lo, hi = -0.3, 0.1
     assert 0.5 * (lo + hi) + 0.5 * (hi - lo) > hi  # The mapping alone rounds past the edge.
-    model = ChebyshevApproximation(lambda x, _: x[0] - hi, 1, [[lo, hi]], [2])
+    model = ChebyshevApproximation(lambda x: x[0] - hi, 1, [[lo, hi]], [2])
     model.build(verbose=False)
     (root,) = model.roots()
     assert root == hi
@@ -269,7 +269,7 @@ def test_slider_eval_multi_requires_a_build():
 
 
 def test_slider_survives_a_function_that_changes_its_point():
-    def f(x, _):
+    def f(x):
         x[0] *= 2
         return x[0] + x[1]
 
@@ -279,7 +279,7 @@ def test_slider_survives_a_function_that_changes_its_point():
 
 
 def test_automatic_sizing_survives_a_function_that_changes_its_point():
-    def f(x, _):
+    def f(x):
         value = np.sin(3 * x[0]) * x[1]
         x[0] *= 0.5
         return value
@@ -330,5 +330,5 @@ def test_type_hints_match_the_documented_inputs(cls):
 
 
 def test_auto_knots_accepts_a_typed_domain():
-    spline = ChebyshevSpline.auto_knots(lambda x, _: abs(x[0]), 1, Domain([(-1, 2)]))
+    spline = ChebyshevSpline.auto_knots(lambda x: abs(x[0]), 1, Domain([(-1, 2)]))
     assert spline.knots[0] == pytest.approx([0.0], abs=1e-9)

@@ -7,7 +7,7 @@ from scipy.stats import norm
 from pychebyshev import ChebyshevApproximation
 
 
-def black_scholes_call(x, _):
+def black_scholes_call(x):
     """Analytical Black-Scholes call price."""
     S, K, T, sigma, r = x
     q = 0.02  # dividend yield

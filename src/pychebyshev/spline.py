@@ -80,9 +80,9 @@ def _has_auto(n_nodes) -> bool:
 _SPREAD = 1.32471795724474602596  # Plastic number, for an even spread of scan lines.
 
 
-def _sample_line(function, data, at, dim, xs):
+def _sample_line(function, at, dim, xs):
     """Evaluate ``function`` at ``at`` with coordinate ``dim`` replaced by each of ``xs``."""
-    ys = np.array([float(function([*at[:dim], float(x), *at[dim + 1:]], data)) for x in xs])
+    ys = np.array([float(function([*at[:dim], float(x), *at[dim + 1:]])) for x in xs])
     if not np.isfinite(ys).all():
         raise ValueError(
             f"function returned non-finite values during scan on dim {dim}; "
@@ -147,9 +147,8 @@ class ChebyshevSpline:
     Parameters
     ----------
     function : callable
-        Function to approximate.  Signature: ``f(point, data) -> float``
-        where ``point`` is a list of floats and ``data`` is arbitrary
-        additional data (can be None).
+        Function to approximate.  Signature: ``f(point) -> float``
+        where ``point`` is a list of floats.
     num_dimensions : int
         Number of input dimensions.
     domain : list of (float, float)
@@ -193,7 +192,7 @@ class ChebyshevSpline:
     Examples
     --------
     >>> import math
-    >>> def f(x, _):
+    >>> def f(x):
     ...     return abs(x[0])
     >>> sp = ChebyshevSpline(f, 1, [[-1, 1]], [15], [[0.0]])
     >>> sp.build(verbose=False)
@@ -217,7 +216,6 @@ class ChebyshevSpline:
         max_derivative_order: int = 2,
         error_threshold: float | None = None,
         max_n: int = 64,
-        additional_data: object = None,
         *,
         defer_build: bool = False,
         n_workers: int | None = None,
@@ -266,7 +264,6 @@ class ChebyshevSpline:
         # _intervals[d] = [(lo, k1), (k1, k2), ..., (kn, hi)]
         self.knots, self._intervals = _own_knots(self.domain, knots)
         self.max_derivative_order = max_derivative_order
-        self.additional_data = additional_data
         self._derivative_id_registry: dict[tuple[int, ...], int] = {}
         self._derivative_id_to_orders: list[tuple[int, ...]] = []
         self.descriptor: str = ""
@@ -329,7 +326,6 @@ class ChebyshevSpline:
                     sub_domain,
                     piece_n_nodes,
                     max_derivative_order=self.max_derivative_order,
-                    additional_data=self.additional_data,
                     defer_build=True,
                     n_workers=self.n_workers,
                 )
@@ -455,7 +451,6 @@ class ChebyshevSpline:
                 max_derivative_order=self.max_derivative_order,
                 error_threshold=self.error_threshold,
                 max_n=self.max_n,
-                additional_data=self.additional_data,
                 n_workers=self.n_workers,
             )
             piece.build(verbose=False)
@@ -974,8 +969,8 @@ class ChebyshevSpline:
     def clone(self) -> ChebyshevSpline:
         """Return an independent deep copy of this interpolant.
 
-        All mutable state (piece tensors, descriptor, additional_data,
-        derivative-id registry) is duplicated. Mutating the clone does not
+        All mutable state (piece tensors, descriptor, derivative-id
+        registry) is duplicated. Mutating the clone does not
         affect the original.
 
         Note
@@ -1276,7 +1271,6 @@ class ChebyshevSpline:
         obj._build_time = 0.0
         obj._cached_error_estimate = None
         obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
@@ -1305,7 +1299,6 @@ class ChebyshevSpline:
         obj._build_time = 0.0
         obj._cached_error_estimate = None
         obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
@@ -1392,7 +1385,6 @@ class ChebyshevSpline:
         obj._built = True
         obj._build_time = 0.0
         obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
@@ -1497,7 +1489,6 @@ class ChebyshevSpline:
         obj._built = True
         obj._build_time = 0.0
         obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
@@ -1635,7 +1626,6 @@ class ChebyshevSpline:
         obj._built = True
         obj._build_time = 0.0
         obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
         obj._derivative_id_registry = {}
         obj._derivative_id_to_orders = []
@@ -2012,7 +2002,6 @@ class ChebyshevSpline:
         n_scan_points: int = 200,
         threshold_factor: float = 5.0,
         n_nodes_per_piece: int = 10,
-        additional_data=None,
     ) -> ChebyshevSpline:
         """Build a ChebyshevSpline with knots placed at the function's kinks.
 
@@ -2028,7 +2017,7 @@ class ChebyshevSpline:
         Parameters
         ----------
         function : callable
-            Function signature: ``f(point, additional_data) → float``.
+            Function signature: ``f(point) -> float``.
         num_dimensions : int
             Number of input dimensions.
         domain : list of [float, float]
@@ -2043,8 +2032,6 @@ class ChebyshevSpline:
             this to suppress knot placement for smooth functions (default 5.0).
         n_nodes_per_piece : int, optional
             Chebyshev node count per piece per dimension (default 10).
-        additional_data : object, optional
-            Passed through to ``function`` unchanged.
 
         Returns
         -------
@@ -2061,7 +2048,7 @@ class ChebyshevSpline:
                     a + (b - a) * ((0.5 + line * _SPREAD ** -(d + 1)) % 1)
                     for d, (a, b) in enumerate(domain)
                 ]
-                along = partial(_sample_line, function, additional_data, at, dim)
+                along = partial(_sample_line, function, at, dim)
                 xs = np.linspace(lo, hi, n_scan_points)
                 bend = _second_difference(xs, along(xs))
                 limit = threshold_factor * bend.mean() if len(bend) else 0.0
@@ -2091,7 +2078,6 @@ class ChebyshevSpline:
             domain,
             n_nodes=n_nodes,
             knots=knots,
-            additional_data=additional_data,
         )
         spl.build(verbose=False)
         return spl
