@@ -68,7 +68,7 @@ result = cheb.sobol_indices()
 
 - `first_order[i]` — fraction of total variance driven by dimension `i` alone
 - `total_order[i]` — fraction including all interactions involving dimension `i`
-- `variance` — probability variance with independent Chebyshev inputs. On each normalized axis, X = cos(U) for U uniform on [0, π].
+- `variance` — probability variance with independent Chebyshev inputs. On each normalized axis, X = cos(U) for U uniform on [0, π]. These inputs fall near the edges of the domain more often than uniform ones, and they do not follow your market data.
 
 Inputs 0 and 1 act only through their product, so their first-order indices are zero although
 they carry two thirds of the variance. Use the total-order index to decide whether an input
