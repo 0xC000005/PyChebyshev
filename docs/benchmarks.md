@@ -51,7 +51,7 @@ Within PyChebyshev, multiple evaluation paths exist:
 The PyChebyshev column comes from `compare_tensor_train.py` on Python 3.13
 with 11 nodes per dimension, rank cap 15, cross seed 42 and dividend yield
 0.02. The [quick start](user-guide/tensor-train.md#quick-start) uses zero
-dividends and has a different evaluation count. The MoCaX column records
+dividends and a looser tolerance, so its evaluation count differs. The MoCaX column records
 an earlier run with a random subgrid. Its budget and timing environment
 differ, so these figures do not establish a speedup at equal cost.
 

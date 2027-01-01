@@ -40,11 +40,15 @@ tt = ChebyshevTT(
     domain=[[80, 120], [90, 110], [0.25, 1.0], [0.15, 0.35], [0.01, 0.08]],
     n_nodes=[11, 11, 11, 11, 11],
     max_rank=15,
+    tolerance=1e-5,
 )
 tt.build(seed=42)
 price = tt.eval([100, 100, 1.0, 0.25, 0.05])
 print(f"TT price: {price:.6f}")
 ```
+
+With the default tolerance of `1e-6` this build stops short of its target and gives a
+`RuntimeWarning`; see [Best-cores tracking](#best-cores-tracking).
 
 The quick start uses zero dividends. This sample output from `print(tt)`
 uses Python 3.13. Timings and pivot choices can vary across machines.
@@ -52,9 +56,9 @@ uses Python 3.13. Timings and pivot choices can vary across machines.
 ```
 ChebyshevTT (5D, built)
   Nodes:       [11, 11, 11, 11, 11]
-  TT ranks:    [1, 11, 15, 15, 8, 1]
-  Compression: 161,051 -> 5,819 elements (27.7x)
-  Build:       1.017s (18,777 function evals)
+  TT ranks:    [1, 11, 13, 13, 8, 1]
+  Compression: 161,051 -> 4,785 elements (33.7x)
+  Build:       0.553s (11,030 function evals)
   Domain:      [80, 120] x [90, 110] x [0.25, 1.0] x [0.15, 0.35] x [0.01, 0.08]
   Error est:   5.74e-04
 ```
@@ -83,10 +87,10 @@ The key advantage of `ChebyshevTT` over full tensor interpolation is how it is
 **built**. Instead of evaluating the function at every node combination ($n^d$
 points), the TT-Cross algorithm (Oseledets & Tyrtyshnikov 2010; Savostyanov &
 Oseledets 2011) evaluates at strategically selected grid points.
-For 5D with $n = 11$ and `max_rank=15`:
+For the quick start, with 5 dimensions and $n = 11$:
 
 - Full tensor: **161,051** evaluations
-- TT-Cross: **18,777** unique evaluations (11.7% of the full grid)
+- TT-Cross: **11,030** unique evaluations (6.8% of the full grid)
 
 The algorithm performs alternating sweeps:
 
@@ -248,8 +252,8 @@ Instead of always using `max_rank` columns from a QR decomposition, the cross
 matrix is decomposed via SVD. Singular values below `min(1e-12, tolerance) * sigma_max`
 are dropped, so dimensions where the function has low effective rank naturally
 get smaller cores. For the 5D Black-Scholes example, this produces adaptive ranks
-`[1, 11, 15, 15, 8, 1]`. The first and last interior ranks cannot exceed 11.
-The middle two can reach the requested cap of 15.
+`[1, 11, 13, 13, 8, 1]`. The first and last interior ranks cannot exceed 11.
+The middle two could reach the requested cap of 15.
 
 ### Best-cores tracking
 
@@ -319,7 +323,7 @@ capture. Higher rank means more accurate, but more expensive to build and store.
     If the error is too large, increase to 15 or 20. Do not use `error_estimate()` for
     this: it does not measure rank error.
 
-The quick start uses 11 nodes per dimension and build seed 42. The
+The quick start uses 11 nodes per dimension, `tolerance=1e-5` and build seed 42. The
 table gives the largest absolute price error against `black_scholes_5d`
 on 50 held-out points generated with
 `np.random.default_rng(42).uniform([80,90,.25,.15,.01], [120,110,1,.35,.08], (50,5))`.
@@ -328,7 +332,7 @@ on 50 held-out points generated with
 |------------|-------------|--------------------------|----------|
 | 8 | 4,797 | 0.0101233 | [1, 8, 8, 8, 7, 1] |
 | 10 | 6,738 | 0.0032940 | [1, 10, 10, 10, 7, 1] |
-| 15 | 18,777 | 0.0001372 | [1, 11, 15, 15, 8, 1] |
+| 15 | 11,030 | 0.0001546 | [1, 11, 13, 13, 8, 1] |
 
 `error_estimate()` does not show this improvement. It gives 0.0002, 0.0006 and 0.0006 for the
 three rows, because it measures only whether the node counts are high enough. At `max_rank=3`
