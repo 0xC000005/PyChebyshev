@@ -56,7 +56,7 @@ ChebyshevTT (5D, built)
   Compression: 161,051 -> 5,819 elements (27.7x)
   Build:       1.017s (18,777 function evals)
   Domain:      [80, 120] x [90, 110] x [0.25, 1.0] x [0.15, 0.35] x [0.01, 0.08]
-  Error est:   1.86e-01
+  Error est:   5.74e-04
 ```
 
 ## How It Works
@@ -310,7 +310,7 @@ capture. Higher rank means more accurate, but more expensive to build and store.
 !!! tip "Start low, increase if needed"
     Begin with `max_rank=10` and compare with the true function at points you hold out.
     If the error is too large, increase to 15 or 20. Do not use `error_estimate()` for
-    this: it cannot see rank error, and it can rise while the true error falls.
+    this: it does not measure rank error.
 
 The quick start uses 11 nodes per dimension and build seed 42. The
 table gives the largest absolute price error against `black_scholes_5d`
@@ -323,8 +323,9 @@ on 50 held-out points generated with
 | 10 | 6,738 | 0.0032940 | [1, 10, 10, 10, 7, 1] |
 | 15 | 18,777 | 0.0001372 | [1, 11, 15, 15, 8, 1] |
 
-The `Error est` line in the printed summary does not include rank error. Check held-out
-prices directly.
+`error_estimate()` does not show this improvement. It gives 0.0002, 0.0006 and 0.0006 for the
+three rows, because it measures only whether the node counts are high enough. At `max_rank=3`
+it gives 0.001 while the true error is 0.7. Check held-out prices directly.
 
 ### `tolerance`
 
@@ -470,7 +471,7 @@ repository root.
 |---|---|---|---|
 | **Dimensions** | $\leq 5$ (practical) | $5+$ | Any (with caveats) |
 | **Build cost** | $O(n^d)$ evaluations | $O(d \cdot n \cdot r^2)$ evaluations | $\sum_i O(n_{g_i}^{|G_i|})$ evaluations |
-| **Eval cost** | $O(n^d)$ via BLAS | $O(d \cdot n \cdot r^2)$ via einsum | $O(k \cdot d_g \cdot n)$ per slide |
+| **Eval cost** | $O(n^d)$ via BLAS | $O(d \cdot n \cdot r^2)$ via einsum | $\sum_i O(n_{g_i}^{|G_i|})$, one small grid per slide |
 | **Derivatives** | Analytical (spectral) | Analytical, up to order 2 per dimension | Analytical (per-slide) |
 | **Accuracy** | Spectral convergence | Rank-dependent | Depends on separability |
 | **Best for** | Low-$d$, high-accuracy Greeks | Moderate-$d$, general functions | High-$d$, separable functions |

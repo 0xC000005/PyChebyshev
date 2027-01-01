@@ -182,7 +182,7 @@ PyChebyshev uses **Chebyshev tensor interpolation** to pre-compute fast approxim
 
 ### Key ideas
 
-**Barycentric interpolation** (`ChebyshevApproximation`): The barycentric formula separates *node positions* from *function values* — weights $w_i = 1/\prod_{j \neq i}(x_i - x_j)$ depend only on nodes and can be fully pre-computed. Each query then needs only tensor contractions, and **analytical derivatives** from spectral differentiation matrices, with no finite differences.
+**Barycentric interpolation** (`ChebyshevApproximation`): The barycentric formula separates *node positions* from *function values* — weights $w_i = 1/\prod_{j \neq i}(x_i - x_j)$ depend only on nodes and can be fully pre-computed. Each query then needs only tensor contractions, and **analytical derivatives** come from spectral differentiation matrices, with no finite differences.
 
 **Tensor Train decomposition** (`ChebyshevTT`): TT-Cross builds a chain of small 3D cores by sampling selected grid points. The [seeded 5D Black–Scholes example](docs/user-guide/tensor-train.md) uses 18,777 evaluations out of 161,051 grid points. Counts depend on the function, seed and build settings.
 

@@ -79,10 +79,7 @@ This is exponential in \(n\) -- **spectral convergence is restored**.
 
 !!! note "Book reference"
     The Chebyshev Spline technique is described in Section 3.8 of Ruiz & Zeron
-    (2021), *Machine Learning for Risk Calculations*, Wiley Finance.  The book
-    demonstrates that pricing a European call near the strike kink requires 95
-    nodes with global Chebyshev but only 25 nodes (split into two pieces at
-    \(K\)) with a Chebyshev spline -- same accuracy, 4x fewer evaluations.
+    (2021), *Machine Learning for Risk Calculations*, Wiley Finance.
 
 ## Quick Start
 
