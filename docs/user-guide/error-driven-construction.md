@@ -152,34 +152,37 @@ This runs the doubling loop on a 1-D slice of a function and returns
 the resolved $N$. Use it as an order-of-magnitude estimator for
 per-dimension resolution before you commit to the full tensor build.
 
-## Usage Example -- Black-Scholes in 5D
+## Usage Example: Black-Scholes in 3D
 
 ```python
 import math
-from scipy.stats import norm
 from pychebyshev import ChebyshevApproximation
 
+def normal_cdf(x):
+    return 0.5 * math.erfc(-x / math.sqrt(2))
+
 def bs_call(point, _):
-    """European call price: V(S, K, T, sigma, r)."""
-    S, K, T, sigma, r = point
-    d1 = (math.log(S / K) + (r + 0.5 * sigma**2) * T) / (sigma * math.sqrt(T))
+    """Call price with strike 100 and a 5% rate."""
+    S, T, sigma = point
+    d1 = (math.log(S / 100) + (0.05 + 0.5 * sigma**2) * T) / (sigma * math.sqrt(T))
     d2 = d1 - sigma * math.sqrt(T)
-    return S * norm.cdf(d1) - K * math.exp(-r * T) * norm.cdf(d2)
+    return S * normal_cdf(d1) - 100 * math.exp(-0.05 * T) * normal_cdf(d2)
 
 cheb = ChebyshevApproximation(
-    bs_call, 5,
-    [[80, 120], [90, 110], [0.25, 1.0], [0.15, 0.35], [0.01, 0.08]],
-    error_threshold=1e-8,
+    bs_call, 3,
+    [[80, 120], [0.25, 1.0], [0.15, 0.35]],
+    error_threshold=1e-3,
 )
 cheb.build()
 
-print(cheb.n_nodes)           # e.g. [11, 9, 15, 11, 7]
-print(cheb.error_estimate())  # <= 1e-8
+print(cheb.n_nodes)           # [12, 12, 6]
+print(cheb.n_evaluations)     # 6887
+print(cheb.error_estimate())  # about 9.5e-4
 ```
 
-Each dimension converges at its own rate: maturity $T$ typically needs
-more nodes than the interest rate $r$, which is nearly linear in the
-price. The doubling loop discovers this automatically.
+Each dimension gets its own node count. Because counts double, a tight threshold in four or more
+dimensions can need millions of calls: 24 nodes in each of five dimensions is 8 million points.
+Try a loose threshold first, or use [Tensor Train](tensor-train.md).
 
 ## Rebuilding with a Tighter Threshold
 
@@ -188,7 +191,7 @@ preserved, so you can call `build()` again after tightening
 `error_threshold` and the doubling loop will re-run on the auto dims:
 
 ```python
-cheb.error_threshold = 1e-12
+cheb.error_threshold = 1e-6
 cheb.build()                 # re-runs auto-N on previously-None dims
 ```
 
@@ -242,7 +245,7 @@ final iteration.
 
 - Berrut, J.-P. & Trefethen, L. N. (2004). "Barycentric Lagrange
   Interpolation." *SIAM Review* 46(3):501--517.
-- Ruiz, G. & Zeron, M. (2021). *Machine Learning for Risk
+- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk
   Calculations.* Wiley Finance. Section 3.4.
 - Trefethen, L. N. (2013). *Approximation Theory and Approximation
   Practice.* SIAM. Chapters 7--8.

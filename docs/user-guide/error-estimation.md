@@ -58,9 +58,8 @@ $|c_k| = O(\rho^{-k})$. This means each successive coefficient is roughly $\rho$
 times smaller than the previous one. The last included coefficient $|c_{n-1}|$ is
 therefore:
 
-1. **An upper bound on the omitted tail.** Since $|c_k| \leq M \rho^{-k}$ and the
-   tail sum $\sum_{k=n}^{\infty} |c_k|$ is a geometric series with ratio
-   $\rho^{-1} < 1$, we have
+1. **A guide to the size of the omitted tail.** If the coefficients decay like this,
+   then
    $\sum_{k=n}^{\infty} |c_k| \lesssim |c_{n-1}| / (\rho - 1)$. When
    $\rho$ is even moderately large (say, $\rho > 2$), the omitted tail is
    comparable in magnitude to $|c_{n-1}|$ itself.
@@ -225,21 +224,30 @@ As the number of nodes increases, the error estimate should decrease -- rapidly 
 smooth functions. This example demonstrates spectral convergence for a 1-D function:
 
 ```python
-from pychebyshev import ChebyshevApproximation
 import math
+import numpy as np
+from pychebyshev import ChebyshevApproximation
 
 def f(x, _):
-    return math.sin(x[0])
+    return math.exp(x[0])
 
-for n in [5, 10, 15, 20, 25, 30]:
+for n in [5, 8, 10, 12]:
     cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [n])
     cheb.build(verbose=False)
-    print(f"n={n:2d}: error_estimate = {cheb.error_estimate():.2e}")
+    points = np.linspace(-1, 1, 1001)[:, None]
+    error = np.max(np.abs(cheb.vectorized_eval_batch(points, [0]) - np.exp(points[:, 0])))
+    print(f"n={n:2d}: estimate {cheb.error_estimate():.1e}, true error {error:.1e}")
 ```
 
-For $\sin(x)$, which is entire (analytic everywhere in the complex plane), the
-coefficients decay exponentially, so you should see the estimate drop by several
-orders of magnitude as $n$ grows.
+```
+n= 5: estimate 4.4e-02, true error 6.4e-04
+n= 8: estimate 4.5e-05, true error 2.2e-07
+n=10: estimate 2.0e-07, true error 6.0e-10
+n=12: estimate 5.5e-10, true error 1.1e-12
+```
+
+Both fall quickly, because $e^x$ is smooth everywhere. The estimate is larger than the true
+error here, since it is the size of the last terms kept, not the first ones dropped.
 
 ## API Reference
 
@@ -255,7 +263,7 @@ For full method signatures and parameter details, see:
   *SIAM Review* 46(3):501--517.
 - Good, I.J. (1961). "The colleague matrix, a Chebyshev analogue of the companion
   matrix." *The Quarterly Journal of Mathematics* 12(1):61--68.
-- Ruiz, G. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
+- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
   Wiley Finance. Section 3.4.
 - Trefethen, L. N. (2013). *Approximation Theory and Approximation Practice.*
   SIAM. Chapters 3--4.

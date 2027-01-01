@@ -272,8 +272,8 @@ grid refinement step and is not supported.
 
 ## Limitations
 
-- **No `ChebyshevTT` operators** -- TT addition requires rank control (rank of
-  $T_f + T_g$ is $r_f + r_g$) and is not currently implemented.
+- **`ChebyshevTT` sums are rounded** -- adding two models adds their ranks, so the result is
+  rounded back to the larger `max_rank`. See [Tensor Train Algebra](tensor-train-algebra.md).
 - **No cross-type operations** -- you cannot add a `ChebyshevApproximation` to a
   `ChebyshevSpline` or a `ChebyshevSlider`.
 - **Operands must share exact grid parameters** -- domain, node counts, derivative
@@ -285,7 +285,7 @@ grid refinement step and is not supported.
 
 - Berrut, J.-P. & Trefethen, L. N. (2004). "Barycentric Lagrange Interpolation."
   *SIAM Review* 46(3):501--517.
-- Ruiz, G. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
+- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
   Wiley Finance. Section 3.9.
 
 ## Matching domains

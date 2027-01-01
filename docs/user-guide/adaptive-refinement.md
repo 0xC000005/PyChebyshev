@@ -1,6 +1,6 @@
-# Adaptive Refinement (v0.20)
+# Adaptive Refinement
 
-Three new features for handling functions you don't fully understand a priori.
+Three features for handling functions you don't fully understand a priori.
 
 ## Auto-knot detection
 
@@ -52,19 +52,28 @@ from spectral coefficients (no Monte Carlo, no extra function evals):
 ```python
 from pychebyshev import ChebyshevApproximation
 
-cheb = ChebyshevApproximation(f, 3, domain, n_nodes=20).build()
+def g(x, _):
+    return x[0] * x[1] + 0.5 * x[2]
+
+cheb = ChebyshevApproximation(g, 3, [[-1, 1]] * 3, [5, 5, 5])
+cheb.build(verbose=False)
 
 result = cheb.sobol_indices()
+# Rounded:
 # {
-#   "first_order": {0: 0.32, 1: 0.51, 2: 0.17},
-#   "total_order": {0: 0.35, 1: 0.55, 2: 0.20},
-#   "variance": 1.234,
+#   "first_order": {0: 0.0, 1: 0.0, 2: 0.333},
+#   "total_order": {0: 0.667, 1: 0.667, 2: 0.333},
+#   "variance": 0.375,
 # }
 ```
 
 - `first_order[i]` — fraction of total variance driven by dimension `i` alone
 - `total_order[i]` — fraction including all interactions involving dimension `i`
 - `variance` — probability variance with independent Chebyshev inputs. On each normalized axis, X = cos(U) for U uniform on [0, π].
+
+Inputs 0 and 1 act only through their product, so their first-order indices are zero although
+they carry two thirds of the variance. Use the total-order index to decide whether an input
+matters.
 
 For nonconstant functions, first-order indices sum to one for additive models.
 The deficit `1 − Σ S_i` measures interaction effects. Total-order indices
@@ -144,8 +153,7 @@ control truncation.
 
 ### Full TT surface under non-identity `dim_order`
 
-After v0.20.1, every `ChebyshevTT` method accepts non-identity
-`dim_order` transparently. Users always work in the original-dim
+Every `ChebyshevTT` method works with any `dim_order`. Users always work in the original-dim
 numbering; PyChebyshev translates at the API boundary.
 
 ```python
@@ -175,17 +183,12 @@ spl = ChebyshevSpline.auto_knots(f, 5, domain, max_knots_per_dim=3)
 # 2. Compute Sobol indices
 sobol = spl.sobol_indices()
 
-# 3. Drop low-sensitivity dims (or use them for conditioning)
-important_dims = [i for i, s in sobol["first_order"].items() if s > 0.01]
-print(f"Effective dimensionality: {len(important_dims)} / 5")
+# 3. Find the inputs that matter, alone or through interactions
+important_dims = [i for i, s in sobol["total_order"].items() if s > 0.01]
+print(f"Inputs that matter: {len(important_dims)} / 5")
 
-# 4. Build reduced model if needed, or keep full model with low-rank Slider
+# 4. Fix the other inputs at typical values, build a smaller model and check held-out points
 ```
-
-## Beyond MoCaX
-
-MoCaX has none of these — auto-knot discovery, Sobol indices, and dim
-reordering are PyChebyshev-unique adaptive features as of v0.20.
 
 ## See Also
 

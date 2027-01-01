@@ -46,6 +46,7 @@ plugins:
             show_source: false
             docstring_style: numpy
             members_order: source
+            filters: ["!^_"]
 
 nav:
   - Home: index.md

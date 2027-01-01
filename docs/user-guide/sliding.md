@@ -111,12 +111,12 @@ where \(j \in G_i\). The pivot value \(v\) is constant and drops out.
 ```python
 # Multiple derivatives at once
 results = slider.eval_multi(
-    [0.5, 0.3, -0.2],
+    [0.5, 0.3, -0.2, 0.1],
     [
-        [0, 0, 0],  # function value
-        [1, 0, 0],  # d/dx0
-        [0, 1, 0],  # d/dx1
-        [0, 0, 1],  # d/dx2
+        [0, 0, 0, 0],  # function value
+        [1, 0, 0, 0],  # d/dx0
+        [0, 1, 0, 0],  # d/dx1
+        [0, 0, 1, 0],  # d/dx2
     ],
 )
 ```
@@ -138,7 +138,7 @@ The sliding approximation is most accurate near the pivot point. As the evaluati
 
 ## References
 
-- Ruiz, G. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
+- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
   Wiley Finance. Chapter 7.
 
 ## API Reference

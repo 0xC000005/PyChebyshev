@@ -98,7 +98,7 @@ def _slice_tt_core(coeff_cores, dim_idx, value, lo, hi, nodes):
     ``M`` of shape ``(r_left, r_right)``, then absorbs ``M`` into the right
     neighbor (or left neighbor for the rightmost core).
 
-    Uses the same barycentric weight formula as :func:`_slice_tensor`:
+    Uses the same barycentric weight formula as ``_slice_tensor()``:
     ``w_i = 1 / prod_{j!=i}(x_i - x_j)``, normalized via
     ``w_norm = (w / (v - x)) / sum(w / (v - x))``.
 

@@ -1,12 +1,12 @@
 """PyChebyshev: Fast multi-dimensional Chebyshev tensor interpolation.
 
-Provides the :class:`ChebyshevApproximation` class for building and
+Provides the ``ChebyshevApproximation`` class for building and
 evaluating multi-dimensional Chebyshev interpolants with analytical
 derivatives via spectral differentiation matrices, the
-:class:`ChebyshevSlider` class for high-dimensional approximation
-via the Sliding Technique, the :class:`ChebyshevSpline` class for
+``ChebyshevSlider`` class for high-dimensional approximation
+via the Sliding Technique, the ``ChebyshevSpline`` class for
 piecewise Chebyshev interpolation at user-specified knots, and the
-:class:`ChebyshevTT` class for Tensor Train Chebyshev interpolation
+``ChebyshevTT`` class for Tensor Train Chebyshev interpolation
 of 5+ dimensional functions.
 
 Example
@@ -18,7 +18,7 @@ Example
 >>> cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
 >>> cheb.build(verbose=False)
 >>> round(cheb.vectorized_eval([0.5, 0.3], [0, 0]), 4)
-0.7764
+0.7749
 """
 
 from __future__ import annotations
@@ -48,8 +48,8 @@ class Ns:
     """Typed container for an interpolant's per-dimension node counts.
 
     Equivalent to a raw ``list[int]``. Accepted by
-    :class:`ChebyshevApproximation`, :class:`ChebyshevSpline`,
-    :class:`ChebyshevSlider`, and :class:`ChebyshevTT`.
+    ``ChebyshevApproximation``, ``ChebyshevSpline``,
+    ``ChebyshevSlider``, and ``ChebyshevTT``.
     """
 
     counts: list[int]
@@ -60,7 +60,7 @@ class SpecialPoints:
     """Typed container for per-dimension kink/knot locations.
 
     Equivalent to a raw ``list[list[float]]``. Accepted by
-    :class:`ChebyshevApproximation` and :class:`ChebyshevSpline`.
+    ``ChebyshevApproximation``. ``ChebyshevSpline`` takes a plain ``knots`` list.
     """
 
     knots_per_dim: list[list[float]]

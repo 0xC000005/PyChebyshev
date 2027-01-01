@@ -175,14 +175,14 @@ PyChebyshev uses **Chebyshev tensor interpolation** to pre-compute fast approxim
 
 | Class | Approach | Build Cost | Eval Cost | Derivatives |
 |-------|----------|-----------|-----------|-------------|
-| `ChebyshevApproximation` | Full tensor + barycentric weights | $n^d$ evals | $O(d \cdot n)$ via BLAS GEMV | Analytical (spectral) |
-| `ChebyshevSpline` | Piecewise Chebyshev at knots | $\text{pieces} \times n^d$ evals | $O(d \cdot n)$ via BLAS GEMV | Analytical (per piece) |
+| `ChebyshevApproximation` | Full tensor + barycentric weights | $n^d$ evals | $O(n^d)$ via BLAS | Analytical (spectral) |
+| `ChebyshevSpline` | Piecewise Chebyshev at knots | $\text{pieces} \times n^d$ evals | $O(n^d)$ via BLAS, one piece | Analytical (per piece) |
 | `ChebyshevTT` | TT-Cross + maxvol pivoting | $O(d \cdot n \cdot r^2)$ evals | $O(d \cdot n \cdot r^2)$ via einsum | Analytical, up to order 2 per dimension |
 | `ChebyshevSlider` | Additive decomposition into slides | Sum of slide grids | Sum of per-slide evals | Analytical (per-slide) |
 
 ### Key ideas
 
-**Barycentric interpolation** (`ChebyshevApproximation`): The barycentric formula separates *node positions* from *function values* — weights $w_i = 1/\prod_{j \neq i}(x_i - x_j)$ depend only on nodes and can be fully pre-computed. This enables $O(N)$ evaluation for all dimensions (vs. $O(N \log N)$ for polynomial coefficient approaches) and **analytical derivatives** via spectral differentiation matrices — no finite differences needed.
+**Barycentric interpolation** (`ChebyshevApproximation`): The barycentric formula separates *node positions* from *function values* — weights $w_i = 1/\prod_{j \neq i}(x_i - x_j)$ depend only on nodes and can be fully pre-computed. Each query then needs only tensor contractions, and **analytical derivatives** come from spectral differentiation matrices, with no finite differences.
 
 **Tensor Train decomposition** (`ChebyshevTT`): TT-Cross builds a chain of small 3D cores by sampling selected grid points. The [seeded 5D Black–Scholes example](docs/user-guide/tensor-train.md) uses 18,777 evaluations out of 161,051 grid points. Counts depend on the function, seed and build settings.
 

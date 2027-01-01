@@ -49,7 +49,7 @@ cheb.plot_1d()                          # 1-D source: plots f(x)
 cheb.plot_1d(fixed={1: 0.5, 2: 0.0})    # multi-D: pin all but one
 cheb.plot_2d_surface(n_points=50)       # 3-D surface plot
 cheb.plot_2d_contour(n_levels=20)       # filled contour
-cheb.plot_convergence(target_error=1e-6, max_n=64)  # Approximation only
+cheb.plot_convergence(target_error=1e-6, max_n=64)  # Approximation only; best for 1 or 2 inputs
 ```
 
 All four classes support `plot_1d`, `plot_2d_surface`, `plot_2d_contour`.

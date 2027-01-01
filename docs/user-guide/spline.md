@@ -14,15 +14,12 @@ regardless of how many nodes you add -- this is the classical **Gibbs phenomenon
 **Kinks.**  For a function that is continuous but whose derivative is discontinuous
 at \(c\) -- for example \(|x|\) at \(x = 0\) or a call payoff
 \(\max(S - K, 0)\) at \(S = K\) -- the situation is better but still algebraic:
-convergence is \(O(1/n^2)\) instead of exponential.  This means that increasing
-the node count from 15 to 30 only halves the error, rather than reducing it by
+the largest error falls as \(O(1/n)\) instead of exponentially.  Doubling
+the node count only halves the error, rather than reducing it by
 orders of magnitude as it would for a smooth function.
 
 !!! example "Interpolating \(|x|\) on \([-1, 1]\)"
-    With global Chebyshev interpolation, the error near \(x = 0\) plateaus at
-    approximately \(0.01\) regardless of whether you use 10, 20, or 40 nodes.
-    This is exactly the algebraic \(O(1/n^2)\) convergence rate -- the spectral
-    advantage of Chebyshev is lost.
+    With 10, 20 and 40 nodes, the largest error is 0.101, 0.050 and 0.025.
 
 In quantitative finance this problem is ubiquitous: option payoffs have kinks at
 strike prices, barrier levels, and exercise boundaries.  Applying global Chebyshev
@@ -82,10 +79,7 @@ This is exponential in \(n\) -- **spectral convergence is restored**.
 
 !!! note "Book reference"
     The Chebyshev Spline technique is described in Section 3.8 of Ruiz & Zeron
-    (2021), *Machine Learning for Risk Calculations*, Wiley Finance.  The book
-    demonstrates that pricing a European call near the strike kink requires 95
-    nodes with global Chebyshev but only 25 nodes (split into two pieces at
-    \(K\)) with a Chebyshev spline -- same accuracy, 4x fewer evaluations.
+    (2021), *Machine Learning for Risk Calculations*, Wiley Finance.
 
 ## Quick Start
 
@@ -126,14 +120,13 @@ ChebyshevSpline (2D, built)
   Nodes:       [15, 15] per piece
   Knots:       [[100.0], []]
   Pieces:      2 (2 x 1)
-  Build:       0.012s (450 function evals)
+  Build:       0.001s (450 function evals)
   Domain:      [80, 120] x [0.25, 1.0]
-  Error est:   1.23e-10
+  Error est:   2.05e-15
 ```
 
-With global `ChebyshevApproximation` on the same domain, you would need
-approximately 95 nodes to achieve similar accuracy.  The spline uses 2 pieces
-of 15 nodes each (450 total evaluations vs. 9,025).
+The spline is exact up to rounding.  A single `ChebyshevApproximation` on the same domain
+still has an error of 0.06 with 95 nodes along \(S\).
 
 ## Choosing Knots
 
@@ -153,8 +146,8 @@ Place knots at the locations where the function is **non-smooth**:
 - **More knots = more pieces = more build evaluations.**  Each dimension with
   \(k_d\) interior knots creates \(k_d + 1\) sub-intervals.  The total number
   of pieces is the Cartesian product \(\prod_d (k_d + 1)\).
-- **Knots must be known a priori.**  `ChebyshevSpline` does not detect
-  singularities automatically; you must specify where they are.
+- **If you do not know where the kinks are**, try
+  [`auto_knots()`](adaptive-refinement.md#auto-knot-detection).
 
 ## Multiple Knots and Multi-Dimensional Problems
 
@@ -323,16 +316,15 @@ is desired.
 
 ## References
 
-- Ruiz, G. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
+- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
   Wiley Finance. Section 3.8.
 - Trefethen, L. N. (2013). *Approximation Theory and Approximation Practice.*
   SIAM. Chapters 8--9.
 
 ## Limitations
 
-- **Knots must be known a priori.**  `ChebyshevSpline` does not automatically
-  detect singularities.  You must know where the function is non-smooth and place
-  knots accordingly.
+- **Knots are fixed values of one input.**  A kink whose position depends on another input,
+  as in \(\max(x + y, 0)\), cannot be removed with a knot.
 
 - **Build cost scales with the number of pieces.**  Total evaluations are
   \(\text{num\_pieces} \times \prod_d n_d\).  Many knots in many dimensions

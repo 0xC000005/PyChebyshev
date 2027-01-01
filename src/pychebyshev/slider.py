@@ -75,7 +75,7 @@ class ChebyshevSlider:
     ... )
     >>> slider.build(verbose=False)
     >>> round(slider.eval([0.5, 0.3, 0.1], [0,0,0]), 4)
-    0.8764
+    0.8748
     """
 
     def __init__(
@@ -478,7 +478,7 @@ class ChebyshevSlider:
         -------
         np.ndarray
             Shape ``(N, num_dimensions)`` where ``N`` equals
-            :meth:`get_num_evaluation_points`.
+            ``get_num_evaluation_points()``.
         """
         pivot = np.array(self.pivot_point, dtype=np.float64)
         rows = []
@@ -497,10 +497,10 @@ class ChebyshevSlider:
 
         Note
         ----
-        Like :meth:`save` / :meth:`load`, the source ``function`` callable is
+        Like ``save()`` / ``load()``, the source ``function`` callable is
         not duplicated -- the clone has ``function = None``. All evaluation,
         algebra, serialization, and v0.16 surface methods continue to work;
-        only :meth:`build` (which requires a function) does not.
+        only ``build()`` (which requires a function) does not.
 
         Returns
         -------
@@ -522,7 +522,7 @@ class ChebyshevSlider:
 
         The original function is **not** saved — only the numerical data
         needed for evaluation. The saved file can be loaded with
-        :meth:`load` without access to the original function.
+        ``load()`` without access to the original function.
 
         Parameters
         ----------
@@ -565,11 +565,8 @@ class ChebyshevSlider:
         UserWarning
             If the file was saved with a different PyChebyshev version.
 
-        .. warning::
-
-            This method uses :mod:`pickle` internally. Pickle can execute
-            arbitrary code during deserialization. **Only load files you
-            trust.**
+        **Only load files you trust.** This method uses ``pickle``, which can run
+        arbitrary code while loading.
         """
         with open(os.fspath(path), "rb") as f:
             obj = pickle.load(f)
@@ -854,11 +851,11 @@ class ChebyshevSlider:
 
         Uses the closed-form decomposition of the sliding sum
         ``f(x) ≈ pv + Σ_i [s_i(x_{G_i}) - pv]``.  Each slide's integral
-        is computed via :meth:`ChebyshevApproximation.integrate`.
+        is computed via ``ChebyshevApproximation.integrate()``.
 
         Full integration (``dims=None``) collapses every dimension and
         returns a scalar.  Partial integration returns a new
-        :class:`ChebyshevSlider` over the surviving dimensions, with an
+        ``ChebyshevSlider`` over the surviving dimensions, with an
         adjusted pivot value that absorbs the contributions of every
         slide whose group is fully integrated.
 
@@ -884,7 +881,7 @@ class ChebyshevSlider:
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If any dimension index is out of range/duplicated, or if
+            If any dimension index is out of range, or if
             bounds are outside the domain.
         """
         if not self._built:
