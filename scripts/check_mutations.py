@@ -71,8 +71,8 @@ MUTATIONS = [
     ),
     (
         "barycentric",
-        "max(errors) <= self.error_threshold",
-        "max(errors) < self.error_threshold",
+        "max(errors) > self.error_threshold",
+        "max(errors) >= self.error_threshold",
         "exact_axis_threshold_still_checks_interaction",
     ),
     (
@@ -101,8 +101,8 @@ MUTATIONS = [
     ),
     (
         "barycentric",
-        "max(errors) <= self.error_threshold",
-        "min(errors) <= self.error_threshold",
+        "max(errors) > self.error_threshold",
+        "min(errors) > self.error_threshold",
         "selected_axis_reuses_its_own_samples",
     ),
     (
@@ -221,15 +221,15 @@ MUTATIONS = [
     ),
     (
         "barycentric",
-        "0.25 * lo + 0.75 * hi",
+        "(1 - t) * lo + t * hi",
         "hi",
         "adaptive_validation_stays_inside_open_domain",
     ),
     (
         "barycentric",
-        "len(auto_dims) > 1",
-        "len(auto_dims) > 2",
-        "hidden_modes_refine_without_repeating_evaluations",
+        "for shift in (0, 1):",
+        "for shift in (0,):",
+        "aliased_modes_are_not_accepted",
     ),
 ]
 

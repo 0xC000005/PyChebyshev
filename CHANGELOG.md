@@ -26,7 +26,8 @@ with the original function and re-save before relying on those results.
   the largest absolute endpoint and √ε times the smaller interval width,
   where ε is double-precision machine epsilon. Reuse identical bounds when
   combining models.
-- Automatic sizing now checks interior points off the grid. Evaluation
+- Automatic sizing now checks interior points off the grid, including two
+  irregular points that expose modes aliased by the doubling grids. Evaluation
   counts and selected grid sizes may increase.
 
 - Raised the minimum Python version to 3.11 and added Python 3.14 and 3.15 to CI.
