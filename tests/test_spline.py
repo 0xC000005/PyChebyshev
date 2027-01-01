@@ -766,7 +766,7 @@ class TestNestedNNodes:
             knots=[[0.0]],
             error_threshold=1e-6,
         )
-        assert sp._built is False
+        assert sp.built is False
         assert sp.total_build_evals == 0
 
 

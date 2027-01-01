@@ -108,7 +108,7 @@ class TestTTFromValues:
     def test_descriptor_default_empty(self):
         dense = np.zeros((4, 4))
         tt = ChebyshevTT.from_values(dense, [[-1, 1], [-1, 1]])
-        assert tt.get_descriptor() == ""
+        assert tt.descriptor == ""
 
     def test_function_is_none_after_from_values(self):
         dense = np.zeros((4, 4))
@@ -231,9 +231,9 @@ class TestTTExtrude:
 
         tt = ChebyshevTT(f, [[-1, 1]], [4])
         tt.build(verbose=False)
-        tt.set_descriptor("source")
+        tt.descriptor = "source"
         result = tt.extrude((1, (0, 1), 4))
-        assert result.get_descriptor() == "source"
+        assert result.descriptor == "source"
 
     def test_extrude_then_integrate_consistency(self):
         """Extrude over [0, 1] (vol=1) then integrate over the new dim → original × 1 = original."""
@@ -332,9 +332,9 @@ class TestTTSlice:
 
         tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [4, 4])
         tt.build(verbose=False)
-        tt.set_descriptor("source")
+        tt.descriptor = "source"
         result = tt.slice((0, 0.0))
-        assert result.get_descriptor() == "source"
+        assert result.descriptor == "source"
 
 
 # ============================================================================

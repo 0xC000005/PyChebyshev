@@ -443,7 +443,7 @@ class TestEdgeCases:
             special_points=[[0.0]],
         )
         assert type(cheb) is ChebyshevSpline
-        assert cheb._built is False
+        assert cheb.built is False
 
 
 class TestCoverageBranches:
@@ -497,7 +497,7 @@ class TestCoverageBranches:
             n_nodes=[[11, 13]],
             special_points=[[0.0]],
         )
-        assert cheb._built is False
+        assert cheb.built is False
         # 11 + 13 = 24 evaluations across the two disjoint pieces.
         assert cheb.total_build_evals == 24
 

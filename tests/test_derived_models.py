@@ -46,7 +46,7 @@ def auto_ordered():
 def test_slide_added_by_extrude_is_a_complete_model():
     slider = built(ChebyshevSlider(smooth, BOX, [5, 5], [[0], [1]], [0, 1]))
     slide = slider.extrude((2, (-1, 1), 4)).slides[-1]
-    assert slide.get_descriptor() == ""
+    assert slide.descriptor == ""
     assert slide.get_special_points() is None
     assert slide.get_derivative_id([1]) == 0
 
@@ -146,7 +146,7 @@ def test_derived_models_answer_settings_and_rebuild():
     spline = built(ChebyshevSpline(smooth, BOX, [8, 8], knots=[[0.0], []]))
     for model in (dense, spline):
         for derived in (model + model, model * 2, model.slice((0, 0.3)), model.integrate(dims=[0])):
-            assert derived.get_error_threshold() is None
+            assert derived.error_threshold is None
         combined = model + model
         combined.function = smooth
         combined.build(verbose=False)

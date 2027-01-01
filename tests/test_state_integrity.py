@@ -77,7 +77,7 @@ def test_failed_first_build_is_unavailable(failure, tmp_path):
     fit = ChebyshevApproximation(sample, [domain], [4])
     with pytest.raises(ArithmeticError if failure == "callback" else ValueError):
         fit.build(verbose=False)
-    assert not fit.is_construction_finished()
+    assert not fit.built
     with pytest.raises(RuntimeError):
         fit.eval([domain[0]], [0])
     for fmt in ("pickle", "binary"):
@@ -183,7 +183,7 @@ def test_nonfinite_pivot_cannot_replace_good_slider(invalid):
     fit = make_fit("slider", sample)
     with pytest.raises(ValueError, match="pivot"):
         fit.build(verbose=False)
-    assert not fit.is_construction_finished()
+    assert not fit.built
     bad = False
     fit.build(verbose=False)
     bad = True

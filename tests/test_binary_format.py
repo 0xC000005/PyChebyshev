@@ -909,8 +909,8 @@ class TestCrossFeature:
 
         cheb = ChebyshevApproximation(f, [(-1, 1), (-1, 1)], [7, 7])
         cheb.build(verbose=False)
-        cheb.set_descriptor("my-label")
+        cheb.descriptor = "my-label"
         path = tmp_path / "cheb.pcb"
         cheb.save(str(path), format="binary")
         restored = ChebyshevApproximation.load(str(path))
-        assert restored.get_descriptor() == ""
+        assert restored.descriptor == ""

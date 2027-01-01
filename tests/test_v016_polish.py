@@ -15,12 +15,12 @@ from pychebyshev import (
 )
 
 # ============================================================================
-# A3: get_max_derivative_order()
+# A3: max_derivative_order
 # ============================================================================
 
 class TestGetMaxDerivativeOrder:
     def test_approximation_returns_default(self, cheb_sin_3d):
-        assert cheb_sin_3d.get_max_derivative_order() == 2
+        assert cheb_sin_3d.max_derivative_order == 2
 
     def test_approximation_returns_custom(self):
         def f(x):
@@ -28,10 +28,10 @@ class TestGetMaxDerivativeOrder:
 
         cheb = ChebyshevApproximation(f, [[-1, 1]], [8], max_derivative_order=4)
         cheb.build(verbose=False)
-        assert cheb.get_max_derivative_order() == 4
+        assert cheb.max_derivative_order == 4
 
     def test_spline_returns_value(self, spline_abs_1d):
-        assert spline_abs_1d.get_max_derivative_order() == 2
+        assert spline_abs_1d.max_derivative_order == 2
 
     def test_slider_returns_value(self):
         def f(x):
@@ -42,10 +42,10 @@ class TestGetMaxDerivativeOrder:
             pivot_point=[0.0, 0.0], max_derivative_order=3,
         )
         slider.build(verbose=False)
-        assert slider.get_max_derivative_order() == 3
+        assert slider.max_derivative_order == 3
 
     def test_tt_returns_value(self, tt_sin_3d):
-        assert tt_sin_3d.get_max_derivative_order() == 2
+        assert tt_sin_3d.max_derivative_order == 2
 
     def test_tt_returns_custom(self):
         def f(x):
@@ -55,7 +55,7 @@ class TestGetMaxDerivativeOrder:
             f, [[-1, 1], [-1, 1]], [8, 8], max_derivative_order=4,
         )
         tt.build(verbose=False)
-        assert tt.get_max_derivative_order() == 4
+        assert tt.max_derivative_order == 4
 
     def test_tt_max_derivative_order_survives_pickle(self, tmp_path):
         def f(x):
@@ -68,11 +68,11 @@ class TestGetMaxDerivativeOrder:
         path = tmp_path / "tt.pkl"
         tt.save(str(path))
         loaded = ChebyshevTT.load(str(path))
-        assert loaded.get_max_derivative_order() == 3
+        assert loaded.max_derivative_order == 3
 
 
 # ============================================================================
-# A4: get_error_threshold()
+# A4: error_threshold
 # ============================================================================
 
 class TestGetErrorThreshold:
@@ -82,10 +82,10 @@ class TestGetErrorThreshold:
 
         cheb = ChebyshevApproximation(f, [[-1, 1]], error_threshold=1e-6)
         cheb.build(verbose=False)
-        assert cheb.get_error_threshold() == 1e-6
+        assert cheb.error_threshold == 1e-6
 
     def test_approximation_without_threshold(self, cheb_sin_3d):
-        assert cheb_sin_3d.get_error_threshold() is None
+        assert cheb_sin_3d.error_threshold is None
 
     def test_spline_with_threshold(self):
         def f(x):
@@ -95,10 +95,10 @@ class TestGetErrorThreshold:
             f, [[-1, 1]], knots=[[0.0]], error_threshold=1e-5,
         )
         spl.build(verbose=False)
-        assert spl.get_error_threshold() == 1e-5
+        assert spl.error_threshold == 1e-5
 
     def test_spline_without_threshold(self, spline_abs_1d):
-        assert spline_abs_1d.get_error_threshold() is None
+        assert spline_abs_1d.error_threshold is None
 
 
 # ============================================================================
@@ -317,11 +317,11 @@ class TestClone:
             assert clone.eval(x, deriv) == cheb_sin_3d.eval(x, deriv)
 
     def test_clone_descriptor_isolation(self, cheb_sin_3d):
-        cheb_sin_3d.set_descriptor("original")
+        cheb_sin_3d.descriptor = "original"
         clone = cheb_sin_3d.clone()
-        clone.set_descriptor("modified")
-        assert cheb_sin_3d.get_descriptor() == "original"
-        assert clone.get_descriptor() == "modified"
+        clone.descriptor = "modified"
+        assert cheb_sin_3d.descriptor == "original"
+        assert clone.descriptor == "modified"
 
     def test_clone_tensor_isolation(self, cheb_sin_3d):
         clone = cheb_sin_3d.clone()
@@ -417,7 +417,7 @@ class TestSetOriginalFunctionValues:
             None, [[-1, 1], [-1, 1]], [4, 5], defer_build=True,
         )
         assert cheb.tensor_values is None
-        assert cheb.is_construction_finished() is False
+        assert cheb.built is False
 
     def test_set_values_then_evaluable(self):
         def f(x):
@@ -433,7 +433,7 @@ class TestSetOriginalFunctionValues:
             None, [[-1, 1], [-1, 1]], [6, 7], defer_build=True,
         )
         deferred.set_original_function_values(ref_vals)
-        assert deferred.is_construction_finished() is True
+        assert deferred.built is True
         assert deferred.eval([0.3, -0.2], [0, 0]) == pytest.approx(ref.eval([0.3, -0.2], [0, 0]))
 
     def test_bit_identical_to_from_values(self):
@@ -487,9 +487,9 @@ class TestSetOriginalFunctionValues:
         cheb = ChebyshevApproximation(
             None, [[-1, 1]], [4], defer_build=True,
         )
-        cheb.set_descriptor("deferred")
+        cheb.descriptor = "deferred"
         cheb.set_original_function_values(np.zeros(4))
-        assert cheb.get_descriptor() == "deferred"
+        assert cheb.descriptor == "deferred"
 
     def test_spline_defer_and_set(self):
         def f(x):
@@ -519,14 +519,14 @@ class TestSetOriginalFunctionValues:
             special_points=[[0.0]], defer_build=True,
         )
         assert isinstance(obj, ChebyshevSpline)
-        assert obj.is_construction_finished() is False
+        assert obj.built is False
         # Fill per-piece values
         per_piece = [
             np.zeros(5),  # left piece
             np.ones(5),   # right piece
         ]
         obj.set_original_function_values(per_piece)
-        assert obj.is_construction_finished() is True
+        assert obj.built is True
         # Eval works: left half returns 0, right half returns 1
         assert obj.eval([-0.5], [0]) == pytest.approx(0.0)
         assert obj.eval([0.5], [0]) == pytest.approx(1.0)
@@ -541,9 +541,9 @@ class TestSetOriginalFunctionValues:
         with pytest.raises(ValueError, match="shape"):
             deferred.set_original_function_values([np.zeros(8), np.zeros(3)])
         # Spline must still be in deferred state — retry with correct shapes succeeds
-        assert deferred.is_construction_finished() is False
+        assert deferred.built is False
         deferred.set_original_function_values([np.zeros(8), np.ones(8)])
-        assert deferred.is_construction_finished() is True
+        assert deferred.built is True
 
 
 # ============================================================================

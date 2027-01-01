@@ -359,7 +359,7 @@ class TestSliderSerialization:
         assert loaded.pivot_value == slider_sin_3d.pivot_value
         assert loaded.partition == slider_sin_3d.partition
         assert loaded.pivot_point == slider_sin_3d.pivot_point
-        assert loaded._built is True
+        assert loaded.built is True
 
     def test_save_before_build_raises(self, tmp_path):
         slider = ChebyshevSlider(

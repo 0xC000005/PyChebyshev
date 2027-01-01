@@ -75,13 +75,13 @@ def test_reordered_metadata_and_rank():
             max_rank=r,
             max_derivative_order=1,
         )
-        t.set_descriptor("sum")
+        t.descriptor = "sum"
         t.build(method="svd", verbose=False)
         return t.reorder([1, 0])
 
     a, b = model(2), model(5)
     for result in (a * 2, a + b, a - b, a.extrude((1, [0, 1], 3)), a.slice((0, 0.2))):
-        assert result.get_descriptor() == "sum"
+        assert result.descriptor == "sum"
         assert result.max_derivative_order == 1
     assert (a + b).max_rank == (a - b).max_rank == 5
     for args in [
@@ -186,7 +186,7 @@ def test_nonfinite_probe_does_not_leave_a_finished_fit():
     a = ChebyshevApproximation(f, [[-1, 1]], error_threshold=1e-6)
     with pytest.raises(ValueError, match="finite"):
         a.build(verbose=False)
-    assert not a.is_construction_finished()
+    assert not a.built
 
 
 @pytest.mark.parametrize("kind", [ChebyshevApproximation, ChebyshevSpline])

@@ -901,8 +901,7 @@ class ChebyshevTT(_Interpolant):
 
         # Build-time state
         self._coeff_cores: list[np.ndarray] | None = None
-        self._built: bool = False
-        self.descriptor: str = ""
+        self.built = False
         self._build_time: float = 0.0
         self._total_build_evals: int = 0
         self._cached_error_estimate: float | None = None
@@ -1045,7 +1044,7 @@ class ChebyshevTT(_Interpolant):
         self.cross_diagnostics = cross_diagnostics
         self._cached_error_estimate = None
         self._build_time = time.time() - start
-        self._built = True
+        self.built = True
 
         if verbose:
             tt_storage = sum(c.size for c in self._coeff_cores)
@@ -1302,7 +1301,7 @@ class ChebyshevTT(_Interpolant):
         result_tt.domain = [b for d, b in enumerate(self.domain) if d not in dims]
         result_tt.n_nodes = [n for d, n in enumerate(self.n_nodes) if d not in dims]
         result_tt._coeff_cores = new_coeff_cores
-        result_tt._built = True
+        result_tt.built = True
         result_tt._build_time = 0.0
         result_tt._total_build_evals = 0
         result_tt._cached_error_estimate = None
@@ -1566,7 +1565,7 @@ class ChebyshevTT(_Interpolant):
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None
@@ -1639,7 +1638,7 @@ class ChebyshevTT(_Interpolant):
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None
@@ -1907,7 +1906,7 @@ class ChebyshevTT(_Interpolant):
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = cores
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None
@@ -1944,46 +1943,9 @@ class ChebyshevTT(_Interpolant):
         self.__dict__.update(state)
         self.function = None
 
-    def is_construction_finished(self) -> bool:
-        """Return True iff this TT interpolant is built and usable."""
-        return self._built
-
     def get_constructor_type(self) -> str:
         """Return the class name."""
         return type(self).__name__
-
-    def get_used_ns(self) -> list:
-        """Return the per-dim node count list."""
-        return list(self.n_nodes)
-
-    def set_descriptor(self, descriptor: str) -> None:
-        """Set a free-form text label on this TT interpolant.
-
-        Parameters
-        ----------
-        descriptor : str
-            Label to attach to this TT interpolant.
-
-        Raises
-        ------
-        TypeError
-            If ``descriptor`` is not a string.
-        """
-        if not isinstance(descriptor, str):
-            raise TypeError(
-                f"descriptor must be str, got {type(descriptor).__name__}"
-            )
-        self.descriptor = descriptor
-
-    def get_descriptor(self) -> str:
-        """Return the descriptor label (default ``""``)."""
-        return self.descriptor
-
-    def get_max_derivative_order(self) -> int:
-        """Return the maximum derivative order this interpolant was constructed
-        with. Derivative orders up to and including this value are queryable
-        via ``eval_multi(point, derivative_orders=...)``."""
-        return self.max_derivative_order
 
     def get_num_evaluation_points(self) -> int:
         """Return the number of points in the underlying Cartesian evaluation
@@ -2140,7 +2102,7 @@ class ChebyshevTT(_Interpolant):
         obj.descriptor = descriptor
         obj.method = "svd"
         obj._coeff_cores = coeff_cores
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None
@@ -2332,11 +2294,11 @@ class ChebyshevTT(_Interpolant):
             f"dims={self.num_dimensions}, "
             f"nodes={self.n_nodes}, "
             f"max_rank={self.max_rank}, "
-            f"built={self._built})"
+            f"built={self.built})"
         )
 
     def __str__(self) -> str:
-        status = "built" if self._built else "not built"
+        status = "built" if self.built else "not built"
         full_tensor_size = self.get_num_evaluation_points()
 
         # Truncate display for high-dimensional objects (>6 dims)
@@ -2360,11 +2322,11 @@ class ChebyshevTT(_Interpolant):
             )
 
         lines = [
-            f"ChebyshevTT ({self.num_dimensions}D, {status})",
+            self._heading(f"{self.num_dimensions}D, {status}"),
             f"  Nodes:       {nodes_str}",
         ]
 
-        if self._built:
+        if self.built:
             tt_storage = sum(c.size for c in self._coeff_cores)
             lines.append(f"  TT ranks:    {self.tt_ranks}")
             lines.append(
@@ -2446,7 +2408,7 @@ class ChebyshevTT(_Interpolant):
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = rounded
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None
@@ -2470,7 +2432,7 @@ class ChebyshevTT(_Interpolant):
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None
@@ -2506,7 +2468,7 @@ class ChebyshevTT(_Interpolant):
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None

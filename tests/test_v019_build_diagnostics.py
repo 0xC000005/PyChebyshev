@@ -78,7 +78,7 @@ class TestParallelBuildApproximation:
             _t3_f_simple, [[-1, 1], [-1, 1]], [4, 4], n_workers=-1
         )
         cheb.build(verbose=False)
-        assert cheb.is_construction_finished()
+        assert cheb.built
 
     def test_n_workers_zero_rejected(self):
         with pytest.raises(ValueError, match="n_workers"):
@@ -193,14 +193,14 @@ class TestProgressBars:
     def test_verbose_2_does_not_break_approximation_build(self):
         cheb = ChebyshevApproximation(_t5_f_simple, [[-1, 1]], [4])
         cheb.build(verbose=2)
-        assert cheb.is_construction_finished()
+        assert cheb.built
 
     def test_verbose_2_does_not_break_spline_build(self):
         spl = ChebyshevSpline(
             _t5_f_simple, [[-1, 1]], knots=[[0.0]], n_nodes=[4]
         )
         spl.build(verbose=2)
-        assert spl.is_construction_finished()
+        assert spl.built
 
     def test_verbose_2_does_not_break_slider_build(self):
         slider = ChebyshevSlider(
@@ -208,12 +208,12 @@ class TestProgressBars:
             partition=[[0], [1]], pivot_point=[0.0, 0.0],
         )
         slider.build(verbose=2)
-        assert slider.is_construction_finished()
+        assert slider.built
 
     def test_verbose_2_does_not_break_tt_build(self):
         tt = ChebyshevTT(_t5_f_2d, [[-1, 1], [-1, 1]], [4, 4])
         tt.build(verbose=2)
-        assert tt.is_construction_finished()
+        assert tt.built
 
     def test_verbose_false_no_progress_output(self, capsys):
         cheb = ChebyshevApproximation(_t5_f_simple, [[-1, 1]], [4])
@@ -225,7 +225,7 @@ class TestProgressBars:
         # Existing verbose=True path should still work
         cheb = ChebyshevApproximation(_t5_f_simple, [[-1, 1]], [4])
         cheb.build(verbose=True)
-        assert cheb.is_construction_finished()
+        assert cheb.built
 
 
 # ============================================================================
@@ -538,9 +538,9 @@ class TestCrossFeatures:
         cheb = ChebyshevApproximation(
             partial(_t8_f_with_ad, ad=sentinel), [[-1, 1]], [4], n_workers=2,
         )
-        cheb.set_descriptor("source")
+        cheb.descriptor = "source"
         cheb.build(verbose=False)
-        assert cheb.get_descriptor() == "source"
+        assert cheb.descriptor == "source"
         assert cheb.eval([0.5], [0]) == pytest.approx(2.5, abs=1e-10)
 
     def test_save_load_with_n_workers(self, tmp_path):

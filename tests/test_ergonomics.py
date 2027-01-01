@@ -58,73 +58,65 @@ def _build_tt_3d():
 
 
 class TestDescriptor:
-    """set_descriptor / get_descriptor across all four classes."""
+    """descriptor across all four classes."""
 
     @pytest.mark.parametrize("builder", [
         _build_approx_3d, _build_spline_2d, _build_slider_3d, _build_tt_3d,
     ])
     def test_default_is_empty_string(self, builder):
         obj = builder()
-        assert obj.get_descriptor() == ""
+        assert obj.descriptor == ""
 
     @pytest.mark.parametrize("builder", [
         _build_approx_3d, _build_spline_2d, _build_slider_3d, _build_tt_3d,
     ])
     def test_set_get_round_trip(self, builder):
         obj = builder()
-        obj.set_descriptor("vega-rates-curve-A")
-        assert obj.get_descriptor() == "vega-rates-curve-A"
-
-    @pytest.mark.parametrize("builder", [
-        _build_approx_3d, _build_spline_2d, _build_slider_3d, _build_tt_3d,
-    ])
-    def test_non_string_raises_type_error(self, builder):
-        obj = builder()
-        with pytest.raises(TypeError, match="descriptor must be str"):
-            obj.set_descriptor(123)
+        obj.descriptor = "vega-rates-curve-A"
+        assert obj.descriptor == "vega-rates-curve-A"
 
     @pytest.mark.parametrize("builder", [
         _build_approx_3d, _build_spline_2d, _build_slider_3d, _build_tt_3d,
     ])
     def test_pickle_round_trip_preserves(self, builder, tmp_path):
         obj = builder()
-        obj.set_descriptor("label-X")
+        obj.descriptor = "label-X"
         path = tmp_path / "obj.pkl"
         obj.save(str(path))
         restored = type(obj).load(str(path))
-        assert restored.get_descriptor() == "label-X"
+        assert restored.descriptor == "label-X"
 
     @pytest.mark.parametrize("builder", [_build_approx_3d, _build_spline_2d])
     def test_binary_save_load_resets_descriptor(self, builder, tmp_path):
         obj = builder()
-        obj.set_descriptor("label-X")
+        obj.descriptor = "label-X"
         path = tmp_path / "obj.pcb"
         obj.save(str(path), format="binary")
         restored = type(obj).load(str(path))
-        assert restored.get_descriptor() == ""
+        assert restored.descriptor == ""
 
     @pytest.mark.parametrize("builder", [
         _build_approx_3d, _build_spline_2d, _build_slider_3d, _build_tt_3d,
     ])
     def test_descriptor_mutable_after_build(self, builder):
         obj = builder()
-        obj.set_descriptor("first")
-        obj.set_descriptor("second")
-        assert obj.get_descriptor() == "second"
+        obj.descriptor = "first"
+        obj.descriptor = "second"
+        assert obj.descriptor == "second"
 
 
 class TestIsConstructionFinished:
-    """is_construction_finished() across classes and construction paths."""
+    """built across classes and construction paths."""
 
     def test_false_after_bare_init_approx(self):
         cheb = ChebyshevApproximation(_f3d, [(-1, 1)] * 3, [9, 9, 9])
-        assert cheb.is_construction_finished() is False
+        assert cheb.built is False
 
     def test_true_after_build_all_classes(self):
         for builder in (_build_approx_3d, _build_spline_2d,
                         _build_slider_3d, _build_tt_3d):
             obj = builder()
-            assert obj.is_construction_finished() is True
+            assert obj.built is True
 
     def test_true_after_from_values_approx(self):
         nodes = ChebyshevApproximation.nodes([(-1, 1)] * 3, [9, 9, 9])
@@ -136,13 +128,13 @@ class TestIsConstructionFinished:
         cheb2 = ChebyshevApproximation.from_values(
             values, [(-1, 1)] * 3
         )
-        assert cheb2.is_construction_finished() is True
+        assert cheb2.built is True
 
     def test_true_after_algebra(self):
         a = _build_approx_3d()
         b = _build_approx_3d()
         c = a + b
-        assert c.is_construction_finished() is True
+        assert c.built is True
 
 
 class TestGetConstructorType:
@@ -162,19 +154,19 @@ class TestGetConstructorType:
 
 
 class TestGetUsedNs:
-    """get_used_ns() returns the resolved per-dim node count."""
+    """n_nodes and get_used_ns() hold the resolved per-dim node count."""
 
     def test_approx_flat(self):
         cheb = _build_approx_3d()
-        assert cheb.get_used_ns() == [9, 9, 9]
+        assert cheb.n_nodes == [9, 9, 9]
 
     def test_approx_auto_n_resolved_post_build(self):
         cheb = ChebyshevApproximation(
             _f3d, [(-1, 1)] * 3, error_threshold=1e-6, max_n=64,
         )
-        assert any(n is None for n in cheb.get_used_ns())  # pre-build
+        assert any(n is None for n in cheb.n_nodes)  # pre-build
         cheb.build(verbose=False)
-        used = cheb.get_used_ns()
+        used = cheb.n_nodes
         assert all(isinstance(n, int) for n in used)
 
     def test_spline_preserves_nested(self):
@@ -199,11 +191,11 @@ class TestGetUsedNs:
 
     def test_slider_flat(self):
         sld = _build_slider_3d()
-        assert sld.get_used_ns() == [7, 7, 7]
+        assert sld.n_nodes == [7, 7, 7]
 
     def test_tt_flat(self):
         tt = _build_tt_3d()
-        assert tt.get_used_ns() == [7, 7, 7]
+        assert tt.n_nodes == [7, 7, 7]
 
 
 class TestDerivativeIdApprox:
@@ -355,10 +347,10 @@ class TestFactoryPathResets:
 
     def test_algebra_resets_descriptor(self):
         a = _build_approx_3d()
-        a.set_descriptor("source")
+        a.descriptor = "source"
         b = _build_approx_3d()
         result = a + b
-        assert result.get_descriptor() == ""
+        assert result.descriptor == ""
 
     def test_algebra_resets_derivative_id_registry(self):
         a = _build_approx_3d()
@@ -371,18 +363,18 @@ class TestFactoryPathResets:
 
     def test_extrude_resets_metadata_approx(self):
         cheb = _build_approx_3d()
-        cheb.set_descriptor("source")
+        cheb.descriptor = "source"
         cheb.get_derivative_id([1, 0, 0])
         ext = cheb.extrude((3, (-1.0, 1.0), 5))
-        assert ext.get_descriptor() == ""
+        assert ext.descriptor == ""
         assert ext.get_derivative_id([1, 0, 0, 0]) == 0  # fresh registry
 
     def test_slice_resets_metadata_approx(self):
         cheb = _build_approx_3d()
-        cheb.set_descriptor("source")
+        cheb.descriptor = "source"
         cheb.get_derivative_id([1, 0, 0])
         sl = cheb.slice((0, 0.3))
-        assert sl.get_descriptor() == ""
+        assert sl.descriptor == ""
         assert sl.get_derivative_id([1, 0]) == 0  # fresh registry, lower dim
 
 

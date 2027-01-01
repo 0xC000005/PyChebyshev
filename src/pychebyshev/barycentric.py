@@ -290,6 +290,9 @@ class _Interpolant:
     ``_evaluate_batch(points, order)``. Both get arguments that were checked here.
     """
 
+    descriptor: str = ""
+    """A free text label. Pickles keep it, and ``print()`` shows it."""
+
     _derivative_orders: tuple[tuple[int, ...], ...] = ()  # The index is the derivative id.
 
     @property
@@ -297,8 +300,12 @@ class _Interpolant:
         """Number of inputs."""
         return len(self.domain)
 
+    def _heading(self, details: str) -> str:
+        text = f"{type(self).__name__} ({details})"
+        return f"{text}\n  Descriptor:  {self.descriptor}" if self.descriptor else text
+
     def _check_built(self) -> None:
-        if not self._built:
+        if not self.built:
             raise RuntimeError("Call build() first")
 
     def _order(self, derivative_order, derivative_id):
@@ -599,7 +606,6 @@ class ChebyshevApproximation(_Interpolant):
         self.max_n = max_n
         self.max_derivative_order = max_derivative_order
         self.special_points = special_points
-        self.descriptor: str = ""
         from pychebyshev._parallel import _normalize_n_workers
         self.n_workers = _normalize_n_workers(n_workers)
 
@@ -1061,49 +1067,13 @@ class ChebyshevApproximation(_Interpolant):
         return results
 
     @property
-    def _built(self) -> bool:
-        return self.tensor_values is not None
-
-    def is_construction_finished(self) -> bool:
-        """Return True iff this interpolant is built and usable."""
+    def built(self) -> bool:
+        """Whether the model is ready to evaluate."""
         return self.tensor_values is not None
 
     def get_constructor_type(self) -> str:
         """Return the class name (matches MoCaX getConstructorType convention)."""
         return type(self).__name__
-
-    def get_used_ns(self) -> list:
-        """Return the resolved per-dim node count after build (or as constructed)."""
-        return list(self.n_nodes)
-
-    def set_descriptor(self, descriptor: str) -> None:
-        """Set a free-form text label on this interpolant.
-
-        Parameters
-        ----------
-        descriptor : str
-            Label to attach to this interpolant.
-
-        Raises
-        ------
-        TypeError
-            If ``descriptor`` is not a string.
-        """
-        if not isinstance(descriptor, str):
-            raise TypeError(
-                f"descriptor must be str, got {type(descriptor).__name__}"
-            )
-        self.descriptor = descriptor
-
-    def get_descriptor(self) -> str:
-        """Return the descriptor label (default ``""``)."""
-        return self.descriptor
-
-    def get_max_derivative_order(self) -> int:
-        """Return the maximum derivative order this interpolant was constructed
-        with. Derivative orders up to and including this value are queryable
-        via ``eval(point, derivative_order=...)``."""
-        return self.max_derivative_order
 
     @staticmethod
     def is_dimensionality_allowed(num_dimensions: int) -> bool:
@@ -1234,21 +1204,6 @@ class ChebyshevApproximation(_Interpolant):
         self._check_built()
 
         return _piecewise_sobol([self], (1,) * self.num_dimensions)
-
-    def get_error_threshold(self) -> float | None:
-        """Return the error_threshold passed to ``__init__``, or None if unset.
-
-        This is the *target* precision specified at construction time, not
-        the achieved error after build. For the post-build achieved error
-        estimate, use ``error_estimate()``.
-
-        Returns
-        -------
-        float or None
-            The ``error_threshold`` kwarg from construction, or ``None``
-            if the object was built with an explicit fixed grid.
-        """
-        return self.error_threshold
 
     def get_num_evaluation_points(self) -> int:
         """Return the number of points where ``f`` was (or will be) evaluated.
@@ -1705,7 +1660,6 @@ class ChebyshevApproximation(_Interpolant):
         obj.n_evaluations = 0
         obj._cached_error_estimate = None
         obj.special_points = None
-        obj.descriptor = ""
         obj.n_workers = None
 
         return obj
@@ -1734,7 +1688,6 @@ class ChebyshevApproximation(_Interpolant):
         obj.n_evaluations = 0
         obj._cached_error_estimate = None
         obj.special_points = None
-        obj.descriptor = ""
         obj.n_workers = None
         return obj
 
@@ -1814,7 +1767,6 @@ class ChebyshevApproximation(_Interpolant):
         obj.build_time = 0.0
         obj.n_evaluations = 0
         obj.special_points = None
-        obj.descriptor = ""
         obj.n_workers = None
         obj._cached_error_estimate = None
         return obj
@@ -1896,7 +1848,6 @@ class ChebyshevApproximation(_Interpolant):
         obj.build_time = 0.0
         obj.n_evaluations = 0
         obj.special_points = None
-        obj.descriptor = ""
         obj.n_workers = None
         obj._cached_error_estimate = None
         return obj
@@ -2005,7 +1956,6 @@ class ChebyshevApproximation(_Interpolant):
         obj.build_time = 0.0
         obj.n_evaluations = 0
         obj.special_points = None
-        obj.descriptor = ""
         obj.n_workers = None
         obj._cached_error_estimate = None
         return obj
@@ -2249,14 +2199,13 @@ class ChebyshevApproximation(_Interpolant):
         )
 
     def __str__(self) -> str:
-        built = self.tensor_values is not None
         has_none = any(n is None for n in self.n_nodes)
         if has_none:
             # Auto-N mode, not yet resolved: avoid np.prod([None]) TypeError
             total_nodes_str = "auto"
         else:
             total_nodes_str = f"{math.prod(map(int, self.n_nodes)):,}"
-        status = "built" if built else "not built"
+        status = "built" if self.built else "not built"
 
         # Truncate display for high-dimensional objects (>6 dims)
         max_display = 6
@@ -2279,12 +2228,12 @@ class ChebyshevApproximation(_Interpolant):
             )
 
         lines = [
-            f"ChebyshevApproximation ({self.num_dimensions}D, {status})",
+            self._heading(f"{self.num_dimensions}D, {status}"),
             f"  Nodes:       {nodes_str} ({total_nodes_str} total)",
             f"  Domain:      {domain_str}",
         ]
 
-        if built:
+        if self.built:
             lines.append(
                 f"  Build:       {self.build_time:.3f}s, "
                 f"{self.n_evaluations:,} evaluations"

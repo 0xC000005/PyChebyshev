@@ -263,7 +263,6 @@ class ChebyshevSpline(_Interpolant):
         # _intervals[d] = [(lo, k1), (k1, k2), ..., (kn, hi)]
         self.knots, self._intervals = _own_knots(self.domain, knots)
         self.max_derivative_order = max_derivative_order
-        self.descriptor: str = ""
 
         # Shape: per-dimension piece counts
         self._shape = tuple(len(intervals) for intervals in self._intervals)
@@ -288,7 +287,7 @@ class ChebyshevSpline(_Interpolant):
         self._pieces: list[ChebyshevApproximation | None] = (
             [None] * math.prod(map(int, self._shape))
         )
-        self._built = False
+        self.built = False
         self._build_time = 0.0
         self._cached_error_estimate: float | None = None
 
@@ -373,7 +372,7 @@ class ChebyshevSpline(_Interpolant):
         for piece, arr in zip(self._pieces, validated):
             piece.tensor_values = arr
             piece.function = None
-        self._built = True
+        self.built = True
         self.function = None
 
     def build(self, verbose: bool | int = True) -> None:
@@ -445,7 +444,7 @@ class ChebyshevSpline(_Interpolant):
         self._pieces = pieces
         self._build_time = time.time() - start
         self._cached_error_estimate = None
-        self._built = True
+        self.built = True
 
         if verbose:
             print(f"Build complete in {self._build_time:.3f}s")
@@ -614,7 +613,7 @@ class ChebyshevSpline(_Interpolant):
         flat and nested forms); auto-N pieces with ``None`` entries
         return 0 because the total cannot be known up-front.
         """
-        if self._built:
+        if self.built:
             return sum(int(p.n_evaluations) for p in self._pieces)
         if self._n_nodes_nested:
             total = 0
@@ -669,10 +668,6 @@ class ChebyshevSpline(_Interpolant):
         self.__dict__.update(state)
         self.function = None
 
-    def is_construction_finished(self) -> bool:
-        """Return True iff this spline is built and usable."""
-        return self._built
-
     def get_constructor_type(self) -> str:
         """Return the class name."""
         return type(self).__name__
@@ -685,41 +680,12 @@ class ChebyshevSpline(_Interpolant):
         instead, in the order of ``get_evaluation_points()``, with the counts of
         that piece in every dimension.
         """
-        if self._built and _has_auto(self.n_nodes):
+        if self.built and _has_auto(self.n_nodes):
             return [list(piece.n_nodes) for piece in self._pieces]
         return [
             list(piece) if isinstance(piece, list) else piece
             for piece in self.n_nodes
         ]
-
-    def set_descriptor(self, descriptor: str) -> None:
-        """Set a free-form text label on this spline.
-
-        Parameters
-        ----------
-        descriptor : str
-            Label to attach to this spline.
-
-        Raises
-        ------
-        TypeError
-            If ``descriptor`` is not a string.
-        """
-        if not isinstance(descriptor, str):
-            raise TypeError(
-                f"descriptor must be str, got {type(descriptor).__name__}"
-            )
-        self.descriptor = descriptor
-
-    def get_descriptor(self) -> str:
-        """Return the descriptor label (default ``""``)."""
-        return self.descriptor
-
-    def get_max_derivative_order(self) -> int:
-        """Return the maximum derivative order this interpolant was constructed
-        with. Derivative orders up to and including this value are queryable
-        via ``eval(point, derivative_order=...)``."""
-        return self.max_derivative_order
 
     @staticmethod
     def is_dimensionality_allowed(num_dimensions: int) -> bool:
@@ -727,11 +693,6 @@ class ChebyshevSpline(_Interpolant):
         dimensions. Returns True for any ``num_dimensions >= 1``. Provided as
         a hook for future per-class capability caps."""
         return isinstance(num_dimensions, int) and num_dimensions >= 1
-
-    def get_error_threshold(self) -> float | None:
-        """Return the error threshold this interpolant was constructed with,
-        or ``None`` if no threshold was specified (fixed-N construction)."""
-        return self.error_threshold
 
     def get_num_evaluation_points(self) -> int:
         """Return the number of points in the evaluation grid, summed across
@@ -822,7 +783,7 @@ class ChebyshevSpline(_Interpolant):
         NotImplementedError
             If ``format='binary'`` is requested for a nested-``n_nodes`` spline.
         """
-        if not self._built:
+        if not self.built:
             raise RuntimeError(
                 "Cannot save an unbuilt ChebyshevSpline. Call build() first."
             )
@@ -1023,10 +984,9 @@ class ChebyshevSpline(_Interpolant):
         obj._intervals = intervals
         obj._shape = piece_shape
         obj._pieces = pieces
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._cached_error_estimate = None
-        obj.descriptor = ""
         obj.n_workers = None
 
         return obj
@@ -1048,10 +1008,9 @@ class ChebyshevSpline(_Interpolant):
         obj._intervals = source._intervals
         obj._shape = source._shape
         obj._pieces = pieces
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._cached_error_estimate = None
-        obj.descriptor = ""
         obj.n_workers = None
         return obj
 
@@ -1130,9 +1089,8 @@ class ChebyshevSpline(_Interpolant):
         obj._intervals = intervals
         obj._shape = tuple(shape)
         obj._pieces = pieces
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
-        obj.descriptor = ""
         obj.n_workers = None
         obj._cached_error_estimate = None
         return obj
@@ -1229,9 +1187,8 @@ class ChebyshevSpline(_Interpolant):
         obj._intervals = intervals
         obj._shape = tuple(shape)
         obj._pieces = list(pieces_arr.ravel())
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
-        obj.descriptor = ""
         obj.n_workers = None
         obj._cached_error_estimate = None
         return obj
@@ -1361,9 +1318,8 @@ class ChebyshevSpline(_Interpolant):
         obj._intervals = intervals
         obj._shape = tuple(shape)
         obj._pieces = list(pieces_arr.ravel())
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
-        obj.descriptor = ""
         obj.n_workers = None
         obj._cached_error_estimate = None
         return obj
@@ -1616,7 +1572,7 @@ class ChebyshevSpline(_Interpolant):
     # ------------------------------------------------------------------
 
     def __repr__(self) -> str:
-        built = self._built
+        built = self.built
         return (
             f"ChebyshevSpline("
             f"dims={self.num_dimensions}, "
@@ -1626,7 +1582,7 @@ class ChebyshevSpline(_Interpolant):
         )
 
     def __str__(self) -> str:
-        built = self._built
+        built = self.built
         status = "built" if built else "not built"
         total_evals = self.total_build_evals
 
@@ -1670,7 +1626,7 @@ class ChebyshevSpline(_Interpolant):
             )
 
         lines = [
-            f"ChebyshevSpline ({self.num_dimensions}D, {status})",
+            self._heading(f"{self.num_dimensions}D, {status}"),
             f"  Nodes:       {nodes_str} per piece",
             f"  Knots:       {knots_str}",
             f"  Pieces:      {self.num_pieces} ({shape_str})",

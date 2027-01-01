@@ -98,7 +98,6 @@ class ChebyshevSlider(_Interpolant):
         self.pivot_point = list(pivot_point)
         _validate_length("pivot_point", self.pivot_point, num_dimensions)
         self.max_derivative_order = max_derivative_order
-        self.descriptor: str = ""
 
         # Validate partition
         all_dims = sorted(d for group in partition for d in group)
@@ -116,7 +115,7 @@ class ChebyshevSlider(_Interpolant):
 
         self.slides: list[ChebyshevApproximation] = []
         self.pivot_value: float = 0.0
-        self._built = False
+        self.built = False
         self._cached_error_estimate: float | None = None
 
     def build(self, verbose: bool | int = True) -> None:
@@ -185,7 +184,7 @@ class ChebyshevSlider(_Interpolant):
         self.pivot_value = pivot_value
         self.slides = slides
         self._cached_error_estimate = None
-        self._built = True
+        self.built = True
 
     def _combine(self, order, evaluate):
         """Combine the slides: f(x) = f(z) + sum of [s_i(x_i) - f(z)], Eq. 7.5 in Ruiz & Zeron.
@@ -300,46 +299,9 @@ class ChebyshevSlider(_Interpolant):
         self.__dict__.update(state)
         self.function = None
 
-    def is_construction_finished(self) -> bool:
-        """Return True iff this slider is built and usable."""
-        return self._built
-
     def get_constructor_type(self) -> str:
         """Return the class name."""
         return type(self).__name__
-
-    def get_used_ns(self) -> list:
-        """Return the per-dim node count list."""
-        return list(self.n_nodes)
-
-    def set_descriptor(self, descriptor: str) -> None:
-        """Set a free-form text label on this slider.
-
-        Parameters
-        ----------
-        descriptor : str
-            Label to attach to this slider.
-
-        Raises
-        ------
-        TypeError
-            If ``descriptor`` is not a string.
-        """
-        if not isinstance(descriptor, str):
-            raise TypeError(
-                f"descriptor must be str, got {type(descriptor).__name__}"
-            )
-        self.descriptor = descriptor
-
-    def get_descriptor(self) -> str:
-        """Return the descriptor label (default ``""``)."""
-        return self.descriptor
-
-    def get_max_derivative_order(self) -> int:
-        """Return the maximum derivative order this interpolant was constructed
-        with. Derivative orders up to and including this value are queryable
-        via ``eval(point, derivative_order=...)``."""
-        return self.max_derivative_order
 
     def get_num_evaluation_points(self) -> int:
         """Return the number of points in the evaluation grid (slides only).
@@ -422,7 +384,7 @@ class ChebyshevSlider(_Interpolant):
         RuntimeError
             If the slider has not been built yet.
         """
-        if not self._built:
+        if not self.built:
             raise RuntimeError(
                 "Cannot save an unbuilt slider. Call build() first."
             )
@@ -481,8 +443,7 @@ class ChebyshevSlider(_Interpolant):
         obj.slides = slides
         obj.pivot_value = pivot_value
         obj._dim_to_slide = source._dim_to_slide
-        obj._built = True
-        obj.descriptor = ""
+        obj.built = True
         obj._cached_error_estimate = None
         return obj
 
@@ -577,8 +538,7 @@ class ChebyshevSlider(_Interpolant):
         obj.slides = slides
         obj.pivot_value = self.pivot_value
         obj._dim_to_slide = dim_to_slide
-        obj._built = True
-        obj.descriptor = ""
+        obj.built = True
         obj._cached_error_estimate = None
         return obj
 
@@ -708,8 +668,7 @@ class ChebyshevSlider(_Interpolant):
         obj.slides = [slide.slice([]) if slide in original else slide for slide in slides]
         obj.pivot_value = pivot_value
         obj._dim_to_slide = dim_to_slide
-        obj._built = True
-        obj.descriptor = ""
+        obj.built = True
         obj._cached_error_estimate = None
         return obj
 
@@ -959,7 +918,7 @@ class ChebyshevSlider(_Interpolant):
         obj.slides = new_slides
         obj.pivot_value = pv_new
         obj._dim_to_slide = dim_to_slide
-        obj._built = True
+        obj.built = True
         obj.descriptor = self.descriptor
         obj._cached_error_estimate = None
         return obj
@@ -1202,7 +1161,7 @@ class ChebyshevSlider(_Interpolant):
     # ------------------------------------------------------------------
 
     def __repr__(self) -> str:
-        built = self._built
+        built = self.built
         return (
             f"ChebyshevSlider("
             f"dims={self.num_dimensions}, "
@@ -1212,7 +1171,7 @@ class ChebyshevSlider(_Interpolant):
         )
 
     def __str__(self) -> str:
-        built = self._built
+        built = self.built
         status = "built" if built else "not built"
         total_slide_evals = self.total_build_evals
         full_tensor_evals = math.prod(map(int, self.n_nodes))
@@ -1262,7 +1221,7 @@ class ChebyshevSlider(_Interpolant):
             partition_str = str(self.partition)
 
         lines = [
-            f"ChebyshevSlider ({self.num_dimensions}D, {len(self.partition)} slides, {status})",
+            self._heading(f"{self.num_dimensions}D, {len(self.partition)} slides, {status}"),
             f"  Partition: {partition_str}",
             f"  Pivot:     {pivot_str}",
             f"  Nodes:     {nodes_str} ({total_slide_evals:,} vs {full_tensor_evals:,} full tensor)",

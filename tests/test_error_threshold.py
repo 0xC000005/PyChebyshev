@@ -252,21 +252,21 @@ class TestMaxNCap:
 
 
 class TestGetErrorThreshold:
-    """Tests for the get_error_threshold() accessor."""
+    """Tests for error_threshold."""
 
     def test_returns_threshold_when_set(self):
         cheb = ChebyshevApproximation(
             _sin2d, [[-1, 1], [-1, 1]], error_threshold=1e-6,
         )
         cheb.build(verbose=False)
-        assert cheb.get_error_threshold() == 1e-6
+        assert cheb.error_threshold == 1e-6
 
     def test_returns_none_when_not_set(self):
         cheb = ChebyshevApproximation(
             _sin2d, [[-1, 1], [-1, 1]], n_nodes=[11, 11],
         )
         cheb.build(verbose=False)
-        assert cheb.get_error_threshold() is None
+        assert cheb.error_threshold is None
 
 
 class TestGetOptimalN1:

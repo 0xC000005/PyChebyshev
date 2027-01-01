@@ -206,9 +206,9 @@ class TestTTPartialIntegrate:
 
         tt = ChebyshevTT(f, [[-1, 1]] * 2, [4, 4])
         tt.build(verbose=False)
-        tt.set_descriptor("source")
+        tt.descriptor = "source"
         result = tt.integrate(dims=[0])
-        assert result.get_descriptor() == "source"
+        assert result.descriptor == "source"
 
 
 # ============================================================================
@@ -446,9 +446,9 @@ class TestSliderPartialIntegrate:
             partition=[[0], [1]], pivot_point=[0.0] * 2,
         )
         slider.build(verbose=False)
-        slider.set_descriptor("source")
+        slider.descriptor = "source"
         result = slider.integrate(dims=[0])
-        assert result.get_descriptor() == "source"
+        assert result.descriptor == "source"
 
     def test_partial_with_multi_dim_group(self):
         """Multi-dim slide group, partially integrated → exercises the 'partial' classification.

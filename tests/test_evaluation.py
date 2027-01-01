@@ -142,3 +142,12 @@ def test_reordered_train_slices_and_extrudes_several_dimensions():
     back = larger.slice([(0, -8.5), (4, 5.5)])
     assert (back.domain, back.n_nodes) == (DOMAIN, COUNTS)
     assert np.abs(back.to_dense() - model.to_dense()).max() < 1e-10
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_summary_shows_the_descriptor(kind):
+    model = make(kind)
+    assert model.built
+    assert "Descriptor" not in str(model)
+    model.descriptor = "vega surface"
+    assert "\n  Descriptor:  vega surface\n" in str(model)
