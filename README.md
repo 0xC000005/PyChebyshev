@@ -6,181 +6,116 @@
 [![codecov](https://codecov.io/gh/0xC000005/PyChebyshev/graph/badge.svg)](https://codecov.io/gh/0xC000005/PyChebyshev)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-**A fast Python library for multi-dimensional Chebyshev tensor interpolation with analytical derivatives**
+**Replace a slow pricing function with a fast copy, and get its Greeks too.**
 
-PyChebyshev builds numerical surrogates with NumPy and SciPy. You can evaluate prices and sensitivities repeatedly after sampling the original function on a Chebyshev grid.
-
-## Performance comparison
-
-In a 5D Black-Scholes benchmark, both dense models used 11 nodes per dimension. The table reports the largest relative errors across 200 shared test points. The Greek column takes the maximum across delta, gamma, vega, theta and rho.
-
-| Method | Max price error | Max Greek error | Mean price query |
-|---|---:|---:|---:|
-| PyChebyshev 0.21.1 | 0.0467% | 0.8139% | 0.0766 ms |
-| MoCaX Standard 4.3.1 | 0.0315% | 0.3920% | 0.4898 ms |
-
-These timings come from one run on an i7-12700K. See the [benchmark setup, per-Greek errors and separate TT results](https://0xc000005.github.io/PyChebyshev/benchmarks/).
-
----
-
-## Visual Comparison: Spectral Convergence
-
-### Error Surface at 12×12 Nodes
-
-**Chebyshev Barycentric (Python)**
-<p align="center">
-  <img src="https://raw.githubusercontent.com/0xC000005/PyChebyshev/main/barycentric_2d_error_n12.png" width="80%" alt="Chebyshev Barycentric Error Surface">
-</p>
-
-**MoCaX Standard (C++)**
-<p align="center">
-  <img src="https://raw.githubusercontent.com/0xC000005/PyChebyshev/main/mocax_2d_error_n12.png" width="80%" alt="MoCaX Error Surface">
-</p>
-
-These plots vary strike and maturity with the other inputs fixed. They illustrate a separate two-dimensional experiment.
-
-### Convergence Analysis
-
-**Chebyshev Barycentric**
-<p align="center">
-  <img src="https://raw.githubusercontent.com/0xC000005/PyChebyshev/main/barycentric_2d_convergence.png" width="80%" alt="Barycentric Convergence Plot">
-</p>
-
-**MoCaX Standard**
-<p align="center">
-  <img src="https://raw.githubusercontent.com/0xC000005/PyChebyshev/main/mocax_2d_convergence.png" width="80%" alt="MoCaX Convergence Plot">
-</p>
-
-The plots track price and theta errors as the interpolation grid grows from 4×4 to 12×12 nodes.
-
-## Features
-
-- **Full tensor interpolation** via `ChebyshevApproximation` — spectral accuracy for up to ~5 dimensions
-- **Piecewise Chebyshev (splines)** via `ChebyshevSpline` — knots at kinks/discontinuities restore spectral convergence for non-smooth functions
-- **Tensor Train decomposition** via `ChebyshevTT` — TT-Cross builds from O(d·n·r²) evaluations for 5+ dimensions
-- **Tensor Train algebra** — TT-level `inner_product()` and `orth_left`/`orth_right` canonicalization sweeps.
-- **Sliding technique** via `ChebyshevSlider` — additive decomposition for separable high-dimensional functions
-- **Arithmetic operators** (`+`, `-`, `*`, `/`) — combine interpolants into portfolio-level proxies with no re-evaluation
-- **Extrusion & slicing** — add or fix dimensions to combine interpolants across different risk-factor sets
-- **Integration, rootfinding & optimization** — spectral calculus directly on interpolants, no re-evaluation needed
-- **Analytical derivatives** via spectral differentiation matrices (no finite differences)
-- **Vectorized evaluation** using BLAS matrix-vector products (~0.065ms/query)
-- **Error-driven construction** — pass `error_threshold=ε` and PyChebyshev auto-picks node counts per dimension
-- **Special points in the core API** — declare kinks directly on `ChebyshevApproximation` via `special_points=[[...]]`; auto-dispatches to a piecewise Chebyshev spline.
-- **Portable `.pcb` binary format** for cross-language model sharing (C and
-  other languages can read PyChebyshev interpolants without Python).
-- **The same evaluation methods on all four classes**: `eval()`, `eval_batch()` and `eval_multi()`, for values and derivatives
-- **Pure Python** — NumPy + SciPy only, no compiled extensions needed
-
-## Acknowledgments
-
-**Special thanks to MoCaX** for their high-quality [videos](https://www.youtube.com/@MoCaX) on YouTube explaining the mathematical foundations behind their library. These resources were invaluable for understanding and implementing the barycentric Chebyshev interpolation algorithm.
-
----
-
-## Getting Started
-
-### Installation
-
-PyChebyshev requires **Python 3.11 or newer**.
+PyChebyshev calls your function at a few hundred chosen points and fits a polynomial through them.
+After that, values, derivatives, integrals and roots come from the polynomial, and your function is
+not called again. It needs only NumPy and SciPy.
 
 ```bash
 pip install pychebyshev
 ```
 
-### Quick Example
+## What you gain
+
+Take a one-year knock-out call that is checked against its barrier every day. It has no closed-form
+price. The direct method below steps back through 252 days.
+
+| | Direct | PyChebyshev |
+|---|---:|---:|
+| One price | 7 ms | 0.011 ms |
+| Each price in a large batch | 7 ms | 0.0007 ms |
+| Cost up front | none | 495 prices, about 3 s |
+| Largest price error | | 0.00002 |
+| Largest Delta error | | 0.0002 |
+| Largest Gamma error | | 0.0005 |
 
 ```python
 import math
+
+import numpy as np
+from scipy.special import ndtr
+
 from pychebyshev import ChebyshevApproximation
 
-# Approximate any smooth function
-def my_func(x):
-    return math.sin(x[0]) * math.exp(-x[1])
+STRIKE, BARRIER, DAYS = 100.0, 85.0, 252
+NODES, WEIGHTS = np.polynomial.legendre.leggauss(300)
 
-cheb = ChebyshevApproximation(
-    my_func,
-    domain=[[-1, 1], [0, 2]],
-    n_nodes=[15, 15],
-).build()
 
-# Evaluate function value
-value = cheb.eval([0.5, 1.0])
+def knock_out_call(x):
+    """One-year call that dies if the spot is at or below 85 at a daily check."""
+    spot, vol, rate = x
+    sd = vol * math.sqrt(1 / DAYS)
+    drift = (rate - vol**2 / 2) / DAYS
+    discount = math.exp(-rate / DAYS)
+    low, high = math.log(BARRIER), math.log(spot) + 6 * vol
+    y = low + (high - low) * (NODES + 1) / 2  # log spot
+    w = WEIGHTS * (high - low) / 2
 
-# Analytical first derivative w.r.t. x[0]
-dfdx = cheb.eval([0.5, 1.0], [1, 0])
+    def one_day(start):
+        z = (y - start - drift) / sd
+        return discount * w * np.exp(-z * z / 2) / (sd * math.sqrt(2 * math.pi))
 
-# Price + all derivatives at once (shared weights, ~25% faster)
-results = cheb.eval_multi(
-    [0.5, 1.0],
-    [[0, 0], [1, 0], [0, 1], [2, 0]],
-)
+    # Start from the Black-Scholes price one day before expiry and step back.
+    d = (y - math.log(STRIKE) + drift) / sd
+    value = np.exp(y) * ndtr(d + sd) - STRIKE * discount * ndtr(d)
+    step = one_day(y[:, None])
+    for _ in range(DAYS - 2):
+        value = step @ value
+    return float(one_day(math.log(spot)) @ value)
+
+
+model = ChebyshevApproximation(
+    knock_out_call,
+    domain=[[90, 120], [0.15, 0.40], [0.00, 0.05]],  # spot, volatility, rate
+    n_nodes=[11, 9, 5],
+).build(verbose=False)  # calls knock_out_call 495 times
+
+market = [100, 0.25, 0.03]
+price, delta, gamma = model.eval_multi(market, [[0, 0, 0], [1, 0, 0], [2, 0, 0]])
+print(f"{price:.4f}  {delta:.4f}  {gamma:.4f}")
 ```
 
-### High-Dimensional Functions (Tensor Train)
-
-For 5+ dimensional functions where full tensor grids are too expensive, use `ChebyshevTT` with TT-Cross:
-
-```python
-from pychebyshev import ChebyshevTT
-
-tt = ChebyshevTT(
-    my_func,
-    domain=[[-1, 1]] * 5,
-    n_nodes=[11] * 5,
-    max_rank=10,
-).build()
-val = tt.eval([0.5] * 5)
-
-# Batch evaluation (much faster per point)
-import numpy as np
-points = np.random.uniform(-1, 1, (1000, 5))
-vals = tt.eval_batch(points)
+```text
+10.3053  0.6889  0.0077
 ```
 
-> **Note:** `ChebyshevTT` derivatives are exact for the fitted interpolant, up to `max_derivative_order` per dimension. See the [docs](https://0xc000005.github.io/PyChebyshev/user-guide/tensor-train/#derivatives) for details.
+The second argument of `eval_multi` says how many times to differentiate in each input.
 
-### Separable Functions (Sliding Technique)
+The errors are the largest over 200 random points and a grid that includes the edges of the domain,
+against the direct price and its finite differences. Delta and Gamma are worst at the edges, so build
+on a slightly wider domain than you will query. The times are from one thread of an Intel Core i7-12700K.
 
-For functions that decompose additively, use `ChebyshevSlider`:
+## Is it right for your problem?
 
-```python
-from pychebyshev import ChebyshevSlider
+It pays off when **all three** are true:
 
-slider = ChebyshevSlider(
-    my_func,
-    domain=[[-1, 1]] * 10,
-    n_nodes=[11] * 10,
-    partition=[[0, 1], [2, 3], [4, 5], [6, 7], [8, 9]],
-    pivot_point=[0.0] * 10,
-).build()
-val = slider.eval([0.5] * 10)
-```
+- **The function is slow,** even when it is written well. If a formula gives the answer, use the formula.
+- **You need more values than the build costs.** The example breaks even after about 500 prices.
+- **The function is smooth,** or you know where its kinks are. Monte Carlo prices are noisy, so use the
+  same random numbers at every grid point.
 
-See the [documentation](https://0xc000005.github.io/PyChebyshev/) for full API reference and usage guides.
+## Choose a model
 
----
+| Your function | Use |
+|---|---|
+| Smooth, and the full grid is affordable (7 inputs with 11 nodes each is already 19 million values) | [`ChebyshevApproximation`](https://0xc000005.github.io/PyChebyshev/getting-started/) |
+| Has a kink or jump at a known place, such as a strike | [`ChebyshevSpline`](https://0xc000005.github.io/PyChebyshev/user-guide/spline/) |
+| Many inputs, in groups that barely affect each other | [`ChebyshevSlider`](https://0xc000005.github.io/PyChebyshev/user-guide/sliding/) |
+| Many inputs that do affect each other | [`ChebyshevTT`](https://0xc000005.github.io/PyChebyshev/user-guide/tensor-train/) |
 
-## How It Works
+## Documentation
 
-PyChebyshev uses **Chebyshev tensor interpolation** to pre-compute fast approximations of smooth functions. The approach generalizes to all analytic functions, as proven by [Gaß et al. (2018)](https://arxiv.org/abs/1505.04648), which establishes (sub)exponential convergence rates for Chebyshev interpolation of parametric conditional expectations.
+- [Get started](https://0xc000005.github.io/PyChebyshev/getting-started/): build, evaluate and save a model.
+- [Check the accuracy](https://0xc000005.github.io/PyChebyshev/user-guide/error-estimation/) before you use the numbers.
+- [Compute Greeks](https://0xc000005.github.io/PyChebyshev/user-guide/greeks/), [add trades into one model](https://0xc000005.github.io/PyChebyshev/user-guide/algebra/) or
+  [load prices computed in another system](https://0xc000005.github.io/PyChebyshev/user-guide/from-values/).
+- [API reference](https://0xc000005.github.io/PyChebyshev/api/reference/), [benchmarks](https://0xc000005.github.io/PyChebyshev/benchmarks/) and
+  [changelog](https://github.com/0xC000005/PyChebyshev/blob/main/CHANGELOG.md).
 
-### Four approaches for different scales
+Report problems on the [issue tracker](https://github.com/0xC000005/PyChebyshev/issues). To change the
+code, read [CONTRIBUTING.md](https://github.com/0xC000005/PyChebyshev/blob/main/CONTRIBUTING.md).
 
-| Class | Approach | Build Cost | Eval Cost | Derivatives |
-|-------|----------|-----------|-----------|-------------|
-| `ChebyshevApproximation` | Full tensor + barycentric weights | $n^d$ evals | $O(n^d)$ via BLAS | Analytical (spectral) |
-| `ChebyshevSpline` | Piecewise Chebyshev at knots | $\text{pieces} \times n^d$ evals | $O(n^d)$ via BLAS, one piece | Analytical (per piece) |
-| `ChebyshevTT` | TT-Cross + maxvol pivoting | $O(d \cdot n \cdot r^2)$ evals | $O(d \cdot n \cdot r^2)$ via einsum | Analytical, up to `max_derivative_order` per dimension |
-| `ChebyshevSlider` | Additive decomposition into slides | Sum of slide grids | Sum of per-slide evals | Analytical (per-slide) |
+The [MoCaX videos](https://www.youtube.com/@MoCaX) explain the method well and helped in writing this library.
 
-### Key ideas
-
-**Barycentric interpolation** (`ChebyshevApproximation`): The barycentric formula separates *node positions* from *function values* — weights $w_i = 1/\prod_{j \neq i}(x_i - x_j)$ depend only on nodes and can be fully pre-computed. Each query then needs only tensor contractions, and **analytical derivatives** come from spectral differentiation matrices, with no finite differences.
-
-**Tensor Train decomposition** (`ChebyshevTT`): TT-Cross builds a chain of small 3D cores by sampling selected grid points. The [seeded 5D Black–Scholes example](docs/user-guide/tensor-train.md) uses 11,030 evaluations out of 161,051 grid points. Counts depend on the function, seed and build settings.
-
-**BLAS vectorization**: All evaluation paths route tensor contractions through optimized BLAS routines (`numpy.dot`, `numpy.einsum`), achieving ~150x speedup over scalar loops.
-
-For the full mathematical foundation — Chebyshev nodes, Bernstein ellipse theorem, barycentric formula, spectral differentiation matrices, and TT-Cross algorithm — see the [documentation](https://0xc000005.github.io/PyChebyshev/user-guide/concepts/).
-
+MIT license.
