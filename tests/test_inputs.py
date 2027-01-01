@@ -278,11 +278,15 @@ def test_slider_survives_a_function_that_changes_its_point():
     assert slider.eval([0.5, 0.5], [0, 0]) == pytest.approx(1.5, abs=1e-14)
 
 
-def test_an_unbuilt_slider_cannot_be_scaled():
-    slider = ChebyshevSlider(bilinear, 2, [[0, 1], [0, 1]], [3, 3], [[0], [1]], [0, 0])
-    for scale in (lambda s: 2 * s, lambda s: s / 2, lambda s: -s, lambda s: s.__imul__(2)):
+@pytest.mark.parametrize("model", [
+    ChebyshevApproximation(bilinear, 2, [[0, 1], [0, 1]], [3, 3]),
+    ChebyshevSpline(bilinear, 2, [[0, 1], [0, 1]], [3, 3], [[0.5], []]),
+    ChebyshevSlider(bilinear, 2, [[0, 1], [0, 1]], [3, 3], [[0], [1]], [0, 0]),
+], ids=["dense", "spline", "slider"])
+def test_an_unbuilt_model_cannot_be_scaled(model):
+    for scale in (lambda m: 2 * m, lambda m: m / 2, lambda m: -m, lambda m: m.__imul__(2)):
         with pytest.raises(RuntimeError, match="build"):
-            scale(slider)
+            scale(model)
 
 
 @pytest.mark.parametrize("cls", [ChebyshevApproximation, ChebyshevSpline, ChebyshevSlider, ChebyshevTT])

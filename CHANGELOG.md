@@ -113,8 +113,9 @@ with the original function and re-save before relying on those results.
 - **Breaking change.** `ChebyshevSpline.eval_batch()` raises `ValueError` for a derivative along a dimension that
   sits on a knot, as `eval()` does. It used to return the slope on the right.
 - `ChebyshevTT.tt_ranks` is right after `orth_left()` and `orth_right()`, which can lower ranks.
-- Scaling or negating a `ChebyshevSlider` that is not built raises `RuntimeError`. The result
-  claimed to be built but could not be evaluated.
+- Scaling or negating a model that is not built raises `RuntimeError`. A scaled `ChebyshevSlider`
+  claimed to be built but could not be evaluated; dense models and splines failed with an
+  unrelated error.
 - `ChebyshevSlider` no longer gives wrong values when the function changes the point it is
   given. The pivot itself could move.
 - `ChebyshevTT.get_evaluation_points()` lists points in the same order as `to_dense()` after

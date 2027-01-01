@@ -2355,6 +2355,8 @@ class ChebyshevApproximation:
         from pychebyshev._algebra import _is_scalar
         if not _is_scalar(scalar):
             return NotImplemented
+        if self.tensor_values is None:
+            raise RuntimeError("Call build() before scaling an approximation.")
         return ChebyshevApproximation._from_grid(
             self, self.tensor_values * float(scalar)
         )
@@ -2389,6 +2391,8 @@ class ChebyshevApproximation:
         from pychebyshev._algebra import _is_scalar
         if not _is_scalar(scalar):
             return NotImplemented
+        if self.tensor_values is None:
+            raise RuntimeError("Call build() before scaling an approximation.")
         self.tensor_values = self.tensor_values * float(scalar)
         self._cached_error_estimate = None
         return self

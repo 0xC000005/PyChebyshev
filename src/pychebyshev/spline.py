@@ -1833,6 +1833,8 @@ class ChebyshevSpline:
         from pychebyshev._algebra import _is_scalar
         if not _is_scalar(scalar):
             return NotImplemented
+        if not self._built:
+            raise RuntimeError("Call build() before scaling a spline.")
         s = float(scalar)
         pieces = [
             ChebyshevApproximation._from_grid(p, p.tensor_values * s)
@@ -1872,6 +1874,8 @@ class ChebyshevSpline:
         from pychebyshev._algebra import _is_scalar
         if not _is_scalar(scalar):
             return NotImplemented
+        if not self._built:
+            raise RuntimeError("Call build() before scaling a spline.")
         s = float(scalar)
         for p in self._pieces:
             p.tensor_values = p.tensor_values * s
