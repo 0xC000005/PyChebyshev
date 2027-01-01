@@ -40,7 +40,8 @@ result = cheb.vectorized_eval([100, 100, 1.0, 0.25, 0.05], [0, 0, 0, 0, 0])
 Every evaluation method, on all four classes, raises `ValueError` if a point lies outside the
 domain, is not finite or has the wrong number of coordinates. There is no tolerance at the edges.
 Each derivative order must be an integer from 0 to `max_derivative_order`, which is 2 unless you
-set it in the constructor.
+set it in the constructor. Models from `auto_knots()`, `with_auto_order()` or a `.pcb` file start at
+2; set `model.max_derivative_order` to go higher.
 
 Simultaneous evaluations of a built fit are safe: each call uses its own temporary arrays.
 

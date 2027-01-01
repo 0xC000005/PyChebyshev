@@ -37,7 +37,8 @@ with the original function and re-save before relying on those results.
   the domain, not finite or of the wrong length. Such points used to be extrapolated.
 - **Breaking change.** Every evaluation method raises `ValueError` for a derivative order that is
   not an integer from 0 to `max_derivative_order`. Negative orders used to return the function
-  value. To use orders above 2, pass a larger `max_derivative_order` to the constructor.
+  value. To use orders above 2, pass a larger `max_derivative_order` to the constructor. After
+  `auto_knots()`, `with_auto_order()` or loading a `.pcb` file, set `model.max_derivative_order`.
 - `ChebyshevApproximation.eval()` is now the same as `vectorized_eval()`. It is much faster and
   supports orders above 2. So does `ChebyshevTT.eval_multi()`.
 - **Breaking change.** All constructors raise `ValueError` when the domain, node counts,
