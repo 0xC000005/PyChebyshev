@@ -81,7 +81,7 @@ def test_mixed_probe_refines_smaller_grid_first():
     fit = ChebyshevApproximation(f, [[2, 6]] * 2, error_threshold=1e-8, max_n=12)
     fit.build(verbose=False)
     assert fit.eval([6, 6], [0, 0]) == pytest.approx(2, abs=1e-9)
-    probe = (4 - 2 * 0.357998918959666, 4 + 2 * 0.036785641195074)
+    probe = (4 + 2 * 0.236067977499790, 4 - 2 * 0.527864045000420)
     start = next(i for i, p in enumerate(samples) if np.allclose(p, probe)) + 1
     assert len({y for _, y in samples[start : start + 36]}) == 6
 
@@ -111,7 +111,7 @@ def test_tied_probes_keep_first_grid():
 
 def test_exact_axis_threshold_still_checks_interaction():
     def f(p):
-        if abs(p[0] + 0.358) < 0.1 and abs(p[1] - 0.037) < 0.1:
+        if abs(p[0] - 0.236) < 0.1 and abs(p[1] + 0.528) < 0.1:
             return 3
         return float(abs(p[0]) > 0.9)
 

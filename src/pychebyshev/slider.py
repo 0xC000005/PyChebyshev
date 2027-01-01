@@ -96,6 +96,9 @@ class ChebyshevSlider(_Interpolant):
         self.partition = partition = [list(group) for group in partition]
         self.pivot_point = list(pivot_point)
         _validate_length("pivot_point", self.pivot_point, num_dimensions)
+        for d, (x, (lo, hi)) in enumerate(zip(self.pivot_point, self.domain, strict=True)):
+            if not lo <= x <= hi:
+                raise ValueError(f"pivot_point[{d}]={x} is outside domain [{lo}, {hi}]")
         self.max_derivative_order = max_derivative_order
 
         # Validate partition

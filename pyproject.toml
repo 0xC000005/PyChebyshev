@@ -52,7 +52,7 @@ Issues = "https://github.com/0xC000005/PyChebyshev/issues"
 path = "src/pychebyshev/_version.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/README.md", "/LICENSE", "/CHANGELOG.md"]
+include = ["/src", "/tests", "/examples/binary_reader/reader.c", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pychebyshev"]
@@ -67,6 +67,17 @@ target-version = "py311"
 # Bad argument types raise ValueError, and in-place operators return new objects.
 ignore = ["PYI034", "TRY004"]
 
+[tool.mutmut]
+source_paths = ["src/"]
+do_not_mutate = ["*/_parallel.py", "*/_progress.py", "*/_viz.py"]
+also_copy = ["examples/"]
+# These tests check which line a warning points to. mutmut's wrappers change that.
+pytest_add_cli_args_test_selection = [
+    "tests/",
+    "-k",
+    "not rank_cap_prevents and not rank_cap_warns and not auto_order_warns_only",
+]
+
 [dependency-groups]
 dev = [
     "matplotlib>=3.10",
@@ -76,4 +87,7 @@ dev = [
     "pytest-cov>=7.0.0",
     "ruff>=0.4",
     "tqdm>=4.60",
+]
+mutation = [
+    "mutmut>=3.10",
 ]
