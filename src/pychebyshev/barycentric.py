@@ -173,6 +173,10 @@ def barycentric_derivative_analytical(x: float, nodes: np.ndarray, values: np.nd
         raise ValueError(f"Derivative order {order} not supported (use 1 or 2)")
 
 
+# Chebfun's sampleTest points -0.357998918959666 and 0.036785641195074 on [0, 1].
+_PROBES = (0.321000540520167, 0.518392820597537)
+
+
 def _validate_refinement(threshold, max_n):
     if threshold is not None and (not np.isfinite(threshold) or threshold <= 0):
         raise ValueError("error_threshold must be finite and positive")
@@ -648,9 +652,16 @@ class ChebyshevApproximation:
             if not capped and errors[dim] > worst:
                 worst, sampled = errors[dim], values.reshape(shape)
 
-        # A product of hidden modes can vanish on every single-axis probe.
-        if len(auto_dims) > 1 and max(errors) <= self.error_threshold:
-            probe = [0.25 * lo + 0.75 * hi for lo, hi in self.domain]
+        # Nested roots can alias the same mode, and a product of modes can vanish
+        # on every single axis. Check Chebfun's two irregular points as well.
+        for shift in (0, 1):
+            if max(errors) > self.error_threshold:
+                break
+            weights = [_PROBES[(shift + d) % 2] for d in range(self.num_dimensions)]
+            probe = [
+                (1 - t) * lo + t * hi
+                for t, (lo, hi) in zip(weights, self.domain, strict=True)
+            ]
             diff = residual(probe, self.function(probe, self.additional_data))
             calls += 1
             if diff > self.error_threshold:

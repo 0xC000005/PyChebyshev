@@ -85,7 +85,7 @@ def test_selected_axis_reuses_its_own_samples(weight):
     fit.build(verbose=False)
     assert fit.n_nodes == [6, 6]
     assert fit.eval([1, -1], [0, 0]) == pytest.approx(1 + weight, abs=1e-9)
-    assert fit.n_evaluations == 9 + 36 + 72 + 144 + 1
+    assert fit.n_evaluations == 9 + 36 + 72 + 144 + 2
 
 
 def t24(x):
@@ -129,7 +129,8 @@ def test_mixed_probe_refines_smaller_grid_first():
     fit = ChebyshevApproximation(f, 2, [[2, 6]] * 2, error_threshold=1e-8, max_n=12)
     fit.build(verbose=False)
     assert fit.eval([6, 6], [0, 0]) == pytest.approx(2, abs=1e-9)
-    start = samples.index((5, 5)) + 1
+    probe = (4 - 2 * 0.357998918959666, 4 + 2 * 0.036785641195074)
+    start = next(i for i, p in enumerate(samples) if np.allclose(p, probe)) + 1
     assert len({y for _, y in samples[start : start + 36]}) == 6
 
 
@@ -225,7 +226,7 @@ def test_reverse_sweep_revisits_middle_factor():
 
 def test_exact_axis_threshold_still_checks_interaction():
     def f(p, _):
-        if all(abs(x - 0.5) < 0.1 for x in p):
+        if abs(p[0] + 0.358) < 0.1 and abs(p[1] - 0.037) < 0.1:
             return 3
         return float(abs(p[0]) > 0.9)
 
@@ -254,4 +255,4 @@ def test_exact_tail_threshold_allows_validation_without_growth():
     )
     fit.build(verbose=False)
     assert fit.n_nodes == [3]
-    assert fit.n_evaluations == 9
+    assert fit.n_evaluations == 3 + 6 + 2
