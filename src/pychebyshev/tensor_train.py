@@ -608,7 +608,7 @@ def _tt_svd(
     max_rank: int,
     tol: float,
     verbose: bool,
-) -> tuple[list[np.ndarray], int]:
+) -> tuple[list[np.ndarray], int, bool]:
     """Build TT cores via SVD of the full tensor.
 
     Evaluates the function at **all** grid points ($O(n^d)$), constructs
@@ -647,6 +647,8 @@ def _tt_svd(
         coefficient cores via DCT-II.
     total_evals : int
         Total number of function evaluations (= full tensor size).
+    capped : bool
+        Whether ``max_rank`` dropped singular values above the tolerance.
     """
     d = len(grids)
     n = [len(g) for g in grids]
@@ -663,49 +665,24 @@ def _tt_svd(
         T[idx] = func(point, None)
         total_evals += 1
 
-    # Sequential SVD decomposition
-    cores = []
-    C = T  # will be reshaped progressively
-    r_prev = 1
-
-    for k in range(d - 1):
-        C = C.reshape(r_prev * n[k], -1)
-        U, S, Vt = np.linalg.svd(C, full_matrices=False)
-
-        # Determine rank: cap at max_rank, drop near-zero singular values
-        rank = min(max_rank, len(S))
-        if S[0] > 0:
-            # Keep singular values above tol * sigma_max
-            effective = np.sum(S > tol * S[0])
-            rank = max(1, min(rank, int(effective)))
-
-        U = U[:, :rank]
-        S = S[:rank]
-        Vt = Vt[:rank, :]
-
-        cores.append(U.reshape(r_prev, n[k], rank))
-        C = np.diag(S) @ Vt
-        r_prev = rank
-
-    # Last core
-    cores.append(C.reshape(r_prev, n[d - 1], 1))
+    cores, capped = _tt_svd_from_tensor(T, max_rank, tol)
 
     if verbose:
         ranks = [1] + [c.shape[2] for c in cores]
         print(f"  TT-SVD ranks: {ranks}")
 
-    return cores, total_evals
+    return cores, total_evals, capped
 
 
 def _tt_svd_from_tensor(
     tensor: np.ndarray,
     max_rank: int,
     tol: float,
-) -> list[np.ndarray]:
+) -> tuple[list[np.ndarray], bool]:
     """TT-SVD decomposition of a precomputed dense tensor.
 
-    Same sequential SVD algorithm as ``_tt_svd()`` but accepts a
-    pre-built tensor directly instead of evaluating a function on a grid.
+    Unfolds the tensor one axis at a time, truncates the SVD of each
+    unfolding and absorbs the remainder into the next one.
 
     Parameters
     ----------
@@ -721,6 +698,8 @@ def _tt_svd_from_tensor(
     cores : list of ndarray
         TT cores, each of shape ``(r_{k-1}, n_k, r_k)``. These are
         **value** cores (function values at Chebyshev nodes along axis 1).
+    capped : bool
+        Whether ``max_rank`` dropped singular values above the tolerance.
     """
     n = list(tensor.shape)
     d = len(n)
@@ -728,6 +707,7 @@ def _tt_svd_from_tensor(
     cores = []
     C = tensor.astype(np.float64)
     r_prev = 1
+    capped = False
 
     for k in range(d - 1):
         C = C.reshape(r_prev * n[k], -1)
@@ -737,6 +717,7 @@ def _tt_svd_from_tensor(
         rank = min(max_rank, len(S))
         if S[0] > 0:
             effective = int(np.sum(S > tol * S[0]))
+            capped |= effective > max_rank
             rank = max(1, min(rank, effective))
 
         U = U[:, :rank]
@@ -749,7 +730,11 @@ def _tt_svd_from_tensor(
 
     # Last core
     cores.append(C.reshape(r_prev, n[d - 1], 1))
-    return cores
+    return cores, capped
+
+
+def _cap_warning(max_rank, tolerance):
+    return f"TT-SVD stopped at max_rank={max_rank} without meeting tolerance {tolerance:.2e}."
 
 
 # ======================================================================
@@ -942,8 +927,8 @@ class ChebyshevTT:
            evaluation at arbitrary (non-grid) points via the Chebyshev
            polynomial inner product.
 
-        Inspect ``cross_diagnostics`` after a cross build. Only a stop reason
-        of ``tolerance`` means the selected fit passed all grid checks.
+        After a cross build, ``cross_diagnostics`` holds the residuals and the
+        reason for stopping.
 
         Parameters
         ----------
@@ -960,14 +945,25 @@ class ChebyshevTT:
             selected points. ``'svd'`` builds the full tensor and decomposes
             via truncated SVD -- only feasible for moderate dimensions
             ($d \\leq 6$) but useful for validation.
+
+        Warns
+        -----
+        RuntimeWarning
+            If the build misses ``tolerance``. ``max_rank`` is then often too small.
         """
+        warning = self._build(verbose, seed, method)
+        if warning:
+            warnings.warn(warning, RuntimeWarning, stacklevel=2)
+
+    def _build(self, verbose, seed, method="cross"):
+        """Build, and return a message if the result misses the tolerance."""
         if method not in ("cross", "svd"):
             raise ValueError(
                 f"method must be 'cross' or 'svd', got {method!r}"
             )
         if method != "cross":
             self._check_dense_size()
-        cross_diagnostics = None
+        cross_diagnostics = warning = None
 
         start = time.time()
 
@@ -1007,14 +1003,22 @@ class ChebyshevTT:
                 verbose=verbose,
                 seed=seed,
             )
+            if cross_diagnostics.stop_reason != "tolerance":
+                warning = (
+                    f"TT-Cross stopped ({cross_diagnostics.stop_reason}) "
+                    f"without meeting tolerance {self.tolerance:.2e} "
+                    f"(relative error {_residual(cross_diagnostics):.2e} at sampled points)."
+                )
         else:
-            value_cores, n_evals = _tt_svd(
+            value_cores, n_evals, capped = _tt_svd(
                 _func_with_data,
                 grids,
                 max_rank=self.max_rank,
                 tol=self.tolerance,
                 verbose=verbose,
             )
+            if capped:
+                warning = _cap_warning(self.max_rank, self.tolerance)
 
         # Step 3: Convert value cores to Chebyshev coefficient cores via DCT-II.
         #
@@ -1048,6 +1052,7 @@ class ChebyshevTT:
             print(f"  TT ranks: {self.tt_ranks}")
             print(f"  Compression: {full_tensor_size:,} -> {tt_storage:,} elements "
                   f"({full_tensor_size / tt_storage:.1f}x)")
+        return warning
 
     def _check_built(self) -> None:
         """Raise RuntimeError if build() has not been called."""
@@ -2452,6 +2457,11 @@ class ChebyshevTT:
         ValueError
             If ``tensor_values`` has the wrong shape or contains non-finite
             values.
+
+        Warns
+        -----
+        RuntimeWarning
+            If ``max_rank`` is too small for ``tolerance``.
         """
         domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
 
@@ -2471,7 +2481,9 @@ class ChebyshevTT:
             max_rank = max(n_nodes)
 
         # TT-SVD on the value-space tensor
-        value_cores = _tt_svd_from_tensor(arr, max_rank=max_rank, tol=tolerance)
+        value_cores, capped = _tt_svd_from_tensor(arr, max_rank=max_rank, tol=tolerance)
+        if capped:
+            warnings.warn(_cap_warning(max_rank, tolerance), RuntimeWarning, stacklevel=2)
         # Convert each value-core to coefficient-core (DCT-II)
         coeff_cores = [_value_core_to_coeff_core(c) for c in value_cores]
 
@@ -2518,8 +2530,8 @@ class ChebyshevTT:
         a better one on the finished model, and builds the best order it finds.
 
         The result is the build that met ``tolerance`` with the smaller ranks. If
-        neither met it, the one with the smaller residual is returned. Check
-        ``cross_diagnostics.stop_reason``, which is ``"tolerance"`` on success.
+        neither met it, the one with the smaller residual is returned, with a
+        ``RuntimeWarning``.
 
         The result takes points in the caller's order. ``dim_order`` holds
         the order that was chosen.
@@ -2569,26 +2581,28 @@ class ChebyshevTT:
                 additional_data=additional_data,
             )
             tt._dim_order = list(order)
-            tt.build(verbose=False, seed=seed)
-            return tt
+            return tt, tt._build(verbose=False, seed=seed)
 
-        def quality(tt):
-            info = tt.cross_diagnostics
-            if info.stop_reason == "tolerance":
+        def quality(result):
+            tt, warning = result
+            if warning is None:
                 return 0, sum(tt.tt_ranks)
-            return 1, _residual(info)
+            return 1, _residual(tt.cross_diagnostics)
 
         given = list(range(num_dimensions))
         best = build(given)
         if n_trials > 0 and num_dimensions > 2:
-            model = best
-            if quality(best)[0]:
+            model, warning = best
+            if warning:
                 # Its ranks are not reliable, so search a coarser model with more room.
-                model = build(given, [min(n, 4) for n in n_nodes], 4 * max_rank)
+                model, _ = build(given, [min(n, 4) for n in n_nodes], 4 * max_rank)
             order = _sift(model, n_trials)
             if order != given:
                 best = min(best, build(order), key=quality)
-        return best
+        tt, warning = best
+        if warning:
+            warnings.warn(warning, RuntimeWarning, stacklevel=2)
+        return tt
 
     @staticmethod
     def nodes(num_dimensions, domain, n_nodes):

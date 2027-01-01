@@ -259,7 +259,8 @@ guide selection and enrichment. Another 32 points outside that set check the
 winning fit once. Either set can overlap sampled fibers. Caching limits the
 extra function calls for these checks to 64.
 
-Inspect `tt.cross_diagnostics` after a cross build. The residual is the L2 norm of the error
+`build()` gives a `RuntimeWarning` when the fit misses `tolerance`. `tt.cross_diagnostics`
+holds the details. The residual is the L2 norm of the error
 divided by the L2 norm of the function on the check set, or the absolute L2
 error when that denominator is zero. It measures the selected value cores
 before the coefficient transform. The stop reason is one of the following.
@@ -293,6 +294,9 @@ tt.build(method="svd")
 In TT-SVD, singular values below `tolerance * sigma_max` are discarded at each
 unfolding. For a separable function like $\sin(x) + \sin(y) + \sin(z)$, TT-SVD
 finds exact rank `[1, 2, 2, 1]`.
+
+When `max_rank` cuts off larger singular values, `build(method="svd")` and `from_values()`
+give a `RuntimeWarning`. The fit can then be far less accurate than `tolerance`.
 
 ## Controlling Accuracy
 

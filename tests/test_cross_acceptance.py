@@ -2,7 +2,9 @@
 
 import itertools
 import math
+import warnings
 
+import numpy as np
 import pytest
 
 from pychebyshev import ChebyshevTT
@@ -65,6 +67,43 @@ def test_rank_cap_prevents_convergence(sweeps, reason):
         max_rank=1,
         max_sweeps=sweeps,
     )
-    tt.build(seed=0, verbose=False)
+    with pytest.warns(RuntimeWarning, match=f"{reason}.*without meeting tolerance 1.00e-06") as caught:
+        tt.build(seed=0, verbose=False)
+    assert caught[0].filename == __file__
     assert tt.cross_diagnostics.stop_reason == reason
     assert tt.cross_diagnostics.selection_error > tt.tolerance
+
+
+def test_rank_cap_warns_in_svd_and_from_values():
+    def ridge(x, _):
+        return math.exp(-6 * (x[0] - x[1]) ** 2)
+
+    n, domain = [9, 9], [[-1, 1]] * 2
+    full = ChebyshevTT(ridge, 2, domain, n)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        full.build(method="svd", verbose=False)
+        ChebyshevTT.from_values(full.to_dense(), 2, domain, n)
+        ChebyshevTT.from_values(np.zeros(n), 2, domain, n, max_rank=1)
+    with pytest.warns(RuntimeWarning, match="max_rank=3 without meeting tolerance 1.00e-06") as caught:
+        ChebyshevTT(ridge, 2, domain, n, max_rank=3).build(method="svd", verbose=False)
+        ChebyshevTT.from_values(full.to_dense(), 2, domain, n, max_rank=3)
+    assert [w.filename for w in caught] == [__file__] * 2
+
+
+def test_auto_order_warns_only_about_the_model_it_returns():
+    def pairs(x, _):
+        return math.exp(x[0] * x[2] + x[1] * x[3])
+
+    def build(max_rank):
+        return ChebyshevTT.with_auto_order(pairs, 4, [[-1, 1]] * 4, [6] * 4, max_rank=max_rank)
+
+    given = ChebyshevTT(pairs, 4, [[-1, 1]] * 4, [6] * 4, max_rank=8)
+    with pytest.warns(RuntimeWarning):
+        given.build(verbose=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert build(8).cross_diagnostics.stop_reason == "tolerance"
+    with pytest.warns(RuntimeWarning, match="without meeting tolerance") as caught:
+        build(2)
+    assert [w.filename for w in caught] == [__file__]

@@ -15,6 +15,9 @@ with the original function and re-save before relying on those results.
 ### Added
 
 - `cross_diagnostics` records TT-Cross residuals and the reason the build stopped.
+- `ChebyshevTT` gives a `RuntimeWarning` when a build misses its tolerance. So do
+  `build(method='svd')` and `from_values()` when `max_rank` is too small for the tolerance.
+  They used to return a poor fit silently.
 
 ### Changed
 
