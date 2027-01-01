@@ -20,7 +20,7 @@ record the dependency versions, input points and error metric. See the
 [mutmut](https://mutmut.readthedocs.io) makes small changes to the code and checks that a test
 fails for each. On pull requests that touch the code or tests, CI runs it on algebra, calculus,
 slicing and sensitivity, and needs 80% caught. Before a release, start the Mutation Tests workflow
-by hand to run it on the whole package.
+by hand to run it on the whole package, in parallel jobs that each need 80%.
 
 ```bash
 uv run --locked --group mutation mutmut run "pychebyshev._calculus.*"  # one module
