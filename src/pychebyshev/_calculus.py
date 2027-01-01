@@ -168,7 +168,7 @@ def _normalize_bounds(dims, bounds, domain):
         if not lo <= hi:
             raise ValueError(f"bounds ({lo}, {hi}) must satisfy lo <= hi for dim {d}")
         dom_lo, dom_hi = domain[d]
-        if lo < dom_lo - 1e-14 or hi > dom_hi + 1e-14:
+        if lo < dom_lo - 1e-14 or hi > dom_hi + 1e-14 or lo > dom_hi or hi < dom_lo:
             raise ValueError(
                 f"bounds ({lo}, {hi}) outside domain [{dom_lo}, {dom_hi}] "
                 f"for dim {d}"
@@ -194,21 +194,23 @@ def _roots_1d(values: np.ndarray, domain: tuple) -> np.ndarray:
     ndarray
         Sorted real roots in ``[a, b]``.
     """
-    from numpy.polynomial.chebyshev import chebroots
+    from numpy.polynomial.chebyshev import chebroots, chebval
 
     from pychebyshev.barycentric import ChebyshevApproximation
 
     coeffs = ChebyshevApproximation._chebyshev_coefficients_1d(values)
     raw_roots = chebroots(coeffs)
 
-    # Keep only real roots inside [-1, 1]
+    # Keep only real roots inside [-1, 1]. One just outside counts only if the
+    # polynomial is zero at the endpoint, up to rounding.
     tol = 1e-10
+    noise = 1e-13 * np.abs(coeffs).sum()
     real_roots = []
     for r in raw_roots:
-        if abs(r.imag) < tol:
-            t = r.real
-            if -1.0 - tol <= t <= 1.0 + tol:
-                real_roots.append(np.clip(t, -1.0, 1.0))
+        if abs(r.imag) < tol and abs(r.real) <= 1.0 + tol:
+            t = np.clip(r.real, -1.0, 1.0)
+            if t == r.real or abs(chebval(t, coeffs)) <= noise:
+                real_roots.append(t)
 
     if len(real_roots) == 0:
         return np.array([], dtype=float)

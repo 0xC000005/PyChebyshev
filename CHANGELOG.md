@@ -18,6 +18,7 @@ Old calls raise an error. The changes in the first list do not, so check those f
   report zero error, especially for even or odd functions. A `.pcb` file keeps the old samples,
   so loading one does not help. Builds can now choose more nodes and call the function more often.
   `n_evaluations` includes the calls that check the fit.
+- `roots()` no longer reports an endpoint when the root lies just outside the domain.
 - **Recompute integrals with unsorted `dims` and `bounds`.** `integrate()` paired the bounds with
   the wrong dimensions. They now pair in the order you give them.
 - **Recompute Sobol results.** The variance is now that of inputs that follow the arcsine

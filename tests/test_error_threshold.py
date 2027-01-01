@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import math
 import warnings
 
@@ -650,7 +651,7 @@ def test_mixed_probe_refines_smaller_grid_first():
     fit = ChebyshevApproximation(f, [[2, 6]] * 2, error_threshold=1e-8, max_n=12)
     fit.build(verbose=False)
     assert fit.eval([6, 6], [0, 0]) == pytest.approx(2, abs=1e-9)
-    probe = (4 - 2 * 0.357998918959666, 4 + 2 * 0.036785641195074)
+    probe = (4 + 2 * 0.236067977499790, 4 - 2 * 0.527864045000420)
     start = next(i for i, p in enumerate(samples) if np.allclose(p, probe)) + 1
     assert len({y for _, y in samples[start : start + 36]}) == 6
 
@@ -680,7 +681,7 @@ def test_tied_probes_keep_first_grid():
 
 def test_exact_axis_threshold_still_checks_interaction():
     def f(p):
-        if abs(p[0] + 0.358) < 0.1 and abs(p[1] - 0.037) < 0.1:
+        if abs(p[0] - 0.236) < 0.1 and abs(p[1] + 0.528) < 0.1:
             return 3
         return float(abs(p[0]) > 0.9)
 
@@ -744,3 +745,35 @@ def test_unrepresentable_lookahead_rejected_before_endpoint_call():
     a = ChebyshevApproximation(constant, [[lo, hi]], error_threshold=0.1, max_n=6)
     with pytest.raises(ValueError, match="interior"):
         a.build(verbose=False)
+
+
+@pytest.mark.parametrize("dims", [3, 4, 5])
+def test_automatic_nodes_see_a_product_that_vanishes_on_every_axis(dims):
+    for i, j, k in itertools.permutations(range(dims), 3):
+        if i > j:
+            continue
+
+        def f(x, i=i, j=j, k=k):
+            return t3(x[i]) * t3(x[j]) * (x[i] - x[k])
+
+        model = ChebyshevApproximation(f, [[-1, 1]] * dims, error_threshold=1e-8, max_n=6).build()
+        point = [0.0] * dims
+        point[i], point[j], point[k] = 0.5, 0.5, -0.5
+        assert model.eval(point) == pytest.approx(1, abs=1e-8), (i, j, k)
+
+
+def test_failed_automatic_rebuild_keeps_the_last_fit():
+    fail = False
+
+    def f(x):
+        if fail:
+            raise ArithmeticError
+        return math.exp(x[0])
+
+    model = ChebyshevApproximation(f, [[0, 2]], error_threshold=1e-8).build()
+    nodes, estimate = model.n_nodes, model.error_estimate()
+    fail = True
+    with pytest.raises(ArithmeticError):
+        model.build()
+    assert model.eval([1.5]) == pytest.approx(math.exp(1.5), abs=1e-7)
+    assert (model.n_nodes, model.error_estimate()) == (nodes, estimate)

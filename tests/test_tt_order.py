@@ -928,3 +928,10 @@ class TestDimOrderGuards:
         # Full integration: integral of sin(x)*cos(y) over [-1,1]^2 = 0
         result = tt.integrate()
         assert result == pytest.approx(0.0, abs=1e-6)
+
+
+def test_reorder_to_the_same_order_keeps_the_larger_rank_limit():
+    one = ChebyshevTT(lambda x: 1.0, [[-1, 1]] * 2, [3, 3], max_rank=1).build(method="svd")
+    product = ChebyshevTT(lambda x: x[0] * x[1], [[-1, 1]] * 2, [3, 3], max_rank=1).build(method="svd")
+    total = one.reorder([0, 1], max_rank=2) + product
+    assert total.eval([1, 1]) == pytest.approx(2)

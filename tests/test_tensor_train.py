@@ -961,3 +961,37 @@ class TestTTCrossFeatures:
         result.save(str(path))
         loaded = ChebyshevTT.load(str(path))
         assert loaded.eval([0.5]) == pytest.approx(result.eval([0.5]), abs=1e-10)
+
+
+def product_tt(**options):
+    return ChebyshevTT(lambda x: x[0] * x[1], [[-1, 1]] * 2, [3, 3], **options).build(method="svd")
+
+
+@pytest.mark.parametrize(
+    "options", [{"tolerance": math.nan}, {"tolerance": math.inf}, {"tolerance": -1}, {"max_rank": 0}]
+)
+def test_tensor_train_rejects_bad_truncation_settings(options):
+    with pytest.raises(ValueError, match=next(iter(options))):
+        product_tt(**options)
+    with pytest.raises(ValueError, match=next(iter(options))):
+        product_tt().reorder([1, 0], **options)
+    with pytest.raises(ValueError, match=next(iter(options))):
+        ChebyshevTT.from_values([[1, 2], [3, 5]], [[0, 1]] * 2, **options)
+
+
+@pytest.mark.parametrize(
+    "derive",
+    [
+        lambda tt: 2 * tt,
+        lambda tt: tt + tt,
+        lambda tt: tt.reorder([1, 0]),
+        lambda tt: tt.extrude((2, (0, 1), 3)),
+        lambda tt: tt.slice(1, 0.5),
+        lambda tt: tt.integrate(dims=[1]),
+    ],
+)
+def test_derived_tensor_train_has_its_own_domain(derive):
+    tt = product_tt()
+    derive(tt).domain[0][1] = 3
+    assert tt.domain == [[-1, 1], [-1, 1]]
+    assert tt.eval([1, 1]) == pytest.approx(1)

@@ -1063,3 +1063,27 @@ class TestCrossClassCalculusConsistency:
         v_t, l_t = tt.maximize(dim=0, fixed={1: 0.0, 2: 0.5})
         assert abs(v_c - v_t) < 1e-7
         assert abs(l_c - l_t) < 1e-7
+
+
+def test_root_just_outside_the_domain_is_not_reported():
+    model = ChebyshevApproximation(lambda x: 1 + 1e11 * x[0], [[0, 1]], [4]).build()
+    assert len(model.roots()) == 0
+    jump = ChebyshevSpline(
+        lambda x: 1 - 1e11 * x[0] if x[0] < 0 else 2, [[-1, 1]], [4], [[0]]
+    ).build()
+    assert len(jump.roots()) == 0
+
+
+@pytest.mark.parametrize("lo, hi", [(0.2, 1), (-1, 0.2)])
+def test_root_on_the_edge_is_reported_inside_the_domain(lo, hi):
+    model = ChebyshevApproximation(lambda x: x[0] - 0.2, [[lo, hi]], [4]).build()
+    (root,) = model.roots()
+    assert root == pytest.approx(0.2, abs=1e-15)
+    assert model.eval([root]) == pytest.approx(0, abs=1e-15)
+
+
+@pytest.mark.parametrize("bounds", [(2e-15, 3e-15), (-3e-15, -2e-15)])
+def test_integral_outside_a_narrow_domain_is_rejected(bounds):
+    model = ChebyshevApproximation(lambda x: 1.0, [[0, 1e-15]], [4]).build()
+    with pytest.raises(ValueError, match="outside domain"):
+        model.integrate(bounds=[bounds])

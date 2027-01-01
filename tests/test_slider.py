@@ -617,3 +617,9 @@ def coupled(x):
 def test_large_grid_count_does_not_overflow():
     model = ChebyshevApproximation(coupled, [[-1, 1]] * 4, [65536] * 4)
     assert model.get_num_evaluation_points() == 2**64
+
+
+@pytest.mark.parametrize("pivot", [5, math.nan])
+def test_slider_pivot_must_be_inside_the_domain(pivot):
+    with pytest.raises(ValueError, match="pivot_point"):
+        ChebyshevSlider(sum, [[0, 1]] * 2, [4, 4], [[0], [1]], [0.5, pivot])
