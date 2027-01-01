@@ -216,6 +216,26 @@ def _validate_domain(domain):
             )
 
 
+def _own_grid(num_dimensions, domain, n_nodes):
+    """Copy the domain and node counts, after checking there is one entry per dimension."""
+    from pychebyshev import Domain, Ns
+
+    domain = [list(b) for b in (domain.bounds if isinstance(domain, Domain) else domain)]
+    if isinstance(n_nodes, Ns):
+        n_nodes = n_nodes.counts
+    if n_nodes is not None:
+        n_nodes = [list(n) if isinstance(n, (list, tuple)) else n for n in n_nodes]
+        _validate_length("n_nodes", n_nodes, num_dimensions)
+    _validate_length("domain", domain, num_dimensions)
+    _validate_domain(domain)
+    return domain, n_nodes
+
+
+def _validate_length(name, values, num_dimensions):
+    if len(values) != num_dimensions:
+        raise ValueError(f"{name} has {len(values)} entries but num_dimensions={num_dimensions}")
+
+
 def _validate_counts(counts):
     if any(n is not None and (not isinstance(n, (int, np.integer)) or n <= 0) for n in counts):
         raise ValueError("Expected positive int n_nodes entries for fixed axes")
@@ -375,12 +395,7 @@ class ChebyshevApproximation:
         still goes through ``__init__``.
         """
         # Unwrap typed helpers (v0.16). Lazy import avoids circular dependency.
-        from pychebyshev import Domain, Ns
         from pychebyshev import SpecialPoints as _SP
-        if isinstance(domain, Domain):
-            domain = list(domain.bounds)
-        if isinstance(n_nodes, Ns):
-            n_nodes = list(n_nodes.counts)
         if isinstance(special_points, _SP):
             special_points = [list(k) for k in special_points.knots_per_dim]
         if special_points is not None:
@@ -400,6 +415,7 @@ class ChebyshevApproximation:
                     )
             if any(len(sp) > 0 for sp in special_points):
                 from pychebyshev.spline import ChebyshevSpline
+                domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
                 _validate_special_points_shape(
                     special_points, n_nodes, num_dimensions, domain
                 )
@@ -434,18 +450,14 @@ class ChebyshevApproximation:
         n_workers: int | None = None,
     ):
         # Unwrap typed helpers (v0.16). Lazy import avoids circular dependency.
-        from pychebyshev import Domain, Ns
         from pychebyshev import SpecialPoints as _SP
-        if isinstance(domain, Domain):
-            domain = list(domain.bounds)
-        if isinstance(n_nodes, Ns):
-            n_nodes = list(n_nodes.counts)
         if isinstance(special_points, _SP):
-            special_points = [list(k) for k in special_points.knots_per_dim]
+            special_points = special_points.knots_per_dim
+        if special_points is not None:
+            special_points = [list(k) for k in special_points]
         self.function = function
         self.num_dimensions = num_dimensions
-        _validate_domain(domain)
-        self.domain = domain
+        self.domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
         _validate_refinement(error_threshold, max_n)
         self.error_threshold = error_threshold
         self.max_n = max_n
@@ -466,16 +478,12 @@ class ChebyshevApproximation:
                     "(auto-N). Got neither."
                 )
             n_nodes = [None] * num_dimensions
-        else:
-            n_nodes = list(n_nodes)
-            if any(n is None for n in n_nodes) and error_threshold is None:
-                raise ValueError(
-                    "None entries in n_nodes require error_threshold to be set "
-                    "(auto-N mode)."
-                )
+        elif any(n is None for n in n_nodes) and error_threshold is None:
+            raise ValueError(
+                "None entries in n_nodes require error_threshold to be set "
+                "(auto-N mode)."
+            )
 
-        if error_threshold is not None and len(n_nodes) != num_dimensions:
-            raise ValueError("n_nodes must have one entry per dimension")
         _validate_counts(n_nodes)
         self.n_nodes = n_nodes
         # Preserve the user's original intent (None sentinels intact) so
@@ -1768,11 +1776,7 @@ class ChebyshevApproximation:
         >>> info['full_grid'].shape
         (5, 1)
         """
-        if len(domain) != num_dimensions or len(n_nodes) != num_dimensions:
-            raise ValueError(
-                f"len(domain)={len(domain)} and len(n_nodes)={len(n_nodes)} "
-                f"must both equal num_dimensions={num_dimensions}"
-            )
+        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
         from pychebyshev._extrude_slice import _make_nodes_for_dim
 
         nodes_per_dim = []
@@ -1894,11 +1898,7 @@ class ChebyshevApproximation:
         tensor_values = np.asarray(tensor_values, dtype=float)
 
         # --- validation ---
-        if len(domain) != num_dimensions or len(n_nodes) != num_dimensions:
-            raise ValueError(
-                f"len(domain)={len(domain)} and len(n_nodes)={len(n_nodes)} "
-                f"must both equal num_dimensions={num_dimensions}"
-            )
+        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
         expected_shape = tuple(n_nodes)
         if tensor_values.shape != expected_shape:
             raise ValueError(
@@ -1907,12 +1907,6 @@ class ChebyshevApproximation:
             )
         if not np.isfinite(tensor_values).all():
             raise ValueError("tensor_values contains NaN or Inf")
-        for d in range(num_dimensions):
-            lo, hi = domain[d]
-            if lo >= hi:
-                raise ValueError(
-                    f"domain[{d}]: lo={lo} must be strictly less than hi={hi}"
-                )
 
         # --- build the object without calling __init__ ---
         from pychebyshev._extrude_slice import _make_nodes_for_dim
@@ -1920,8 +1914,8 @@ class ChebyshevApproximation:
         obj = object.__new__(cls)
         obj.function = None
         obj.num_dimensions = num_dimensions
-        obj.domain = [list(bounds) for bounds in domain]
-        obj.n_nodes = list(n_nodes)
+        obj.domain = domain
+        obj.n_nodes = n_nodes
         obj.max_derivative_order = max_derivative_order
 
         # Chebyshev nodes

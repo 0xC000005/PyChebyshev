@@ -23,7 +23,7 @@ from collections.abc import Callable
 import numpy as np
 
 from pychebyshev._progress import _maybe_progress
-from pychebyshev.barycentric import ChebyshevApproximation, _validate_domain
+from pychebyshev.barycentric import ChebyshevApproximation, _own_grid, _validate_length
 
 
 class ChebyshevSlider:
@@ -89,19 +89,12 @@ class ChebyshevSlider:
         max_derivative_order: int = 2,
         additional_data: object = None,
     ):
-        # Unwrap typed helpers (v0.16). Lazy import avoids circular dependency.
-        from pychebyshev import Domain, Ns
-        if isinstance(domain, Domain):
-            domain = list(domain.bounds)
-        if isinstance(n_nodes, Ns):
-            n_nodes = list(n_nodes.counts)
         self.function = function
         self.num_dimensions = num_dimensions
-        _validate_domain(domain)
-        self.domain = domain
-        self.n_nodes = n_nodes
-        self.partition = partition
+        self.domain, self.n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        self.partition = partition = [list(group) for group in partition]
         self.pivot_point = list(pivot_point)
+        _validate_length("pivot_point", self.pivot_point, num_dimensions)
         self.max_derivative_order = max_derivative_order
         self.descriptor: str = ""
         self.additional_data = additional_data

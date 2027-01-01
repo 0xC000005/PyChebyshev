@@ -30,8 +30,9 @@ from pychebyshev._progress import _maybe_progress
 from pychebyshev.barycentric import (
     ChebyshevApproximation,
     _interpolation_basis,
+    _own_grid,
     _validate_counts,
-    _validate_domain,
+    _validate_length,
     _validate_refinement,
 )
 
@@ -39,6 +40,25 @@ from pychebyshev.barycentric import (
 def _is_nested_n_nodes(n_nodes: list) -> bool:
     """Return True if n_nodes is in nested (per-sub-interval) form."""
     return any(isinstance(x, (list, tuple)) for x in n_nodes)
+
+
+def _own_knots(domain, knots):
+    """Copy the knots after checking them, and return the intervals they make."""
+    knots = [list(k) for k in knots]
+    _validate_length("knots", knots, len(domain))
+    intervals = []
+    for d, ((lo, hi), inner) in enumerate(zip(domain, knots, strict=True)):
+        for k in inner:
+            if not (lo < k < hi):
+                raise ValueError(
+                    f"Knot {k} for dimension {d} is not strictly inside domain [{lo}, {hi}]"
+                )
+        if inner != sorted(inner):
+            raise ValueError(f"Knots for dimension {d} must be sorted")
+        if len(inner) != len(set(inner)):
+            raise ValueError(f"Knots for dimension {d} contain duplicates")
+        intervals.append(list(itertools.pairwise([lo, *inner, hi])))
+    return knots, intervals
 
 
 _SPREAD = 1.32471795724474602596  # Plastic number, for an even spread of scan lines.
@@ -192,16 +212,9 @@ class ChebyshevSpline:
         defer_build: bool = False,
         n_workers: int | None = None,
     ):
-        # Unwrap typed helpers (v0.16). Lazy import avoids circular dependency.
-        from pychebyshev import Domain, Ns
-        if isinstance(domain, Domain):
-            domain = list(domain.bounds)
-        if isinstance(n_nodes, Ns):
-            n_nodes = list(n_nodes.counts)
         self.function = function
         self.num_dimensions = num_dimensions
-        _validate_domain(domain)
-        self.domain = domain
+        self.domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
         _validate_refinement(error_threshold, max_n)
         self.error_threshold = error_threshold
         self.max_n = max_n
@@ -217,18 +230,14 @@ class ChebyshevSpline:
                     "(auto-N). Got neither."
                 )
             n_nodes = [None] * num_dimensions
-        else:
-            n_nodes = list(n_nodes)
-            if any(n is None for n in n_nodes) and error_threshold is None:
-                raise ValueError(
-                    "None entries in n_nodes require error_threshold to be set "
-                    "(auto-N mode)."
-                )
+        elif any(n is None for n in n_nodes) and error_threshold is None:
+            raise ValueError(
+                "None entries in n_nodes require error_threshold to be set "
+                "(auto-N mode)."
+            )
 
         # Detect and validate nested form (v0.12): List[List[int | None]]
         self._n_nodes_nested = _is_nested_n_nodes(n_nodes)
-        if error_threshold is not None and len(n_nodes) != num_dimensions:
-            raise ValueError("n_nodes must have one entry per dimension")
         if self._n_nodes_nested:
             if not all(isinstance(x, (list, tuple)) for x in n_nodes):
                 raise ValueError(
@@ -244,36 +253,13 @@ class ChebyshevSpline:
         self.n_nodes = n_nodes
         if knots is None:
             knots = [[] for _ in range(num_dimensions)]
-        self.knots = knots
+        # _intervals[d] = [(lo, k1), (k1, k2), ..., (kn, hi)]
+        self.knots, self._intervals = _own_knots(self.domain, knots)
         self.max_derivative_order = max_derivative_order
         self.additional_data = additional_data
         self._derivative_id_registry: dict[tuple[int, ...], int] = {}
         self._derivative_id_to_orders: list[tuple[int, ...]] = []
         self.descriptor: str = ""
-
-        # Validate knots: each must be strictly inside domain and sorted
-        for d in range(num_dimensions):
-            lo, hi = domain[d]
-            for k in knots[d]:
-                if not (lo < k < hi):
-                    raise ValueError(
-                        f"Knot {k} for dimension {d} is not strictly "
-                        f"inside domain [{lo}, {hi}]"
-                    )
-            if list(knots[d]) != sorted(knots[d]):
-                raise ValueError(
-                    f"Knots for dimension {d} must be sorted"
-                )
-
-        # Compute per-dimension intervals
-        # _intervals[d] = [(lo, k1), (k1, k2), ..., (kn, hi)]
-        self._intervals: list[list[tuple[float, float]]] = []
-        for d in range(num_dimensions):
-            lo, hi = domain[d]
-            edges = [lo] + list(knots[d]) + [hi]
-            self._intervals.append(
-                [(edges[i], edges[i + 1]) for i in range(len(edges) - 1)]
-            )
 
         # Shape: per-dimension piece counts
         self._shape = tuple(len(intervals) for intervals in self._intervals)
@@ -281,21 +267,18 @@ class ChebyshevSpline:
         # Nested-form length validation (v0.12)
         if self._n_nodes_nested:
             for d in range(num_dimensions):
-                expected = len(knots[d]) + 1
+                expected = self._shape[d]
                 got = len(n_nodes[d])
                 if got != expected:
                     raise ValueError(
                         f"n_nodes[{d}] must have {expected} entries "
                         f"(one per sub-interval); got {got}"
                     )
-                inner = list(n_nodes[d])
-                if any(x is None for x in inner) and error_threshold is None:
+                if any(x is None for x in n_nodes[d]) and error_threshold is None:
                     raise ValueError(
                         "None entries in nested n_nodes require error_threshold "
                         "to be set (auto-N mode)."
                     )
-                n_nodes[d] = inner
-            self.n_nodes = n_nodes
 
         # Flat storage for pieces
         self._pieces: list[ChebyshevApproximation | None] = (
@@ -379,7 +362,7 @@ class ChebyshevSpline:
                     f"piece {i} is already constructed; "
                     "set_original_function_values() is for defer_build=True splines"
                 )
-            arr = np.asarray(vals, dtype=np.float64)
+            arr = np.array(vals, dtype=np.float64)
             expected_shape = tuple(piece.n_nodes)
             if arr.shape != expected_shape:
                 raise ValueError(
@@ -1170,36 +1153,8 @@ class ChebyshevSpline:
                 "but not yet via the nodes()/from_values() workflow. "
                 "See docs/user-guide/special-points.md."
             )
-        # Validate domain and knots
-        for d in range(num_dimensions):
-            lo, hi = domain[d]
-            if lo >= hi:
-                raise ValueError(
-                    f"domain[{d}]: lo={lo} must be strictly less than hi={hi}"
-                )
-            for k in knots[d]:
-                if not (lo < k < hi):
-                    raise ValueError(
-                        f"Knot {k} for dimension {d} is not strictly "
-                        f"inside domain [{lo}, {hi}]"
-                    )
-            if list(knots[d]) != sorted(knots[d]):
-                raise ValueError(
-                    f"Knots for dimension {d} must be sorted"
-                )
-            if len(knots[d]) != len(set(knots[d])):
-                raise ValueError(
-                    f"Knots for dimension {d} contain duplicates"
-                )
-
-        # Compute per-dimension intervals
-        intervals = []
-        for d in range(num_dimensions):
-            lo, hi = domain[d]
-            edges = [lo] + list(knots[d]) + [hi]
-            intervals.append(
-                [(edges[i], edges[i + 1]) for i in range(len(edges) - 1)]
-            )
+        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        knots, intervals = _own_knots(domain, knots)
 
         piece_shape = tuple(len(ivs) for ivs in intervals)
         pieces_info = []
@@ -1282,36 +1237,8 @@ class ChebyshevSpline:
                 "but not yet via the nodes()/from_values() workflow. "
                 "See docs/user-guide/special-points.md."
             )
-        # Validate domain and knots (same as nodes())
-        for d in range(num_dimensions):
-            lo, hi = domain[d]
-            if lo >= hi:
-                raise ValueError(
-                    f"domain[{d}]: lo={lo} must be strictly less than hi={hi}"
-                )
-            for k in knots[d]:
-                if not (lo < k < hi):
-                    raise ValueError(
-                        f"Knot {k} for dimension {d} is not strictly "
-                        f"inside domain [{lo}, {hi}]"
-                    )
-            if list(knots[d]) != sorted(knots[d]):
-                raise ValueError(
-                    f"Knots for dimension {d} must be sorted"
-                )
-            if len(knots[d]) != len(set(knots[d])):
-                raise ValueError(
-                    f"Knots for dimension {d} contain duplicates"
-                )
-
-        # Compute intervals and shape
-        intervals = []
-        for d in range(num_dimensions):
-            lo, hi = domain[d]
-            edges = [lo] + list(knots[d]) + [hi]
-            intervals.append(
-                [(edges[i], edges[i + 1]) for i in range(len(edges) - 1)]
-            )
+        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        knots, intervals = _own_knots(domain, knots)
 
         piece_shape = tuple(len(ivs) for ivs in intervals)
         total_pieces = math.prod(map(int, piece_shape))
@@ -1351,11 +1278,11 @@ class ChebyshevSpline:
         obj = object.__new__(cls)
         obj.function = None
         obj.num_dimensions = num_dimensions
-        obj.domain = [list(bounds) for bounds in domain]
-        obj.n_nodes = list(n_nodes)
+        obj.domain = domain
+        obj.n_nodes = n_nodes
         obj._n_nodes_nested = False
         obj.max_derivative_order = max_derivative_order
-        obj.knots = [list(k) for k in knots]
+        obj.knots = knots
         obj._intervals = intervals
         obj._shape = piece_shape
         obj._pieces = pieces

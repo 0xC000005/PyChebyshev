@@ -782,7 +782,7 @@ class TestSplineSetValuesPaths:
     def test_spline_set_values_length_mismatch_rejected(self):
         """Passing wrong number of piece arrays must raise ValueError."""
         deferred = ChebyshevSpline(
-            None, 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8, 8],
+            None, 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8],
             defer_build=True,
         )
         # Spline has 2 pieces; pass 1 array
@@ -794,7 +794,7 @@ class TestSplineSetValuesPaths:
         def f(x, _):
             return abs(x[0])
 
-        spl = ChebyshevSpline(f, 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8, 8])
+        spl = ChebyshevSpline(f, 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8])
         spl.build(verbose=False)
         with pytest.raises(RuntimeError, match="already constructed|defer_build"):
             spl.set_original_function_values([np.zeros(8), np.zeros(8)])

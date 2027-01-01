@@ -32,7 +32,7 @@ from scipy.fft import dct, idct
 
 from pychebyshev._algebra import _same_domain
 from pychebyshev._progress import _maybe_progress
-from pychebyshev.barycentric import _tail_start, _validate_domain
+from pychebyshev.barycentric import _own_grid, _tail_start
 
 # ======================================================================
 # Module-level helpers
@@ -893,27 +893,9 @@ class ChebyshevTT:
         *,
         max_derivative_order: int = 2,
     ):
-        # Unwrap typed helpers (v0.16). Lazy import avoids circular dependency.
-        from pychebyshev import Domain, Ns
-        if isinstance(domain, Domain):
-            domain = list(domain.bounds)
-        if isinstance(n_nodes, Ns):
-            n_nodes = list(n_nodes.counts)
-        # Validate inputs
-        if len(domain) != num_dimensions:
-            raise ValueError(
-                f"domain has {len(domain)} entries but num_dimensions={num_dimensions}"
-            )
-        if len(n_nodes) != num_dimensions:
-            raise ValueError(
-                f"n_nodes has {len(n_nodes)} entries but num_dimensions={num_dimensions}"
-            )
-
         self.function = function
         self.num_dimensions = num_dimensions
-        _validate_domain(domain)
-        self.domain = domain
-        self.n_nodes = n_nodes
+        self.domain, self.n_nodes = _own_grid(num_dimensions, domain, n_nodes)
         self.max_rank = max_rank
         self.tolerance = tolerance
         self.max_sweeps = max_sweeps
@@ -2486,12 +2468,7 @@ class ChebyshevTT:
             If ``tensor_values`` has the wrong shape or contains non-finite
             values.
         """
-        from pychebyshev import Domain, Ns
-
-        if isinstance(domain, Domain):
-            domain = list(domain.bounds)
-        if isinstance(n_nodes, Ns):
-            n_nodes = list(n_nodes.counts)
+        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
 
         arr = np.asarray(tensor_values, dtype=np.float64)
         expected_shape = tuple(n_nodes)
@@ -2518,8 +2495,8 @@ class ChebyshevTT:
         obj = cls.__new__(cls)
         obj.function = None
         obj.num_dimensions = num_dimensions
-        obj.domain = list(domain)
-        obj.n_nodes = list(n_nodes)
+        obj.domain = domain
+        obj.n_nodes = n_nodes
         obj.max_rank = max_rank
         obj.tolerance = tolerance
         obj.max_sweeps = 10
@@ -2599,7 +2576,7 @@ class ChebyshevTT:
         the given order misses ``tolerance``, there is also one with at most four nodes
         per dimension and a higher rank limit.
         """
-        domain, n_nodes = list(domain), list(n_nodes)
+        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
 
         def build(order, counts=n_nodes, rank=max_rank):
             tt = cls(
@@ -2647,19 +2624,9 @@ class ChebyshevTT:
             ``{"nodes_per_dim": [np.ndarray of shape (n_d,) for each dim d]}``.
             Unlike ``ChebyshevApproximation.nodes()``, there is no ``full_grid`` or ``shape``.
         """
-        from pychebyshev import Domain, Ns
         from pychebyshev._extrude_slice import _make_nodes_for_dim
 
-        if isinstance(domain, Domain):
-            domain = list(domain.bounds)
-        if isinstance(n_nodes, Ns):
-            n_nodes = list(n_nodes.counts)
-
-        if len(domain) != num_dimensions or len(n_nodes) != num_dimensions:
-            raise ValueError(
-                f"domain and n_nodes must have length {num_dimensions}"
-            )
-
+        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
         nodes_per_dim = [
             _make_nodes_for_dim(domain[d][0], domain[d][1], n_nodes[d])
             for d in range(num_dimensions)

@@ -94,7 +94,7 @@ class TestSobolIndicesInstance:
 
     def test_spline_sobol_returns_dict(self):
         spl = ChebyshevSpline(
-            lambda x, _: abs(x[0]), 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8, 8],
+            lambda x, _: abs(x[0]), 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8],
         )
         spl.build(verbose=False)
         result = spl.sobol_indices()

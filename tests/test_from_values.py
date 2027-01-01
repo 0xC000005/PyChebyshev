@@ -589,14 +589,14 @@ class TestEdgeCases:
     def test_domain_lo_ge_hi_raises_approx(self):
         """from_values rejects domain with lo >= hi."""
         values = np.ones((5,))
-        with pytest.raises(ValueError, match="lo=.*must be strictly less than hi"):
+        with pytest.raises(ValueError, match="lo < hi"):
             ChebyshevApproximation.from_values(values, 1, [[1, 1]], [5])
-        with pytest.raises(ValueError, match="lo=.*must be strictly less than hi"):
+        with pytest.raises(ValueError, match="lo < hi"):
             ChebyshevApproximation.from_values(values, 1, [[2, 1]], [5])
 
     def test_domain_lo_ge_hi_raises_spline_nodes(self):
         """Spline nodes() rejects domain with lo >= hi."""
-        with pytest.raises(ValueError, match="lo=.*must be strictly less than hi"):
+        with pytest.raises(ValueError, match="lo < hi"):
             ChebyshevSpline.nodes(1, [[1, 1]], [10], [[]])
 
     def test_duplicate_knots_raises(self):

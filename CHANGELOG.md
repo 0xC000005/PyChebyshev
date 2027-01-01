@@ -22,7 +22,9 @@ with the original function and re-save before relying on those results.
   now raises `ValueError` during the cross build.
 
 - **Compatibility change.** All constructors reject reversed, empty, infinite
-  or NaN domain bounds with `ValueError`, as the factory methods already did.
+  or NaN domain bounds with `ValueError`, and so do `from_values()` and `nodes()`.
+- **Breaking change.** All constructors raise `ValueError` when the domain, node counts,
+  knots or pivot do not have one entry per dimension, and when a knot is repeated.
 - **Compatibility change.** Arithmetic and TT inner products now use the same
   domain comparison. Endpoint differences must be at most both 8ε times
   the largest absolute endpoint and √ε times the smaller interval width,
@@ -77,6 +79,10 @@ with the original function and re-save before relying on those results.
 
 ### Fixed
 
+- Models copy the domain, node counts, knots, partition and values you pass in. Changing those
+  lists after construction used to change the results.
+- A slider built with a tuple partition can be combined with one built with lists.
+- `from_values()` and `nodes()` accept `Domain` and `Ns` on every class that has them.
 - Corrected claims in the guides: dense evaluation cost, convergence at kinks, tuning
   `max_rank`, choosing inputs by total-order Sobol index, and which operations
   `ChebyshevTT` supports. The `.pcb` example now saves the binary format.
