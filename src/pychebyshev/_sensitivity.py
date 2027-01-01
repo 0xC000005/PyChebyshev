@@ -12,6 +12,10 @@ import math
 
 import numpy as np
 
+# Variance this far below the squared mean is rounding noise from a constant.
+# ChebyshevSharp uses the same floor.
+_NOISE_FLOOR = 1e-28
+
 
 def _compute_chebyshev_coefficients(
     tensor_values: np.ndarray, num_dimensions: int
@@ -95,7 +99,9 @@ def _compute_sobol_from_coeffs(
         for i in range(1, len(coeffs)):
             energy = coeffs[i] * coeffs[i] * _chebyshev_norm_squared(i)
             variance += energy
-        if variance > 0:
+        if variance <= _NOISE_FLOOR * coeffs[0] ** 2:
+            variance = 0.0
+        else:
             first_order[0] = 1.0
             total_order[0] = 1.0
         return {
@@ -122,7 +128,7 @@ def _compute_sobol_from_coeffs(
         for d in nonzero_dims:
             total_order_energy[d] += energy
 
-    if variance == 0:
+    if variance <= _NOISE_FLOOR * coeffs.flat[0] ** 2:
         return {
             "first_order": {d: 0.0 for d in range(num_dimensions)},
             "total_order": {d: 0.0 for d in range(num_dimensions)},
@@ -266,8 +272,7 @@ def _compute_sobol_from_tt_cores(cores: list) -> dict:
         )
         left = left @ core[:, 0, :]
 
-    # Match the relative noise floor used by ChebyshevSharp for constant fits.
-    if variance <= 1e-28 * float(left[0]) ** 2:
+    if variance <= _NOISE_FLOOR * float(left[0]) ** 2:
         return {
             "first_order": dict.fromkeys(range(d), 0.0),
             "total_order": dict.fromkeys(range(d), 0.0),

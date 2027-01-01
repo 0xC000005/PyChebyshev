@@ -23,7 +23,7 @@ from collections.abc import Callable
 import numpy as np
 
 from pychebyshev._progress import _maybe_progress
-from pychebyshev.barycentric import ChebyshevApproximation
+from pychebyshev.barycentric import ChebyshevApproximation, _validate_domain
 
 
 class ChebyshevSlider:
@@ -97,6 +97,7 @@ class ChebyshevSlider:
             n_nodes = list(n_nodes.counts)
         self.function = function
         self.num_dimensions = num_dimensions
+        _validate_domain(domain)
         self.domain = domain
         self.n_nodes = n_nodes
         self.partition = partition

@@ -32,6 +32,7 @@ from scipy.fft import dct, idct
 
 from pychebyshev._algebra import _same_domain
 from pychebyshev._progress import _maybe_progress
+from pychebyshev.barycentric import _validate_domain
 
 # ======================================================================
 # Module-level helpers
@@ -1132,6 +1133,7 @@ class ChebyshevTT:
 
         self.function = function
         self.num_dimensions = num_dimensions
+        _validate_domain(domain)
         self.domain = domain
         self.n_nodes = n_nodes
         self.max_rank = max_rank
@@ -1238,7 +1240,7 @@ class ChebyshevTT:
         _raw_func = self.function
 
         def _func_with_data(point, _ignored_data):
-            return _raw_func(point, _data)
+            return _raw_func(self._user_point(point), _data)
 
         if method == "cross":
             if verbose:
@@ -1373,6 +1375,12 @@ class ChebyshevTT:
                 self._coeff_cores[k - 1], self._coeff_cores[k]
             )
 
+    def _user_point(self, point):
+        """Map a point from storage order back to the caller's axis order."""
+        if self._dim_order == list(range(self.num_dimensions)):
+            return point
+        return [point[self._dim_order.index(d)] for d in range(self.num_dimensions)]
+
     def run_completion(
         self,
         tolerance: float = 1e-8,
@@ -1438,7 +1446,7 @@ class ChebyshevTT:
             if key not in cache:
                 pt = [float(grids[k][key[k]]) for k in range(self.num_dimensions)]
                 # Match the (point, data) convention used by _tt_cross/_tt_svd/_tt_als.
-                cache[key] = self.function(pt, self.additional_data)
+                cache[key] = self.function(self._user_point(pt), self.additional_data)
             return cache[key]
 
         # Run fixed-rank ALS on the value cores.
@@ -2943,28 +2951,19 @@ class ChebyshevTT:
             """Build a TT with dimensions permuted according to *order*.
 
             ``order[k]`` is the original dimension index placed at TT position k.
-            The permuted function and domain/n_nodes are constructed internally;
-            the returned TT has ``_dim_order = list(order)`` so that ``eval``
-            can remap back to the original ordering transparently.
+            Domain and node counts are permuted here. ``_dim_order`` makes
+            ``build`` and ``eval`` use the caller's axis order.
             """
             perm_domain = [domain[order[k]] for k in range(num_dimensions)]
             perm_n_nodes = [n_nodes[order[k]] for k in range(num_dimensions)]
 
-            def perm_f(point, ad):
-                # point is in PERMUTED order; map each coordinate back to orig dim
-                orig = [0.0] * num_dimensions
-                for k in range(num_dimensions):
-                    orig[order[k]] = point[k]
-                return function(orig, ad)
-
             tt = cls(
-                perm_f, num_dimensions, perm_domain, perm_n_nodes,
+                function, num_dimensions, perm_domain, perm_n_nodes,
                 max_rank=max_rank, tolerance=tolerance, max_sweeps=max_sweeps,
                 additional_data=additional_data,
             )
-            tt.build(verbose=False)
-            # Record which original dim lives at each TT position
             tt._dim_order = list(order)
+            tt.build(verbose=False)
             return tt
 
         def total_rank(tt):

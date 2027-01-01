@@ -27,7 +27,7 @@ def built(model):
 
 
 def mixed(x, _):
-    return math.exp(0.5 * x[0]) * x[2] + x[1] ** 2
+    return math.exp(0.5 * x[0] * x[2]) * (1 + x[1] ** 2)
 
 
 def reordered():
@@ -36,7 +36,7 @@ def reordered():
 
 
 def auto_ordered():
-    # x0 and x2 interact, so storing them next to each other lowers the rank.
+    # Only x0 and x2 interact, so storing them next to each other lowers the rank.
     return ChebyshevTT.with_auto_order(
         mixed, 3, [[-1, 1], [0, 3], [1, 2]], [7, 8, 9]
     )

@@ -27,6 +27,7 @@ from pychebyshev._progress import _maybe_progress
 from pychebyshev.barycentric import (
     ChebyshevApproximation,
     _validate_counts,
+    _validate_domain,
     _validate_refinement,
 )
 
@@ -107,6 +108,10 @@ class ChebyshevSpline:
     0.3
     """
 
+    # Defaults for derived models, which are created without __init__.
+    error_threshold: float | None = None
+    max_n: int = 64
+
     def __init__(
         self,
         function: Callable,
@@ -130,6 +135,7 @@ class ChebyshevSpline:
             n_nodes = list(n_nodes.counts)
         self.function = function
         self.num_dimensions = num_dimensions
+        _validate_domain(domain)
         self.domain = domain
         _validate_refinement(error_threshold, max_n)
         self.error_threshold = error_threshold
@@ -1873,6 +1879,9 @@ class ChebyshevSpline:
         _check_compatible(self, other)
         if self.knots != other.knots:
             raise ValueError(f"Knot mismatch: {self.knots} vs {other.knots}")
+        counts = [[list(p.n_nodes) for p in s._pieces] for s in (self, other)]
+        if counts[0] != counts[1]:
+            raise ValueError(f"Node count mismatch: {counts[0]} vs {counts[1]}")
 
     # ------------------------------------------------------------------
     # Arithmetic operators

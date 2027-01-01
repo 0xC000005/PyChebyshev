@@ -184,6 +184,23 @@ def _validate_refinement(threshold, max_n):
         raise ValueError(f"max_n must be at least 3 and an integer, got {max_n}")
 
 
+def _axis_operators(nodes):
+    """Barycentric weights and differentiation matrix for every axis."""
+    weights = [_root_weights(axis) for axis in nodes]
+    return weights, [
+        compute_differentiation_matrix(axis, w)
+        for axis, w in zip(nodes, weights, strict=True)
+    ]
+
+
+def _validate_domain(domain):
+    for d, (lo, hi) in enumerate(domain):
+        if not (np.isfinite(lo) and np.isfinite(hi) and lo < hi):
+            raise ValueError(
+                f"domain[{d}] must have finite bounds with lo < hi; got [{lo}, {hi}]"
+            )
+
+
 def _validate_counts(counts):
     if any(n is not None and (not isinstance(n, (int, np.integer)) or n <= 0) for n in counts):
         raise ValueError("Expected positive int n_nodes entries for fixed axes")
@@ -311,6 +328,10 @@ class ChebyshevApproximation:
     extrude/slice, save/load) work identically on either type.
     """
 
+    # Defaults for derived models, which are created without __init__.
+    error_threshold: float | None = None
+    max_n: int = 64
+
     def __new__(
         cls,
         function: Callable | None = None,
@@ -408,6 +429,7 @@ class ChebyshevApproximation:
             special_points = [list(k) for k in special_points.knots_per_dim]
         self.function = function
         self.num_dimensions = num_dimensions
+        _validate_domain(domain)
         self.domain = domain
         _validate_refinement(error_threshold, max_n)
         self.error_threshold = error_threshold
@@ -506,15 +528,7 @@ class ChebyshevApproximation:
             lo, hi = self.domain[d]
             self.nodes.append(_make_nodes_for_dim(lo, hi, self.n_nodes[d]))
 
-        self.weights = []
-        for d in range(self.num_dimensions):
-            self.weights.append(_root_weights(self.nodes[d]))
-
-        self.diff_matrices = []
-        for d in range(self.num_dimensions):
-            self.diff_matrices.append(
-                compute_differentiation_matrix(self.nodes[d], self.weights[d])
-            )
+        self.weights, self.diff_matrices = _axis_operators(self.nodes)
 
     def set_original_function_values(self, values) -> None:
         """In-place mutator: populate this interpolant's tensor with explicit
@@ -594,7 +608,8 @@ class ChebyshevApproximation:
                 "Cannot build: no function assigned. "
                 "This object was created via from_values() or load()."
             )
-        if any(n is None for n in self._original_n_nodes):
+        # Derived models have no recorded request; their counts are resolved.
+        if any(n is None for n in getattr(self, "_original_n_nodes", self.n_nodes)):
             try:
                 self._build_with_threshold(verbose=verbose)
             except Exception:
@@ -811,11 +826,7 @@ class ChebyshevApproximation:
                 "build cannot proceed with NaN/Inf in tensor_values"
             )
 
-        weights = [_root_weights(axis) for axis in self.nodes]
-        diff_matrices = [
-            compute_differentiation_matrix(axis, w)
-            for axis, w in zip(self.nodes, weights, strict=True)
-        ]
+        weights, diff_matrices = _axis_operators(self.nodes)
 
         self.tensor_values = tensor_values
         self.weights = weights
@@ -1579,6 +1590,11 @@ class ChebyshevApproximation:
 
         self.__dict__.update(state)
         self.function = None
+
+        # 0.21.1 stored unscaled weights, which overflow or underflow on some
+        # grids. They depend only on the nodes, so recompute them.
+        if self.weights is not None:
+            self.weights, self.diff_matrices = _axis_operators(self.nodes)
 
         # Ensure fields added in later versions exist (backward compat)
         if not hasattr(self, "_cached_error_estimate"):

@@ -52,7 +52,8 @@ def _check_compatible(a, b) -> None:
             f"Dimension mismatch: {a.num_dimensions} vs {b.num_dimensions}"
         )
 
-    if not np.array_equal(np.asarray(a.n_nodes, dtype=int), np.asarray(b.n_nodes, dtype=int)):
+    # Splines compare resolved counts piece by piece instead.
+    if not hasattr(a, "_pieces") and list(a.n_nodes) != list(b.n_nodes):
         raise ValueError(
             f"Node count mismatch: {a.n_nodes} vs {b.n_nodes}"
         )
