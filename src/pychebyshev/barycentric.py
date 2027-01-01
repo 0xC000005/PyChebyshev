@@ -24,6 +24,7 @@ from collections.abc import Callable
 
 import numpy as np
 from numpy.polynomial.chebyshev import chebpts1
+from scipy.fft import dct
 
 
 def compute_barycentric_weights(nodes: np.ndarray) -> np.ndarray:
@@ -1209,8 +1210,6 @@ class ChebyshevApproximation:
         ----------
         Ruiz & Zeron (2021), Section 3.4 — Ex Ante Error Estimation.
         """
-        from scipy.fft import dct
-
         n = len(values)
         # Reverse to decreasing-node order for DCT-II convention
         coeffs = dct(values[::-1], type=2) / n
@@ -1235,22 +1234,12 @@ class ChebyshevApproximation:
             raise RuntimeError("Call build() first")
 
         per_dim: list[float] = []
-        for d in range(self.num_dimensions):
-            max_err_this_dim = 0.0
-            n = self.n_nodes[d]
+        for d, n in enumerate(self.n_nodes):
+            # Nodes run in decreasing order in the DCT-II convention.
+            coeffs = dct(np.flip(self.tensor_values, d), type=2, axis=d)
             start = n - 1 if last_only else _tail_start(n)
-            other_shape = tuple(
-                self.n_nodes[i]
-                for i in range(self.num_dimensions)
-                if i != d
-            )
-            for idx in np.ndindex(*other_shape):
-                full_idx = list(idx)
-                full_idx.insert(d, slice(None))
-                values_1d = self.tensor_values[tuple(full_idx)]
-                coeffs = self._chebyshev_coefficients_1d(values_1d)
-                max_err_this_dim = max(max_err_this_dim, np.abs(coeffs[start:]).max())
-            per_dim.append(max_err_this_dim)
+            tail = np.abs(np.moveaxis(coeffs, d, 0)[start:]).max()
+            per_dim.append(float(tail) / (n if n > 1 else 2))  # The constant term is halved.
         return per_dim
 
     def error_estimate(self) -> float:
