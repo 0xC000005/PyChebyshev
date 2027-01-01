@@ -122,7 +122,7 @@ def _plot_2d_contour_impl(obj, ax=None, n_points=50, n_levels=20, fixed=None):
     if ax is None:
         _, ax = plt.subplots()
     cs = ax.contourf(X, Y, Z, levels=n_levels, cmap="viridis")
-    plt.colorbar(cs, ax=ax)
+    ax.figure.colorbar(cs, ax=ax)
     ax.set_xlabel(f"x_{free_a}")
     ax.set_ylabel(f"x_{free_b}")
     ax.set_title(f"{type(obj).__name__} 2-D contour")

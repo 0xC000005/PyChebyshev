@@ -426,6 +426,18 @@ class TestPlot2DContour:
         ax = cheb.plot_2d_contour(n_points=20, n_levels=10)
         assert ax is not None
 
+    def test_plot_2d_contour_opens_no_extra_figure(self, matplotlib_or_skip):
+        import matplotlib.pyplot as plt
+        from matplotlib.figure import Figure
+
+        cheb = ChebyshevApproximation(_t7_f_2d, 2, [[-1, 1], [-1, 1]], [4, 4])
+        cheb.build(verbose=False)
+        before = plt.get_fignums()
+        figure = Figure()
+        cheb.plot_2d_contour(ax=figure.subplots(), n_points=5)
+        assert plt.get_fignums() == before
+        assert len(figure.axes) == 2  # the plot and its colour bar
+
     def test_plot_2d_contour_n_levels_kwarg(self, matplotlib_or_skip):
         cheb = ChebyshevApproximation(_t7_f_2d, 2, [[-1, 1], [-1, 1]], [8, 8])
         cheb.build(verbose=False)

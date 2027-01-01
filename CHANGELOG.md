@@ -157,6 +157,7 @@ with the original function and re-save before relying on those results.
 - `ChebyshevSpline.integrate()` over some of the axes works when automatic pieces
   have different node counts. It used to raise `ValueError`.
 - Plots of a reordered `ChebyshevTT` use the bounds of the caller's axes.
+- `plot_2d_contour(ax=...)` no longer opens an extra empty figure.
 - `roots()` keeps close roots apart on narrow domains.
 - Grid point counts no longer overflow for very large grids.
 - Rebuilding a reordered or auto-ordered `ChebyshevTT` after assigning
