@@ -1318,7 +1318,6 @@ class ChebyshevTT(_Interpolant):
         result_tt.tolerance = self.tolerance
         result_tt.max_sweeps = self.max_sweeps
         result_tt.max_derivative_order = self.max_derivative_order
-        result_tt.descriptor = self.descriptor
         result_tt.method = self.method
         result_tt._dim_order = self._remaining_order(dims)
         return result_tt
@@ -1571,7 +1570,6 @@ class ChebyshevTT(_Interpolant):
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
         obj.built = True
@@ -1644,7 +1642,6 @@ class ChebyshevTT(_Interpolant):
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
         obj.built = True
@@ -2393,7 +2390,6 @@ class ChebyshevTT(_Interpolant):
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = rounded
         obj.built = True
@@ -2417,7 +2413,6 @@ class ChebyshevTT(_Interpolant):
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
         obj.built = True
@@ -2453,7 +2448,6 @@ class ChebyshevTT(_Interpolant):
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
         obj.built = True

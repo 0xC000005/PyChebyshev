@@ -154,6 +154,35 @@ def test_summary_shows_the_descriptor(kind):
     assert "\n  Descriptor:  vega surface\n" in str(model)
 
 
+@pytest.mark.parametrize("kind", KINDS)
+def test_only_copies_and_reordered_models_keep_the_descriptor(kind):
+    model = make(kind)
+    model.descriptor = "source"
+    assert model.clone().descriptor == "source"
+    if kind in ("tt", "reordered"):
+        assert model.reorder([1, 2, 0]).descriptor == "source"
+    for derived in (
+        model.slice(0, 0.5),
+        model.extrude((3, (0, 1), 3)),
+        model.integrate(dims=0),
+        model + model,
+        model - model,
+        -model,
+        model * 2,
+        model / 2,
+    ):
+        assert derived.descriptor == ""
+    model *= 2
+    assert model.descriptor == "source"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("bounds", [None, [(-1, 0), (0, 1)]])
+def test_integrate_rejects_a_repeated_dimension(kind, bounds):
+    with pytest.raises(ValueError, match="dim 0 is given more than once"):
+        make(kind).integrate(dims=[0, 0], bounds=bounds)
+
+
 @pytest.mark.parametrize(
     "model",
     [

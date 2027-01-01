@@ -225,16 +225,6 @@ class TestTTExtrude:
         with pytest.raises(ValueError):
             tt.extrude((5, (0, 1), 4))  # dim_idx 5 is way out of range
 
-    def test_extrude_descriptor_preserved(self):
-        def f(x):
-            return x[0]
-
-        tt = ChebyshevTT(f, [[-1, 1]], [4])
-        tt.build(verbose=False)
-        tt.descriptor = "source"
-        result = tt.extrude((1, (0, 1), 4))
-        assert result.descriptor == "source"
-
     def test_extrude_then_integrate_consistency(self):
         """Extrude over [0, 1] (vol=1) then integrate over the new dim → original × 1 = original."""
         def f(x):
@@ -326,15 +316,6 @@ class TestTTSlice:
         with pytest.raises(ValueError):
             tt.slice((0, 5.0))  # outside [-1, 1]
 
-    def test_slice_descriptor_preserved(self):
-        def f(x):
-            return x[0] + x[1]
-
-        tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [4, 4])
-        tt.build(verbose=False)
-        tt.descriptor = "source"
-        result = tt.slice((0, 0.0))
-        assert result.descriptor == "source"
 
 
 # ============================================================================

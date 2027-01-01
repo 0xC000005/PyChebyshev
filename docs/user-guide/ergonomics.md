@@ -84,18 +84,12 @@ returns one list of counts per piece after `build()`, such as `[[12, 3], [48, 3]
 
 ## Derived models
 
-`extrude()`, `slice()`, partial `integrate()` and algebra return a new object. Whether it keeps
-`descriptor` depends on the class:
-
-- Dense and spline results start empty.
-- Tensor train results keep it.
-- A slider's partial integral keeps it. Its other results start empty.
-
-Derivative IDs always start empty.
+`extrude()`, `slice()`, partial `integrate()` and algebra return a new model without a descriptor or
+derivative IDs. `clone()` keeps both, and `reorder()` keeps the descriptor.
 
 ```python
 extruded = cheb.extrude((3, (-1.0, 1.0), 5))
-assert extruded.descriptor == ""              # dense models start empty
+assert extruded.descriptor == ""
 extruded.descriptor = "derivative-of-source"  # label it again if useful
 ```
 

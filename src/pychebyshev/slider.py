@@ -897,7 +897,6 @@ class ChebyshevSlider(_Interpolant):
         obj.pivot_value = pv_new
         obj._dim_to_slide = dim_to_slide
         obj.built = True
-        obj.descriptor = self.descriptor
         obj._cached_error_estimate = None
         return obj
 

@@ -29,6 +29,8 @@ Old calls raise an error. The changes in the first list do not, so check those f
   lists its rows in your order too, as `to_dense()` does.
 - `+=`, `-=`, `*=` and `/=` change a `ChebyshevTT` itself, as on the other classes. They used to
   make a new model, so other variables that refer to the same model now see the change.
+- Slices, extrusions, partial integrals, sums and multiples of a `ChebyshevTT`, and partial integrals
+  of a `ChebyshevSlider`, start without a `descriptor`, as on the other classes.
 - `build()` prints nothing by default. Pass `verbose=True` to see its progress.
 - The function gets the point only. If its second parameter has a default, it now keeps that
   default. Setting `model.additional_data` has no effect.
@@ -122,6 +124,8 @@ Requirements and files:
 
 Inputs that now raise an error:
 
+- **Breaking change.** `integrate()` raises `ValueError` for a dimension given twice in `dims`. It used
+  to count once.
 - **Breaking change.** All constructors, `from_values()` and `nodes()` raise `ValueError` for
   reversed, empty, infinite or NaN domain bounds.
 - **Breaking change.** All constructors raise `ValueError` when the domain, node counts,
