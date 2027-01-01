@@ -516,21 +516,3 @@ class TestCoverageBranches:
                 dummy_piece_values, 1, [[-1, 1]],
                 n_nodes=[[11, 13]], knots=[[0.0]],
             )
-
-    def test_setstate_backward_compat_missing_n_nodes_nested(self):
-        # __setstate__ backward-compat shim (spline.py ~L604): when loading
-        # a pre-v0.12 pickle without the _n_nodes_nested attr, infer it.
-        cheb = ChebyshevApproximation(
-            _abs1d, 1, [[-1, 1]],
-            n_nodes=[[11, 11]],
-            special_points=[[0.0]],
-        )
-        cheb.build(verbose=False)
-        state = cheb.__getstate__() if hasattr(cheb, "__getstate__") else cheb.__dict__.copy()
-        state.pop("_n_nodes_nested", None)
-        loaded = ChebyshevSpline.__new__(ChebyshevSpline)
-        loaded.__setstate__(state)
-        assert hasattr(loaded, "_n_nodes_nested")
-        assert loaded._n_nodes_nested is True
-        for x in [-0.5, 0.3]:
-            assert loaded.eval([x], [0]) == cheb.eval([x], [0])

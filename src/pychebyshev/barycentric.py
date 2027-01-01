@@ -1589,25 +1589,6 @@ class ChebyshevApproximation:
         if self.weights is not None:
             self.weights, self.diff_matrices = _axis_operators(self.nodes)
 
-        # Ensure fields added in later versions exist (backward compat)
-        if not hasattr(self, "_cached_error_estimate"):
-            self._cached_error_estimate = None
-        if not hasattr(self, "_original_n_nodes"):
-            # v0.10 and earlier: n_nodes was always fully resolved
-            self._original_n_nodes = list(self.n_nodes)
-        if not hasattr(self, "descriptor"):
-            self.descriptor = ""
-        if not hasattr(self, "additional_data"):
-            self.additional_data = None
-        if not hasattr(self, "_derivative_id_registry"):
-            self._derivative_id_registry = {}
-        if not hasattr(self, "_derivative_id_to_orders"):
-            self._derivative_id_to_orders = []
-        if not hasattr(self, "special_points"):
-            self.special_points = None
-        if not hasattr(self, "n_workers"):
-            self.n_workers = None
-
     def save(
         self,
         path: str | os.PathLike,
