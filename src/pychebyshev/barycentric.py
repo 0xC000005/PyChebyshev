@@ -172,8 +172,11 @@ def _resample(values, axis, xs, nodes, weights):
     return np.moveaxis(np.tensordot(rows, values, (1, axis)), 0, axis)
 
 
-# Chebfun's sampleTest points -0.357998918959666 and 0.036785641195074 on [0, 1].
-_PROBES = (0.321000540520167, 0.518392820597537)
+def _probe(index, domain):
+    """Point *index* of a golden-ratio sequence. No two of its coordinates are equal."""
+    d = len(domain)
+    weights = (np.arange(1, d + 1) + index * d) * 0.6180339887498949 % 1
+    return [float((1 - t) * lo + t * hi) for t, (lo, hi) in zip(weights, domain, strict=True)]
 
 
 def _validate_refinement(threshold, max_n):
@@ -810,11 +813,11 @@ class ChebyshevApproximation(_Interpolant):
         self._check_function()
         # Derived models have no recorded request; their counts are resolved.
         if any(n is None for n in getattr(self, "_original_n_nodes", self.n_nodes)):
+            previous = self.__dict__.copy()
             try:
                 self._build_with_threshold(verbose=verbose)
             except Exception:
-                self.tensor_values = None
-                self._cached_error_estimate = None
+                self.__dict__ = previous
                 raise
         else:
             self._build_fixed_grid(verbose=verbose)
@@ -870,15 +873,11 @@ class ChebyshevApproximation(_Interpolant):
                 worst, sampled = errors[dim], values
 
         # Nested roots can alias the same mode, and a product of modes can vanish
-        # on every single axis. Check Chebfun's two irregular points as well.
-        for shift in (0, 1):
+        # on every single axis. Check two irregular points as well.
+        for index in (0, 1):
             if max(errors) > self.error_threshold:
                 break
-            weights = [_PROBES[(shift + d) % 2] for d in range(self.num_dimensions)]
-            probe = [
-                (1 - t) * lo + t * hi
-                for t, (lo, hi) in zip(weights, self.domain, strict=True)
-            ]
+            probe = _probe(index, self.domain)
             expected = _finite(self.function(list(probe)), probe)
             diff = residual(expected, self._evaluate(probe, [[0] * self.num_dimensions])[0])
             calls += 1
@@ -1474,9 +1473,8 @@ class ChebyshevApproximation(_Interpolant):
 
         Notes
         -----
-        Pickle deserialization runs arbitrary code from the file. Only
-        load files you trust. The binary format is safe to load from
-        untrusted sources but does not preserve the function object.
+        Only load files you trust. A file without the binary header is
+        loaded with pickle, which can run code, whatever its name ends in.
         """
         from pychebyshev import _binary
         fmt = _binary.detect_format(path)
