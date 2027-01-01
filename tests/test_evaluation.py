@@ -199,5 +199,6 @@ def test_old_pickles_give_a_clear_error(kind):
     cls = {"approx": ChebyshevApproximation, "spline": ChebyshevSpline,
            "slider": ChebyshevSlider, "tt": ChebyshevTT}[kind]
     path = Path(__file__).parent / f"fixtures/{kind}_0.21.1.pkl"
-    with pytest.raises(ValueError, match=r"pickled by pychebyshev 0\.21\.1.*Build it again"):
+    with pytest.raises(ValueError, match=r"pickled by pychebyshev 0\.21\.1.*Build it again"
+                       ".*one node count per dimension"):
         cls.load(path)

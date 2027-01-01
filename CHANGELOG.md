@@ -86,9 +86,10 @@ Old calls raise an error. The changes in the first list do not, so check those f
 
 #### Saved files
 
-- **Pickles from 0.21.1 or older raise `ValueError`.** Build the model again. Or load it with the old
-  version and, if it is a dense model or a spline, save it with `format='binary'`. Old `.pcb` files
-  still load. First read the note on automatic node counts above.
+- **Pickles from 0.21.1 or older raise `ValueError`.** Build the model again. A dense
+  model, or a spline with one node count per dimension, can also be loaded with the old version and
+  saved with `format='binary'`. Splines whose pieces have different node counts cannot. Old `.pcb`
+  files still load. First read the note on automatic node counts above.
 - Releases up to 0.21.1 cannot use new pickles.
 
 ### Added
