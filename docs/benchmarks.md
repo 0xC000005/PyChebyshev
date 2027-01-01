@@ -47,9 +47,6 @@ Within PyChebyshev, multiple evaluation paths exist:
 
 `vectorized_eval()` is the recommended default. Use `vectorized_eval_multi()` when computing multiple derivatives at the same point.
 
-The deprecated `fast_eval()` now calls `vectorized_eval()`. Historical
-timings for the former JIT loop no longer describe this method.
-
 ## Tensor Train (TT) vs MoCaX Extend
 
 The PyChebyshev column comes from `compare_tensor_train.py` on Python 3.13

@@ -36,7 +36,7 @@ uv run python compare_methods_time_accuracy.py
 
 The installable package. Public classes: `ChebyshevApproximation`, `ChebyshevSpline`, `ChebyshevSlider`, and `ChebyshevTT`. Arithmetic operators (`+`, `-`, `*`, `/`) enable algebraic combination of interpolants sharing the same grid. `extrude()` and `slice()` enable dimension manipulation for combining interpolants across different risk-factor sets. `integrate()`, `roots()`, `minimize()`, `maximize()` provide spectral calculus operations. `nodes()` and `from_values()` enable a "nodes first, values later" workflow for HPC/distributed evaluation.
 
-- **`barycentric.py`** — Core implementation. `ChebyshevApproximation` class with `build()`, `eval()`, `vectorized_eval()`, `vectorized_eval_multi()`, `integrate()`, `roots()`, `minimize()`, `maximize()`, `nodes()`, `from_values()`. Key insight: barycentric weights depend only on node positions (not function values), enabling full pre-computation. `vectorized_eval()` uses a reshape trick to route N-D tensor contractions through BLAS GEMV (~0.065ms/query). `vectorized_eval_multi()` shares barycentric weight computation across price + derivatives (~0.29ms for 6 outputs). `fast_eval()` exists but is deprecated (JIT path, ~150x slower than BLAS).
+- **`barycentric.py`** — Core implementation. `ChebyshevApproximation` class with `build()`, `eval()`, `vectorized_eval()`, `vectorized_eval_multi()`, `integrate()`, `roots()`, `minimize()`, `maximize()`, `nodes()`, `from_values()`. Key insight: barycentric weights depend only on node positions (not function values), enabling full pre-computation. `vectorized_eval()` uses a reshape trick to route N-D tensor contractions through BLAS GEMV (~0.065ms/query). `vectorized_eval_multi()` shares barycentric weight computation across price + derivatives (~0.29ms for 6 outputs).
 - **`spline.py`** — `ChebyshevSpline` class for piecewise Chebyshev interpolation with user-specified knots at singularities. Partitions the domain into sub-intervals and builds an independent `ChebyshevApproximation` on each piece. Restores spectral convergence for functions with kinks or discontinuities. Supports `integrate()`, `roots()`, `minimize()`, `maximize()`, `nodes()`, `from_values()` across pieces.
 - **`slider.py`** — `ChebyshevSlider` class for high-dimensional approximation via the Sliding Technique.
 - **`tensor_train.py`** — `ChebyshevTT` class for Tensor Train Chebyshev interpolation. TT-Cross builds from O(d·n·r²) evaluations with maxvol pivoting, eval caching, and SVD-based adaptive rank. Vectorized batch eval via numpy einsum. FD derivatives. v0.13 adds `method='als'` rank-adaptive ALS build, `run_completion()` to refine any built TT at fixed rank, `inner_product()` exact TT contraction, and in-place `orth_left`/`orth_right` canonicalization sweeps.
@@ -44,7 +44,6 @@ The installable package. Public classes: `ChebyshevApproximation`, `ChebyshevSpl
 - **`_extrude_slice.py`** — Shared helpers for extrusion and slicing (parameter validation, tensor manipulation, barycentric contraction).
 - **`_calculus.py`** — Shared helpers for Chebyshev calculus (Fejér-1 quadrature weights via DCT-III, sub-interval quadrature weights via Chebyshev antiderivatives, companion-matrix rootfinding, 1-D optimization). References: Waldvogel (2006), Trefethen (2013).
 - **`_binary.py`** — Private. `.pcb` portable binary serialization (v0.14). Reading/writing for `ChebyshevApproximation` and `ChebyshevSpline`. Stdlib `struct` + NumPy only.
-- **`_jit.py`** — Deprecated Numba JIT kernel with pure NumPy fallback. Used only by deprecated `fast_eval()`.
 - **`_version.py`** — Single source of truth for version string.
 - v0.15 adds `additional_data=` ctor kwarg, `set_descriptor`/`get_descriptor`,
   `is_construction_finished`/`get_constructor_type`/`get_used_ns`, and the
@@ -162,7 +161,6 @@ MkDocs + Material theme, deployed to GitHub Pages. KaTeX for math rendering, mkd
 
 ## Key Technical Constraints
 
-- **Numba/JIT is deprecated**: `fast_eval()` and `_jit.py` are deprecated. `vectorized_eval()` via BLAS GEMV is ~150x faster and needs no optional deps.
 - **Python >=3.11**: Uses `from __future__ import annotations` for modern type hints.
 - **Core deps are only numpy and scipy**: pytest, matplotlib, blackscholes etc. belong in dev/optional groups only.
 - **README images must use absolute GitHub URLs**: PyPI renders README but can't serve local files. Use `https://raw.githubusercontent.com/0xC000005/PyChebyshev/main/...` for all `<img src>`.

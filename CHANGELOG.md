@@ -45,6 +45,8 @@ with the original function and re-save before relying on those results.
 
 ### Removed
 
+- `fast_eval()` and the optional Numba support (`pychebyshev[jit]`), deprecated
+  since 0.3.0. Use `vectorized_eval()`, which takes the same arguments.
 - Loading no longer fills in fields missing from pickles saved before 0.21.1.
   Such files still give a version warning, but can fail with `AttributeError`.
   Rebuild and re-save those models. Files from 0.21.1 still evaluate correctly, but
@@ -84,8 +86,7 @@ with the original function and re-save before relying on those results.
   spline, slider and tensor-train rebuilds retain the previous fit if sampling
   fails. TT diagnostics still describe that fit.
 - Scaling a sliced or extruded slider or an empty slice of a spline no longer
-  changes its parent. The deprecated `fast_eval()` now delegates to
-  `vectorized_eval()` so overlapping evaluations use independent storage.
+  changes its parent.
 
 - Evaluation and slicing now rescale barycentric terms near nodes. A finite
   query just beside a root could otherwise produce infinity or NaN even

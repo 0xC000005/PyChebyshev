@@ -26,10 +26,7 @@ PyChebyshev provides several evaluation methods with different speed/safety trad
 | `vectorized_eval()` | Fastest | Full validation | **Default choice** |
 | `vectorized_eval_multi()` | Fastest (multi) | Full validation | Price + Greeks at same point |
 
-!!! note "Why no JIT?"
-    The deprecated `fast_eval()` calls `vectorized_eval()`. Each call uses its own
-    temporary arrays, so simultaneous evaluations of a built fit no longer
-    overwrite each other's intermediate results.
+Simultaneous evaluations of a built fit are safe: each call uses its own temporary arrays.
 
 ### `vectorized_eval()` — Recommended
 

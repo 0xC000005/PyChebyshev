@@ -102,8 +102,6 @@ def test_near_node_linear_reference(scale, n):
         assert a.vectorized_eval([x], [0]) / scale == expected
         assert a.vectorized_eval_batch(np.array([[x]]), [0])[0] / scale == expected
         assert a.vectorized_eval_multi([x], [[0]])[0] / scale == expected
-        with pytest.warns(DeprecationWarning):
-            assert a.fast_eval([x], [0]) / scale == expected
 
 
 @pytest.mark.parametrize("kind", ["dense", "tt"])
