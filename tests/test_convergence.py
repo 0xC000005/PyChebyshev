@@ -141,3 +141,14 @@ def test_exact_tail_threshold_allows_validation_without_growth():
     fit.build(verbose=False)
     assert fit.n_nodes == [3]
     assert fit.n_evaluations == 3 + 6 + 2
+
+
+def test_probe_grid_can_share_a_node_with_the_fitted_grid():
+    # Three and five nodes both include the midpoint.
+    model = ChebyshevApproximation(
+        lambda x, _: 2 + x[0], 1, [[-1, 1]], error_threshold=1e-12, max_n=5
+    )
+    model.build(verbose=False)
+    assert model.n_nodes == [3]
+    assert model.n_evaluations == 3 + 5 + 2
+    assert model.error_estimate() < 1e-15
