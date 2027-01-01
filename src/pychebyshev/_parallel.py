@@ -59,8 +59,10 @@ def _evaluate_in_parallel(function, points, additional_data, n_workers):
             dtype=np.float64,
         )
     worker = _Worker(function, additional_data)
+    # Four chunks per worker: few messages, and still balanced if some points are slow.
+    chunksize = max(1, len(points_list) // (4 * n_workers))
     with ProcessPoolExecutor(max_workers=n_workers) as pool:
-        results = list(pool.map(worker, points_list))
+        results = list(pool.map(worker, points_list, chunksize=chunksize))
     return np.array(results, dtype=np.float64)
 
 

@@ -21,6 +21,8 @@ with the original function and re-save before relying on those results.
 
 ### Changed
 
+- Builds with `n_workers` send points to the workers in chunks. Cheap functions no longer spend
+  most of the build on messages between processes.
 - TT-Cross requires a finite, positive tolerance. Passing `tolerance=0`
   now raises `ValueError` during the cross build.
 

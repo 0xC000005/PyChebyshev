@@ -530,3 +530,21 @@ class TestCrossFeatures:
 
 def _t8_f_with_ad(x, ad):
     return ad["k"] * x[0]
+
+
+def test_parallel_points_are_sent_in_chunks(monkeypatch):
+    from pychebyshev import _parallel
+
+    sizes = []
+
+    class Pool(_parallel.ProcessPoolExecutor):
+        def map(self, fn, points, chunksize=1):
+            sizes.append(chunksize)
+            return map(fn, points)
+
+    monkeypatch.setattr(_parallel, "ProcessPoolExecutor", Pool)
+    for count in (3, 100):
+        points = [[float(i)] for i in range(count)]
+        result = _parallel._evaluate_in_parallel(lambda x, _: 2 * x[0], points, None, 2)
+        assert result.tolist() == [2.0 * i for i in range(count)]
+    assert sizes == [1, 12]
