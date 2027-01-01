@@ -81,6 +81,8 @@ with the original function and re-save before relying on those results.
 
 - Models copy the domain, node counts, knots, partition and values you pass in. Changing those
   lists after construction used to change the results.
+- `ChebyshevApproximation.set_original_function_values()` works on a model made without
+  `defer_build=True`. It used to leave a model that could not be evaluated or built.
 - A slider built with a tuple partition can be combined with one built with lists.
 - `from_values()` and `nodes()` accept `Domain` and `Ns` on every class that has them.
 - Corrected claims in the guides: dense evaluation cost, convergence at kinks, tuning

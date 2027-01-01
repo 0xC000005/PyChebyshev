@@ -539,7 +539,7 @@ class ChebyshevApproximation:
 
     def _initialize_grid_only(self) -> None:
         """Populate nodes, weights, and diff_matrices without evaluating
-        the function.  Called by ``__init__`` when ``defer_build=True``.
+        the function.
 
         Uses the same code path as ``from_values()`` to guarantee bit-identical
         grid metadata.
@@ -557,9 +557,9 @@ class ChebyshevApproximation:
         """In-place mutator: populate this interpolant's tensor with explicit
         function values.  After this call the interpolant is fully evaluable.
 
-        Pairs with ``defer_build=True`` ctor: construct an empty grid-metadata
-        object, then fill its tensor here — an in-place alternative to the
-        ``from_values()`` classmethod factory.
+        Use this instead of ``build()`` when the values are computed elsewhere.
+        It works with or without ``defer_build=True``, and is an in-place
+        alternative to ``from_values()``. The node counts must be fixed.
 
         Parameters
         ----------
@@ -579,7 +579,7 @@ class ChebyshevApproximation:
         if self.tensor_values is not None:
             raise RuntimeError(
                 "interpolant is already constructed; "
-                "set_original_function_values() is for defer_build=True objects"
+                "set_original_function_values() is for models without values"
             )
         arr = np.asarray(values, dtype=np.float64)
         expected_shape = tuple(self.n_nodes)
@@ -589,6 +589,7 @@ class ChebyshevApproximation:
             )
         if not np.isfinite(arr).all():
             raise ValueError("values contains NaN or Inf (must be finite)")
+        self._initialize_grid_only()
         self.tensor_values = arr.copy()
         self.function = None  # function-less interpolant
 

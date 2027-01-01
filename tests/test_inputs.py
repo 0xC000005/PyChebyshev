@@ -135,3 +135,11 @@ def test_factories_reject_invalid_domains(bounds):
     ):
         with pytest.raises(ValueError, match="finite bounds with lo < hi"):
             call()
+
+
+def test_values_can_be_set_without_deferring_the_build():
+    model = ChebyshevApproximation(bilinear, 2, [[-1, 1], [0, 2]], [3, 4])
+    points = model.get_evaluation_points()
+    model.set_original_function_values((points[:, 0] * points[:, 1]).reshape(3, 4))
+    assert model.vectorized_eval([0.5, 1.5], [0, 0]) == pytest.approx(0.75, abs=1e-14)
+    assert model.vectorized_eval([0.5, 1.5], [1, 0]) == pytest.approx(1.5, abs=1e-14)
