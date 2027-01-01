@@ -285,7 +285,6 @@ class ChebyshevSpline(_Interpolant):
         self._pieces: list[ChebyshevApproximation | None] = (
             [None] * math.prod(map(int, self._shape))
         )
-        self.built = False
         self._build_time = 0.0
         self._cached_error_estimate: float | None = None
 
@@ -792,6 +791,11 @@ class ChebyshevSpline(_Interpolant):
         -------
         ChebyshevSpline
             The loaded spline. ``function`` is always ``None``.
+
+        Raises
+        ------
+        ValueError
+            If the file is a pickle from version 0.21.1 or older.
 
         Notes
         -----

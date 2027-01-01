@@ -290,6 +290,9 @@ class _Interpolant:
     ``_evaluate_batch(points, order)``. Both get arguments that were checked here.
     """
 
+    built: bool = False
+    """Whether the model is ready to evaluate."""
+
     descriptor: str = ""
     """A free text label. Pickles keep it, and ``print()`` shows it."""
 
@@ -1105,7 +1108,7 @@ class ChebyshevApproximation(_Interpolant):
         return self.tensor_values is not None
 
     def get_constructor_type(self) -> str:
-        """Return the class name (matches MoCaX getConstructorType convention)."""
+        """Return the class name."""
         return type(self).__name__
 
     @staticmethod
@@ -1453,6 +1456,11 @@ class ChebyshevApproximation(_Interpolant):
         ChebyshevApproximation
             The loaded interpolant. ``function`` is always ``None`` —
             re-bind it manually if you need to call ``build()`` again.
+
+        Raises
+        ------
+        ValueError
+            If the file is a pickle from version 0.21.1 or older.
 
         Notes
         -----

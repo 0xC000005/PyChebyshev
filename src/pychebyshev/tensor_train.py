@@ -900,7 +900,6 @@ class ChebyshevTT(_Interpolant):
 
         # Build-time state
         self._coeff_cores: list[np.ndarray] | None = None
-        self.built = False
         self._build_time: float = 0.0
         self._total_build_evals: int = 0
         self._cached_error_estimate: float | None = None
@@ -1933,7 +1932,7 @@ class ChebyshevTT(_Interpolant):
 
         Note: TT-Cross actually queries a sparse subset of size
         ``O(d·n·r²)``; this method returns the full Cartesian grid size to
-        match ``get_evaluation_points()`` and MoCaX semantics. The actual
+        match ``get_evaluation_points()``. The actual
         TT-Cross f-evaluation count is exposed separately as
         ``self.total_build_evals``.
 
@@ -2247,6 +2246,11 @@ class ChebyshevTT(_Interpolant):
         -------
         ChebyshevTT
             The restored TT interpolant.
+
+        Raises
+        ------
+        ValueError
+            If the file is a pickle from version 0.21.1 or older.
 
         Warns
         -----

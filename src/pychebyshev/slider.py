@@ -113,7 +113,6 @@ class ChebyshevSlider(_Interpolant):
 
         self.slides: list[ChebyshevApproximation] = []
         self.pivot_value: float = 0.0
-        self.built = False
         self._cached_error_estimate: float | None = None
 
     def build(self, *, verbose: bool | int = False) -> ChebyshevSlider:
@@ -387,6 +386,11 @@ class ChebyshevSlider(_Interpolant):
         -------
         ChebyshevSlider
             The restored slider.
+
+        Raises
+        ------
+        ValueError
+            If the file is a pickle from version 0.21.1 or older.
 
         Warns
         -----

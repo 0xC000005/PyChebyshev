@@ -47,6 +47,7 @@ plugins:
             docstring_style: numpy
             members_order: source
             filters: ["!^_"]
+            inherited_members: true
 
 nav:
   - Home: index.md
