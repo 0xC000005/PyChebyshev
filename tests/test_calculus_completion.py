@@ -237,6 +237,13 @@ class TestTTIntegrateBoundsAndValidation:
         result = tt.integrate(dims=[0], bounds=[(0.0, 1.0)])
         assert result == pytest.approx(0.5, abs=1e-10)
 
+    def test_sub_interval_away_from_the_origin(self):
+        """Integrating x²y over x in [3, 4] at y = 2 gives 74/3."""
+        tt = ChebyshevTT(lambda x, _: x[0] ** 2 * x[1], 2, [[2, 5], [1, 3]], [5, 4])
+        tt.build(verbose=False)
+        result = tt.integrate(dims=[0], bounds=[(3, 4)])
+        assert result.eval([2]) == pytest.approx(74 / 3, abs=1e-9)
+
     def test_validation_dims_oob(self):
         def f(x, _):
             return x[0]
