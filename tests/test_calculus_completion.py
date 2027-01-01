@@ -804,7 +804,7 @@ class TestSliderMinimize:
             partition=[[0]], pivot_point=[0.0],
         )
         slider.build(verbose=False)
-        val, loc = slider.minimize()
+        val, _ = slider.minimize()
         assert abs(val - 5.0) < 1e-12
 
     def test_minimize_2d_fixed(self):

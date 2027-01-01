@@ -436,7 +436,7 @@ def _tt_cross(
             # Decompose C = U @ diag(S) @ Vt. Keep singular values above
             # min(1e-12, tol) * sigma_max.
             # The effective rank is further capped by per-mode bounds.
-            U, S, Vt = np.linalg.svd(C, full_matrices=False)
+            U, S, _ = np.linalg.svd(C, full_matrices=False)
             if S[0] > 0:
                 effective = int(np.sum(S > rank_cutoff * S[0]))
             else:
@@ -534,7 +534,7 @@ def _tt_cross(
             # Working with C^T lets us apply maxvol to the (node, right)
             # index space, selecting which right multi-indices to keep.
             Ct = C.T
-            U, S, Vt = np.linalg.svd(Ct, full_matrices=False)
+            U, S, _ = np.linalg.svd(Ct, full_matrices=False)
             if S[0] > 0:
                 effective = int(np.sum(S > rank_cutoff * S[0]))
             else:
@@ -795,7 +795,6 @@ def _orth_right_core(
     Qt, Rt = np.linalg.qr(M.T)  # Qt: (n*r_next, k), Rt: (k, r_prev)
     new_core_k = Qt.T.reshape(Qt.shape[1], n, r_next)
     L = Rt.T  # (r_prev, k)
-    r_prev_prev, n_prev, _ = core_k_minus_1.shape
     new_core_k_minus_1 = np.einsum("ipk,kj->ipj", core_k_minus_1, L)
     return new_core_k_minus_1, new_core_k
 

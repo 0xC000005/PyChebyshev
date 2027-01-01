@@ -161,13 +161,13 @@ class TestEvalMethods:
 class TestSerialization:
     """Tests for save/load round-trip on ChebyshevApproximation."""
 
-    TEST_POINTS = [
+    TEST_POINTS = (
         [0.1, 0.3, 1.7],
         [-0.5, 0.0, 2.5],
         [0.9, -0.9, 1.1],
         [0.0, 0.0, 2.0],
         [-0.3, 0.7, 2.9],
-    ]
+    )
 
     def test_save_load_roundtrip(self, cheb_sin_3d, tmp_path):
         path = tmp_path / "cheb.pkl"

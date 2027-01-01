@@ -173,10 +173,8 @@ class ChebyshevSlider:
                     return self.function(full_point, data)
                 return slide_func
 
-            slide_func = make_slide_func(group, pivot)
-
             slide = ChebyshevApproximation(
-                slide_func,
+                make_slide_func(group, pivot),
                 slide_dim,
                 slide_domain,
                 slide_n_nodes,
@@ -1410,12 +1408,10 @@ class ChebyshevSlider:
             partition_str = str(self.partition)
 
         lines = [
-            f"ChebyshevSlider ({self.num_dimensions}D, "
-            f"{len(self.partition)} slides, {status})",
+            f"ChebyshevSlider ({self.num_dimensions}D, {len(self.partition)} slides, {status})",
             f"  Partition: {partition_str}",
             f"  Pivot:     {pivot_str}",
-            f"  Nodes:     {nodes_str} "
-            f"({total_slide_evals:,} vs {full_tensor_evals:,} full tensor)",
+            f"  Nodes:     {nodes_str} ({total_slide_evals:,} vs {full_tensor_evals:,} full tensor)",
             f"  Domain:    {domain_str}",
         ]
 

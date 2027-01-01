@@ -51,6 +51,7 @@ jobs:
         run: |
           uv build
           uv run --no-project --isolated --with dist/*.whl python -I scripts/check_wheel.py
+      - run: uv run --locked ruff check src tests scripts
       - run: uv run --locked mkdocs build --strict
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         if: github.ref == 'refs/heads/main'

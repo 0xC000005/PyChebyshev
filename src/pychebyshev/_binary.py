@@ -177,7 +177,7 @@ def _read_header(f: BinaryIO) -> int:
         )
     if raw[:4] != MAGIC:
         raise ValueError("not a PyChebyshev binary file (bad magic)")
-    major, minor = struct.unpack("<BB", raw[4:6])
+    major, _ = struct.unpack("<BB", raw[4:6])
     if major != MAJOR:
         raise ValueError(
             f"unsupported .pcb major version {major} "

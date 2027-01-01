@@ -5,12 +5,12 @@ Use Python 3.11 or newer. Run these checks from the repository root.
 ```bash
 uv sync --locked
 uv run --locked pytest tests
+uv run --locked ruff check src tests scripts
 uv run --locked mkdocs build --strict
 uv build
 ```
 
-Check changed files with `uv run --locked ruff check` and review suggested
-edits before applying them. For numerical fixes, include a regression test
+Review the edits that ruff suggests before applying them. For numerical fixes, include a regression test
 and explain how you obtained the expected value. For benchmark changes,
 record the dependency versions, input points and error metric. See the
 [benchmark instructions](docs/benchmarks.md).

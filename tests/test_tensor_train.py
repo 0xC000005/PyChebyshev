@@ -663,7 +663,7 @@ class TestInnerProductAcrossMethods:
 
         domain = [(-1.0, 1.0), (-1.0, 1.0)]
         n_nodes = [10, 10]
-        kwargs = dict(tolerance=1e-6, max_rank=8)
+        kwargs = {"tolerance": 1e-6, "max_rank": 8}
         tt_svd = ChebyshevTT(f, 2, domain, n_nodes, **kwargs)
         tt_cross = ChebyshevTT(g, 2, domain, n_nodes, **kwargs)
         tt_svd.build(verbose=False, method="svd", seed=0)

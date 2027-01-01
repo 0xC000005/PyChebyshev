@@ -449,7 +449,6 @@ class TestFromValuesSpline:
     def test_no_knots_matches_approx(self):
         """Spline with no knots ≈ ChebyshevApproximation."""
         def f(x, _): return math.sin(x[0])
-        info_sp = ChebyshevSpline.nodes(1, [[-1, 1]], [15], [[]])
         info_ap = ChebyshevApproximation.nodes(1, [[-1, 1]], [15])
 
         vals = np.sin(info_ap["full_grid"][:, 0]).reshape(info_ap["shape"])
@@ -461,7 +460,6 @@ class TestFromValuesSpline:
 
     def test_build_on_from_values_raises(self):
         """build() on a from_values spline raises RuntimeError."""
-        info = ChebyshevSpline.nodes(1, [[-1, 1]], [10], [[0.0]])
         piece_values = [np.ones((10,)), np.ones((10,))]
         sp = ChebyshevSpline.from_values(piece_values, 1, [[-1, 1]], [10], [[0.0]])
         with pytest.raises(RuntimeError, match="no function assigned"):
@@ -469,7 +467,6 @@ class TestFromValuesSpline:
 
     def test_str_output(self):
         """__str__ shows 'built' for from_values spline."""
-        info = ChebyshevSpline.nodes(1, [[-1, 1]], [10], [[0.0]])
         piece_values = [np.ones((10,)), np.ones((10,))]
         sp = ChebyshevSpline.from_values(piece_values, 1, [[-1, 1]], [10], [[0.0]])
         s = str(sp)

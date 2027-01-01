@@ -98,7 +98,6 @@ def compute_differentiation_matrix(nodes: np.ndarray, weights: np.ndarray) -> np
         Differentiation matrix D of shape (n, n) such that D @ f gives
         derivative values at nodes.
     """
-    n = len(nodes)
     c = nodes[:, np.newaxis] - nodes
     np.fill_diagonal(c, 1.0)
     c = weights / (c * weights[:, np.newaxis])

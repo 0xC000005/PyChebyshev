@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import FrozenInstanceError
 
 import numpy as np
 import pytest
@@ -578,13 +579,13 @@ class TestTypedHelpers:
     def test_domain_dataclass_is_frozen(self):
         from pychebyshev import Domain
         d = Domain([(0.0, 1.0), (-1.0, 1.0)])
-        with pytest.raises(Exception):  # FrozenInstanceError
+        with pytest.raises(FrozenInstanceError):
             d.bounds = []
 
     def test_ns_dataclass_is_frozen(self):
         from pychebyshev import Ns
         n = Ns([10, 12])
-        with pytest.raises(Exception):
+        with pytest.raises(FrozenInstanceError):
             n.counts = []
 
     def test_approximation_accepts_typed_domain(self):
