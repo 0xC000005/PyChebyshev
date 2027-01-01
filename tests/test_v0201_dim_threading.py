@@ -165,7 +165,7 @@ class TestEvalMultiThreading:
             ref = tt.eval_multi(pt, derivs)
             got = permuted.eval_multi(pt, derivs)
             for r, g in zip(ref, got):
-                assert abs(r - g) < 1e-3  # FD has limited precision
+                assert abs(r - g) < 1e-9
 
     def test_eval_multi_second_derivative_under_permutation(self):
         """Second-order derivatives (one dim) invariant under reorder()."""

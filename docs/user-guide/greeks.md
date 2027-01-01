@@ -66,11 +66,10 @@ spectral differentiation, see Trefethen (2013), *Approximation Theory and Approx
 Practice*, SIAM, Chapter 11.
 
 !!! note "Tensor Train derivatives"
-    `ChebyshevTT` uses **finite differences** instead of analytical derivatives,
-    because the spectral differentiation matrix requires the full tensor (which TT
-    avoids storing). FD derivatives are still accurate to within a few hundredths of
-    a percent for first derivatives. See
-    [Tensor Train: Derivatives](tensor-train.md#derivatives-via-finite-differences).
+    `ChebyshevTT` differentiates the Chebyshev basis analytically, up to order 2
+    per dimension, without forming the full tensor. Accuracy depends on the node
+    counts and rank error. See
+    [Tensor Train: Derivatives](tensor-train.md#derivatives).
 
 ## Accuracy
 

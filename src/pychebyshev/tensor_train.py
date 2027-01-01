@@ -2205,32 +2205,38 @@ class ChebyshevTT:
             Query coordinates in **storage frame** — i.e., already
             permuted by ``self._dim_order`` if non-canonical.
         derivative_order_storage : list of int
-            Derivative orders in **storage frame**.  ``[0, 0, ..., 0]``
-            triggers the core-contraction value path; otherwise the
-            finite-difference machinery is used.
+            Derivative orders in **storage frame**, each 0, 1 or 2.
 
         Returns
         -------
         float
-            Interpolated value (or FD derivative) at the query point.
+            Interpolated value or derivative at the query point.
         """
-        if all(d == 0 for d in derivative_order_storage):
-            result = np.ones((1, 1))
-            for d in range(self.num_dimensions):
-                # Map point_storage[d] from [a, b] to [-1, 1]
-                a, b = self.domain[d]
-                scaled = 2.0 * (point_storage[d] - a) / (b - a) - 1.0
-                # Evaluate all Chebyshev polynomials T_0..T_{n-1} at scaled point
-                q = np.polynomial.chebyshev.chebval(
-                    scaled, np.eye(self.n_nodes[d])
-                )  # shape (n_d,)
-                # Contract polynomial values with coefficient core:
-                # v[i,k] = sum_j q[j] * core[i,j,k]  →  shape (r_{d-1}, r_d)
-                v = np.einsum("j,ijk->ik", q, self._coeff_cores[d])
-                # Chain multiply: result = result @ v
-                result = result @ v
-            return float(result[0, 0])
-        return self._fd_derivative(point_storage, derivative_order_storage)
+        result = np.ones((1, 1))
+        for d in range(self.num_dimensions):
+            order = derivative_order_storage[d]
+            if order > 2:
+                raise ValueError(f"Derivative order {order} not supported (use 1 or 2)")
+            # Map point_storage[d] from [a, b] to [-1, 1]
+            a, b = self.domain[d]
+            scaled = 2.0 * (point_storage[d] - a) / (b - a) - 1.0
+            # Column j holds the coefficients of T_j, or of its derivative.
+            basis = np.eye(self.n_nodes[d])
+            if order:
+                basis = np.polynomial.chebyshev.chebder(basis, order)
+            q = np.polynomial.chebyshev.chebval(scaled, basis)  # shape (n_d,)
+            # Contract polynomial values with coefficient core:
+            # v[i,k] = sum_j q[j] * core[i,j,k]  →  shape (r_{d-1}, r_d)
+            v = np.einsum("j,ijk->ik", q, self._coeff_cores[d])
+            # Chain multiply: result = result @ v
+            result = result @ v
+        value = float(result[0, 0])
+        # Apply the chain rule last, one factor at a time: a power of 2 / (b - a)
+        # can overflow when the derivative itself does not.
+        for (a, b), order in zip(self.domain, derivative_order_storage, strict=True):
+            for _ in range(order):
+                value *= 2.0 / (b - a)
+        return value
 
     def eval_batch(self, points: np.ndarray) -> np.ndarray:
         """Evaluate at multiple points simultaneously.
@@ -2285,10 +2291,10 @@ class ChebyshevTT:
     def eval_multi(
         self, point: list[float], derivative_orders: list[list[int]]
     ) -> list[float]:
-        """Evaluate with finite-difference derivatives at a single point.
+        """Evaluate the interpolant and its derivatives at a single point.
 
-        Uses central finite differences. The first entry in
-        ``derivative_orders`` is typically ``[0, 0, ..., 0]`` for the
+        Differentiates the Chebyshev basis exactly, including at the
+        domain endpoints. The first entry in ``derivative_orders`` is typically ``[0, 0, ..., 0]`` for the
         function value; subsequent entries specify derivative orders
         per dimension.
 
@@ -2310,8 +2316,17 @@ class ChebyshevTT:
         ------
         RuntimeError
             If ``build()`` has not been called.
+        ValueError
+            If a derivative-order entry has the wrong length, or an order is
+            negative or greater than 2.
         """
         self._check_built()
+        for orders in derivative_orders:
+            if len(orders) != self.num_dimensions:
+                raise ValueError(
+                    f"derivative_orders entry length {len(orders)} does not "
+                    f"match num_dimensions={self.num_dimensions}"
+                )
 
         # Structural fix (issue #19): permute user-frame coords ONCE into
         # storage frame, then call :meth:`_eval_storage_frame` for each
@@ -2336,149 +2351,6 @@ class ChebyshevTT:
             self._eval_storage_frame(point_storage, d_storage)
             for d_storage in derivs_storage
         ]
-
-    def _fd_derivative(self, point: list[float], deriv_order: list[int]) -> float:
-        """Compute a single derivative via central finite differences.
-
-        Parameters
-        ----------
-        point : list of float
-            Evaluation point.
-        deriv_order : list of int
-            Derivative order per dimension.
-
-        Returns
-        -------
-        float
-            Finite-difference derivative estimate.
-        """
-        # Identify which dimensions have nonzero derivative order
-        active_dims = [
-            (d, order) for d, order in enumerate(deriv_order) if order > 0
-        ]
-
-        if len(active_dims) == 1:
-            d, order = active_dims[0]
-            return self._fd_single_dim(point, d, order)
-        elif len(active_dims) == 2:
-            (d1, o1), (d2, o2) = active_dims
-            if o1 == 1 and o2 == 1:
-                return self._fd_cross_deriv(point, d1, d2)
-            else:
-                # Higher-order cross derivatives: nest single-dim FD
-                # Approximate by applying FD sequentially
-                return self._fd_nested(point, active_dims)
-        else:
-            return self._fd_nested(point, active_dims)
-
-    def _fd_step(self, d: int) -> float:
-        """Compute FD step size for dimension d."""
-        a, b = self.domain[d]
-        return (b - a) * 1e-4
-
-    def _nudge_point(self, point: list[float], d: int, h: float) -> list[float]:
-        """Nudge point away from domain boundary if needed."""
-        pt = list(point)
-        a, b = self.domain[d]
-        needed = h * 1.5
-        if pt[d] - a < needed:
-            pt[d] = a + needed
-        if b - pt[d] < needed:
-            pt[d] = b - needed
-        return pt
-
-    def _fd_single_dim(self, point: list[float], d: int, order: int) -> float:
-        """Central FD for a single dimension.
-
-        Operates entirely in storage frame: ``point`` is assumed already
-        permuted, ``d`` is a storage-frame dim index, and the inner
-        evaluations go through :meth:`_eval_storage_frame` to skip the
-        user→storage permutation.
-        """
-        h = self._fd_step(d)
-        pt = self._nudge_point(point, d, h)
-        zero = [0] * self.num_dimensions
-
-        if order == 1:
-            pt_plus = list(pt)
-            pt_minus = list(pt)
-            pt_plus[d] += h
-            pt_minus[d] -= h
-            return (
-                self._eval_storage_frame(pt_plus, zero)
-                - self._eval_storage_frame(pt_minus, zero)
-            ) / (2.0 * h)
-        elif order == 2:
-            pt_plus = list(pt)
-            pt_minus = list(pt)
-            pt_plus[d] += h
-            pt_minus[d] -= h
-            f_plus = self._eval_storage_frame(pt_plus, zero)
-            f_center = self._eval_storage_frame(pt, zero)
-            f_minus = self._eval_storage_frame(pt_minus, zero)
-            return (f_plus - 2.0 * f_center + f_minus) / (h * h)
-        else:
-            raise ValueError(f"Derivative order {order} not supported (use 1 or 2)")
-
-    def _fd_cross_deriv(self, point: list[float], d1: int, d2: int) -> float:
-        """Central FD for mixed partial d^2f / dx_{d1} dx_{d2}.
-
-        Operates entirely in storage frame.
-        """
-        h1 = self._fd_step(d1)
-        h2 = self._fd_step(d2)
-        pt = self._nudge_point(point, d1, h1)
-        pt = self._nudge_point(pt, d2, h2)
-        zero = [0] * self.num_dimensions
-
-        def make_pt(delta1: float, delta2: float) -> list[float]:
-            p = list(pt)
-            p[d1] += delta1
-            p[d2] += delta2
-            return p
-
-        f_pp = self._eval_storage_frame(make_pt(+h1, +h2), zero)
-        f_pm = self._eval_storage_frame(make_pt(+h1, -h2), zero)
-        f_mp = self._eval_storage_frame(make_pt(-h1, +h2), zero)
-        f_mm = self._eval_storage_frame(make_pt(-h1, -h2), zero)
-        return (f_pp - f_pm - f_mp + f_mm) / (4.0 * h1 * h2)
-
-    def _fd_nested(
-        self, point: list[float], active_dims: list[tuple[int, int]]
-    ) -> float:
-        """Nested FD for higher-order or multi-dimensional derivatives.
-
-        Operates entirely in storage frame.
-        """
-        # Apply FD one dimension at a time
-        if len(active_dims) == 0:
-            zero = [0] * self.num_dimensions
-            return self._eval_storage_frame(point, zero)
-
-        d, order = active_dims[0]
-        remaining = active_dims[1:]
-        h = self._fd_step(d)
-        pt = self._nudge_point(point, d, h)
-
-        if order == 1:
-            pt_plus = list(pt)
-            pt_minus = list(pt)
-            pt_plus[d] += h
-            pt_minus[d] -= h
-            f_plus = self._fd_nested(pt_plus, remaining)
-            f_minus = self._fd_nested(pt_minus, remaining)
-            return (f_plus - f_minus) / (2.0 * h)
-        elif order == 2:
-            pt_plus = list(pt)
-            pt_minus = list(pt)
-            pt_plus[d] += h
-            pt_minus[d] -= h
-            f_plus = self._fd_nested(pt_plus, remaining)
-            f_center = self._fd_nested(pt, remaining)
-            f_minus = self._fd_nested(pt_minus, remaining)
-            return (f_plus - 2.0 * f_center + f_minus) / (h * h)
-        else:
-            raise ValueError(f"Derivative order {order} not supported (use 1 or 2)")
 
     # ------------------------------------------------------------------
     # Error estimation

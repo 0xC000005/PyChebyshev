@@ -377,13 +377,11 @@ print(f"Estimated error: {tt.error_estimate():.2e}")
     rank truncation error. The true error may be somewhat larger than the estimate,
     especially at low ranks.
 
-## Derivatives via Finite Differences
+## Derivatives
 
-The TT format does not support analytical derivatives (the spectral differentiation
-matrix approach used by `ChebyshevApproximation` requires the full tensor). Instead,
-`ChebyshevTT` computes derivatives via **central finite differences**:
-
-$$\frac{\partial f}{\partial x_k} \approx \frac{f(x + h\, e_k) - f(x - h\, e_k)}{2h}$$
+`ChebyshevTT` differentiates the Chebyshev basis in each dimension and contracts
+it with the stored cores. This needs neither the full tensor nor a step size.
+The maximum derivative order per dimension is 2.
 
 The `eval_multi()` method computes price and Greeks in a single call:
 
@@ -400,15 +398,11 @@ results = tt.eval_multi(point, [
 price, delta, gamma, vega, rho = results
 ```
 
-The step size $h$ is chosen automatically as $10^{-4}$ times the domain width
-in each dimension. Points near domain boundaries are nudged inward to ensure
-the FD stencil stays inside the domain.
-
-!!! note "FD accuracy"
-    For first-order derivatives, accuracy is typically within a few hundredths
-    of a percent of the analytical value. Second-order derivatives (e.g., Gamma)
-    are less precise due to the inherent amplification of noise in central
-    second differences.
+!!! note "Exact for the interpolant, not for your function"
+    The result is the derivative of the fitted polynomial. Errors from too few
+    nodes, rank truncation or TT-Cross sampling are amplified by differentiation,
+    most strongly near the domain edges. Compare important Greeks with
+    analytical values or held-out checks.
 
 ## Batch Evaluation
 
@@ -480,7 +474,7 @@ repository root.
 | **Dimensions** | $\leq 5$ (practical) | $5+$ | Any (with caveats) |
 | **Build cost** | $O(n^d)$ evaluations | $O(d \cdot n \cdot r^2)$ evaluations | $\sum_i O(n_{g_i}^{|G_i|})$ evaluations |
 | **Eval cost** | $O(d \cdot n)$ via BLAS GEMV | $O(d \cdot n \cdot r^2)$ via einsum | $O(k \cdot d_g \cdot n)$ per slide |
-| **Derivatives** | Analytical (spectral) | Finite differences | Analytical (per-slide) |
+| **Derivatives** | Analytical (spectral) | Analytical, up to order 2 per dimension | Analytical (per-slide) |
 | **Accuracy** | Spectral convergence | Rank-dependent | Depends on separability |
 | **Best for** | Low-$d$, high-accuracy Greeks | Moderate-$d$, general functions | High-$d$, separable functions |
 
@@ -507,9 +501,7 @@ price = tt_loaded.eval([100, 100, 1.0, 0.25, 0.05])
 
 ## Limitations
 
-- **No analytical derivatives.** The TT format does not support spectral
-  differentiation matrices. Derivatives are computed via finite differences, which
-  are less accurate (especially for second-order derivatives like Gamma).
+- **Derivatives stop at order 2.** Each dimension supports orders 0, 1 and 2.
 - **Error estimates are approximate.** The `error_estimate()` method captures
   per-core coefficient truncation but not rank truncation error. Always validate
   against known solutions when possible.

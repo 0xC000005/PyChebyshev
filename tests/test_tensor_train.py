@@ -125,26 +125,26 @@ class TestBatch:
 
 
 class TestDerivatives:
-    """Test finite-difference derivatives via eval_multi."""
+    """Test derivatives via eval_multi."""
 
-    def test_fd_delta(self, tt_bs_5d):
-        """FD Delta vs analytical — error < 5%."""
+    def test_delta(self, tt_bs_5d):
+        """Delta vs analytical — error < 5%."""
         pt = [100.0, 100.0, 0.5, 0.25, 0.05]
         results = tt_bs_5d.eval_multi(pt, [[0, 0, 0, 0, 0], [1, 0, 0, 0, 0]])
         analytical = _bs_call_delta(S=100, K=100, T=0.5, r=0.05, sigma=0.25, q=0.02)
         rel_err = abs(results[1] - analytical) / abs(analytical)
         assert rel_err < 0.05, f"Delta rel error {rel_err:.2e}"
 
-    def test_fd_gamma(self, tt_bs_5d):
-        """FD Gamma vs analytical — error < 10%."""
+    def test_gamma(self, tt_bs_5d):
+        """Gamma vs analytical — error < 10%."""
         pt = [100.0, 100.0, 0.5, 0.25, 0.05]
         results = tt_bs_5d.eval_multi(pt, [[2, 0, 0, 0, 0]])
         analytical = _bs_call_gamma(S=100, K=100, T=0.5, r=0.05, sigma=0.25, q=0.02)
         rel_err = abs(results[0] - analytical) / abs(analytical)
         assert rel_err < 0.10, f"Gamma rel error {rel_err:.2e}"
 
-    def test_fd_3d_sin_deriv(self, tt_sin_3d):
-        """FD first derivative of sin(x0)+sin(x1)+sin(x2) ~ cos(x0)."""
+    def test_3d_sin_deriv(self, tt_sin_3d):
+        """First derivative of sin(x0)+sin(x1)+sin(x2) ~ cos(x0)."""
         pt = [0.5, 0.3, 0.1]
         results = tt_sin_3d.eval_multi(pt, [[0, 0, 0], [1, 0, 0]])
         analytical_dx0 = math.cos(0.5)
@@ -335,23 +335,23 @@ class TestCoverageGaps:
         # For f = sin(x0) + sin(x1) + sin(x2), d^2f/dx0dx1 = 0
         assert abs(results[0]) < 0.01, f"Mixed partial = {results[0]:.4e}"
 
-    def test_fd_derivative_near_boundary(self, tt_sin_3d):
-        """FD derivative near domain boundary should use nudged point."""
+    def test_derivative_near_boundary(self, tt_sin_3d):
+        """Derivative near the left domain boundary."""
         # Point very close to left boundary of [-1, 1]
         pt = [-0.999, 0.3, 0.1]
         results = tt_sin_3d.eval_multi(pt, [[1, 0, 0]])
         # cos(-0.999) ~ cos(-1) ~ 0.5403
         analytical = math.cos(-0.999)
         rel_err = abs(results[0] - analytical) / abs(analytical)
-        assert rel_err < 0.05, f"Boundary FD rel error {rel_err:.2e}"
+        assert rel_err < 0.05, f"Boundary rel error {rel_err:.2e}"
 
-    def test_fd_derivative_near_right_boundary(self, tt_sin_3d):
-        """FD derivative near right domain boundary should use nudged point."""
+    def test_derivative_near_right_boundary(self, tt_sin_3d):
+        """Derivative near the right domain boundary."""
         pt = [0.3, 0.1, 0.999]
         results = tt_sin_3d.eval_multi(pt, [[0, 0, 1]])
         analytical = math.cos(0.999)
         rel_err = abs(results[0] - analytical) / abs(analytical)
-        assert rel_err < 0.05, f"Boundary FD rel error {rel_err:.2e}"
+        assert rel_err < 0.05, f"Boundary rel error {rel_err:.2e}"
 
     def test_derivative_order_3_raises(self, tt_sin_3d):
         """Derivative order > 2 should raise ValueError."""
@@ -404,7 +404,7 @@ class TestCoverageGaps:
         assert "..." in s
 
     def test_higher_order_cross_derivative(self, tt_sin_3d):
-        """Higher-order cross derivative [2,1,0] triggers nested FD path."""
+        """Higher-order cross derivative [2,1,0] of a separable function is zero."""
         pt = [0.5, 0.3, 0.1]
         # d^3f/dx0^2 dx1 for f = sin(x0)+sin(x1)+sin(x2)
         # = d/dx1 (d^2/dx0^2 sin(x0)) = d/dx1 (-sin(x0)) = 0
@@ -412,7 +412,7 @@ class TestCoverageGaps:
         assert abs(results[0]) < 0.1, f"Higher-order cross deriv = {results[0]:.4e}"
 
     def test_triple_cross_derivative(self, tt_sin_3d):
-        """Triple cross [1,1,1] triggers 3-active-dim nested FD path."""
+        """Triple cross [1,1,1] of a separable function is zero."""
         pt = [0.5, 0.3, 0.1]
         # d^3f/dx0 dx1 dx2 for separable f = 0
         results = tt_sin_3d.eval_multi(pt, [[1, 1, 1]])

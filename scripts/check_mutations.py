@@ -197,9 +197,9 @@ MUTATIONS = [
     ),
     (
         "tensor_train",
-        "4.0 * h1 * h2",
-        "4.0 * h1 / h2",
-        "mixed_partials_use_both_step_sizes",
+        "value *= 2.0 / (b - a)",
+        "value *= 1.0",
+        "mixed_partials_use_both_domain_scales",
     ),
     (
         "barycentric",
