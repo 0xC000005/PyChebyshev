@@ -1,12 +1,114 @@
-"""Tests for v0.20.1 — TT _dim_order full threading + reorder()."""
-
+"""Tensor trains that store their dimensions in another order."""
 from __future__ import annotations
+
+import math
+import pickle
 
 import numpy as np
 import pytest
 
-from pychebyshev import ChebyshevTT
+from pychebyshev import (
+    ChebyshevTT,
+)
 from pychebyshev._algebra import _tt_swap_adjacent
+
+
+def test_reordered_metadata_and_rank():
+    def model(r):
+        t = ChebyshevTT(
+            lambda x: sum(x),
+            [[-1, 1]] * 2,
+            [5, 5],
+            max_rank=r,
+            max_derivative_order=1,
+        )
+        t.build(method="svd", verbose=False)
+        return t.reorder([1, 0])
+
+    a, b = model(2), model(5)
+    for result in (a * 2, a + b, a - b, a.extrude((1, [0, 1], 3)), a.slice((0, 0.2))):
+        assert result.max_derivative_order == 1
+    assert (a + b).max_rank == (a - b).max_rank == 5
+    for args in [
+        (3, [0, 1], 3),
+        (-1, [0, 1], 3),
+        (0, [0, 1], 1),
+        (0, [0, math.nan], 3),
+    ]:
+        with pytest.raises(ValueError):
+            a.extrude(args)
+
+
+def built(model, **options):
+    model.build(verbose=False, **options)
+    return model
+
+
+def coupled(x):
+    return math.exp(-(x[0] * x[1] + x[1] * x[2] + x[2] * x[3] + x[0] * x[3]))
+
+
+@pytest.mark.parametrize("order", [[3, 2, 1, 0], [2, 0, 3, 1], [0, 2, 1, 3]])
+def test_reorder_keeps_the_accuracy_of_the_fit(order):
+    tt = built(ChebyshevTT(coupled, [[-1, 1]] * 4, [9] * 4, max_rank=12), method="svd")
+    points = np.random.default_rng(0).uniform(-1, 1, (200, 4))
+    exact = np.array([coupled(p) for p in points])
+    before = np.abs(tt.eval_batch(points) - exact).max()
+    after = np.abs(tt.reorder(order).eval_batch(points) - exact).max()
+    assert after < 3 * before
+
+
+def test_plot_of_a_reordered_model_uses_the_callers_axes():
+    pytest.importorskip("matplotlib").use("Agg")
+    import matplotlib.pyplot as plt
+
+    tt = built(ChebyshevTT(lambda x: x[0] + x[1] + x[2], [[0, 1], [10, 20], [300, 500]], [3] * 3))
+    ax = tt.reorder([2, 0, 1]).plot_1d(fixed={0: 0.5, 2: 400.0})
+    x, y = ax.lines[0].get_data()
+    plt.close(ax.figure)
+    assert (x[0], x[-1]) == (10, 20)
+    assert y == pytest.approx(400.5 + x)
+
+
+def test_evaluation_points_follow_the_dense_layout_after_a_reorder():
+    def f(x):
+        return x[0] + 10 * x[1] + 100 * x[2]
+
+    domain, n_nodes = [[-1, 1], [0, 2], [3, 4]], [2, 3, 4]
+    tt = built(ChebyshevTT(f, domain, n_nodes)).reorder([2, 0, 1])
+    points = tt.get_evaluation_points()
+    values = np.array([f(x) for x in points])
+    np.testing.assert_allclose(tt.to_dense().ravel(), values, rtol=1e-13)
+    copy = ChebyshevTT.from_values(values.reshape(n_nodes), domain)
+    assert copy.eval([0.1, 0.2, 3.3]) == pytest.approx(332.1, abs=1e-10)
+
+
+def mixed(x):
+    # Low exact ranks, so a random TT-Cross start cannot change the best order.
+    return (1 + x[0] * x[2]) * (1 + x[1] ** 2)
+
+
+def reordered():
+    tt = built(ChebyshevTT(mixed, [[-1, 1], [0, 3], [1, 2]], [7, 8, 9]))
+    return tt.reorder([2, 0, 1])
+
+
+def auto_ordered():
+    # Only x0 and x2 interact, so storing them next to each other lowers the rank.
+    return ChebyshevTT.with_auto_order(
+        mixed, [[-1, 1], [0, 3], [1, 2]], [7, 8, 9]
+    )
+
+
+@pytest.mark.parametrize("make", [reordered, auto_ordered])
+def test_rebound_function_uses_the_callers_axis_order(make):
+    tt = make()
+    order = tt.dim_order
+    tt.function = mixed
+    tt.build(verbose=False)
+    point = [0.3, 2.0, 1.5]
+    assert tt.dim_order == order
+    assert tt.eval(point) == pytest.approx(mixed(point), abs=1e-5)
 
 
 class TestTtSwapAdjacent:
@@ -480,7 +582,6 @@ class TestBinaryAlgebraStrict:
 class TestCrossFeatureStress:
     def test_workflow_auto_order_then_full_surface(self):
         """Build → reorder → slice → partial integrate → pickle round-trip."""
-        import pickle
         f = lambda p: np.sin(p[0]) + p[1] ** 2 + 0.5 * p[2]
         tt = ChebyshevTT(
             f, [[-1, 1]] * 3, [9] * 3, tolerance=1e-10, max_rank=12
@@ -565,7 +666,6 @@ class TestCrossFeatureStress:
         v0.20.1 does not change this; just confirm the pickle round-trip
         preserves dim_order on a reordered TT.
         """
-        import pickle
         tt = _build_non_identity_tt().reorder([2, 0, 1])
         blob = pickle.dumps(tt)
         restored = pickle.loads(blob)
@@ -680,3 +780,160 @@ class TestEvalMultiNoDimOrderMutation:
         # df/dx0(0.3, 0.4, 0.5) = 2*0.3 = 0.6
         assert abs(results[0] - (-0.01)) < 1e-9
         assert abs(results[1] - 0.6) < 1e-9
+
+
+class TestDimOrderGuards:
+    """v0.20.1 lifted the v0.20 dim_order guards.
+
+    These tests originally asserted that the v0.20 ``with_auto_order``
+    permuted ``_dim_order`` would raise ``NotImplementedError`` from any
+    method other than ``eval()`` / full ``integrate()``. v0.20.1 threaded
+    ``_dim_order`` through every public method (eval_multi, slice,
+    extrude, to_dense, partial integrate, unary algebra, binary algebra
+    on matching orders) and exposed ``ChebyshevTT.reorder()`` as the
+    explicit alignment escape hatch for binary algebra on mismatched
+    orders. The tests below now assert the lifted behavior; in-depth
+    correctness is verified by ``tests/test_v0201_dim_threading.py``."""
+
+    def _build_non_identity_tt(self, seed=0):
+        """Build a 2-D TT with deterministic non-identity _dim_order.
+
+        Constructs f(x0, x1) = sin(x0) + cos(x1) internally as perm_f
+        over the permuted coordinate (x1, x0), then stamps _dim_order=[1,0].
+        With _dim_order=[1,0], eval([a, b]) permutes to [b, a] before
+        contracting the cores, so the TT correctly evaluates f(a, b).
+        """
+        def perm_f(point):
+            # point arrives in PERMUTED order [orig_dim_1, orig_dim_0]
+            return math.sin(point[1]) + math.cos(point[0])
+
+        tt = ChebyshevTT(perm_f, [[-1, 1], [-1, 1]], [6, 6], max_rank=4)
+        tt.build(verbose=False, seed=seed)
+        tt._dim_order = [1, 0]  # orig dim 1 stored at TT position 0
+        return tt
+
+    def test_eval_multi_identity_dim_order_works(self):
+        """eval_multi should NOT raise when dim_order is identity."""
+        def f(x):
+            return x[0] + x[1]
+
+        # Standard build always has identity dim_order
+        tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [6, 6], max_rank=4)
+        tt.build(verbose=False)
+        assert tt.dim_order == [0, 1]
+        result = tt.eval_multi([0.3, 0.4], [[0, 0]])
+        assert result[0] == pytest.approx(0.3 + 0.4, abs=1e-6)
+
+    def test_add_with_matching_non_identity_dim_order_works(self):
+        """v0.20.1 lifted the binary-algebra dim_order guard.
+
+        ``tt + tt`` where both operands share the SAME non-identity order
+        now succeeds; the result inherits ``_dim_order``. Mismatched orders
+        raise ``ValueError``. Verified in detail by
+        tests/test_v0201_dim_threading.py::TestBinaryAlgebraStrict.
+        """
+        tt1 = self._build_non_identity_tt()
+        # Seed 96 formerly picked four copies of the same initial column.
+        tt2 = self._build_non_identity_tt(seed=96)
+        s = tt1 + tt2
+        assert s.dim_order == tt1.dim_order
+        pt = [0.3, -0.4]
+        assert abs(s.eval(pt) - (tt1.eval(pt) + tt2.eval(pt))) < 1e-6
+
+    def test_iadd_with_matching_non_identity_dim_order_works(self):
+        """v0.20.1 lifted the binary-algebra dim_order guard for in-place add."""
+        tt1 = self._build_non_identity_tt()
+        tt2 = self._build_non_identity_tt()
+        ref_eval = tt1.eval([0.3, -0.4]) + tt2.eval([0.3, -0.4])
+        tt1 += tt2
+        assert tt1.dim_order == [1, 0]
+        assert abs(tt1.eval([0.3, -0.4]) - ref_eval) < 1e-6
+
+    def test_neg_with_non_identity_dim_order_works(self):
+        """v0.20.1 lifted the __neg__ dim_order guard.
+
+        Negation on a permuted TT now preserves _dim_order. Verified in
+        detail by tests/test_v0201_dim_threading.py::TestUnaryAlgebraThreading.
+        """
+        tt = self._build_non_identity_tt()
+        neg = -tt
+        assert neg.dim_order == tt.dim_order
+        pt = [0.3, -0.4]
+        assert abs(neg.eval(pt) + tt.eval(pt)) < 1e-7
+
+    def test_mul_with_non_identity_dim_order_works(self):
+        """v0.20.1 lifted the __mul__ dim_order guard."""
+        tt = self._build_non_identity_tt()
+        scaled = tt * 2.0
+        assert scaled.dim_order == tt.dim_order
+        pt = [0.3, -0.4]
+        assert abs(scaled.eval(pt) - 2.0 * tt.eval(pt)) < 1e-7
+
+    def test_truediv_with_non_identity_dim_order_works(self):
+        """v0.20.1 lifted the __truediv__ dim_order guard."""
+        tt = self._build_non_identity_tt()
+        scaled = tt / 2.0
+        assert scaled.dim_order == tt.dim_order
+        pt = [0.3, -0.4]
+        assert abs(scaled.eval(pt) - tt.eval(pt) / 2.0) < 1e-7
+
+    def test_slice_with_non_identity_dim_order_works(self):
+        """v0.20.1 lifted the slice dim_order guard.
+
+        Slicing on a permuted TT now succeeds via storage-frame translation.
+        Verified in detail by tests/test_v0201_dim_threading.py::TestSliceThreading.
+        """
+        tt = self._build_non_identity_tt()
+        sliced = tt.slice([(0, 0.5)])
+        assert sliced.num_dimensions == 1
+        assert isinstance(sliced.eval([0.2]), float)
+
+    def test_extrude_with_non_identity_dim_order_works(self):
+        """v0.20.1 lifted the extrude dim_order guard.
+
+        Extrude on a permuted TT now succeeds via _dim_order threading.
+        Verified in detail by tests/test_v0201_dim_threading.py::TestExtrudeThreading.
+        """
+        tt = self._build_non_identity_tt()
+        ext = tt.extrude([(2, [-1, 1], 4)])
+        assert ext.num_dimensions == tt.num_dimensions + 1
+        assert isinstance(ext.eval([0.1, 0.2, 0.0]), float)
+
+    def test_to_dense_with_non_identity_dim_order_works(self):
+        """v0.20.1 lifted the to_dense dim_order guard.
+
+        Returns a dense tensor in original-dim axis order. Verified in
+        detail by tests/test_v0201_dim_threading.py::TestToDenseThreading.
+        """
+        tt = self._build_non_identity_tt()
+        dense = tt.to_dense()
+        # Shape is in original-dim axis order: remap n_nodes via _dim_order.
+        n_per_orig = [
+            tt.n_nodes[tt._dim_order.index(d)] for d in range(tt.num_dimensions)
+        ]
+        assert dense.shape == tuple(n_per_orig)
+
+    def test_partial_integrate_with_non_identity_dim_order_works(self):
+        """v0.20.1 lifted the partial-integrate dim_order guard.
+
+        Translates user-frame ``dims`` to storage positions and renumbers the
+        result ``_dim_order``. Verified in detail by
+        ``test_v0201_dim_threading.TestPartialIntegrateThreading``; here we
+        just confirm the guard no longer raises.
+        """
+        tt = self._build_non_identity_tt()
+        result = tt.integrate(dims=0)
+        assert result.num_dimensions == tt.num_dimensions - 1
+
+    def test_full_integrate_works_with_non_identity_dim_order(self):
+        """Full integration is dim_order-invariant — should NOT raise."""
+        def f(x):
+            return math.sin(x[0]) * math.cos(x[1])
+
+        tt = ChebyshevTT.with_auto_order(
+            f, [[-1, 1], [-1, 1]], [10, 10],
+            max_rank=4, n_trials=3,
+        )
+        # Full integration: integral of sin(x)*cos(y) over [-1,1]^2 = 0
+        result = tt.integrate()
+        assert result == pytest.approx(0.0, abs=1e-6)

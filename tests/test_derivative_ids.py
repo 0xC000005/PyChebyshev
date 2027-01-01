@@ -1,21 +1,14 @@
-"""Tests for v0.15 ergonomics bundle.
-
-Currently covers: descriptor.
-Will be extended for: derivative_id, introspection trio.
-"""
-
+"""Derivative IDs."""
 from __future__ import annotations
 
 import math
 
-import numpy as np
 import pytest
 
 from pychebyshev import (
     ChebyshevApproximation,
     ChebyshevSlider,
     ChebyshevSpline,
-    ChebyshevTT,
 )
 
 
@@ -49,153 +42,6 @@ def _build_slider_3d():
     )
     sld.build(verbose=False)
     return sld
-
-
-def _build_tt_3d():
-    tt = ChebyshevTT(_f3d, [(-1, 1)] * 3, [7, 7, 7], tolerance=1e-6, max_rank=8)
-    tt.build(verbose=False)
-    return tt
-
-
-class TestDescriptor:
-    """descriptor across all four classes."""
-
-    @pytest.mark.parametrize("builder", [
-        _build_approx_3d, _build_spline_2d, _build_slider_3d, _build_tt_3d,
-    ])
-    def test_default_is_empty_string(self, builder):
-        obj = builder()
-        assert obj.descriptor == ""
-
-    @pytest.mark.parametrize("builder", [
-        _build_approx_3d, _build_spline_2d, _build_slider_3d, _build_tt_3d,
-    ])
-    def test_set_get_round_trip(self, builder):
-        obj = builder()
-        obj.descriptor = "vega-rates-curve-A"
-        assert obj.descriptor == "vega-rates-curve-A"
-
-    @pytest.mark.parametrize("builder", [
-        _build_approx_3d, _build_spline_2d, _build_slider_3d, _build_tt_3d,
-    ])
-    def test_pickle_round_trip_preserves(self, builder, tmp_path):
-        obj = builder()
-        obj.descriptor = "label-X"
-        path = tmp_path / "obj.pkl"
-        obj.save(str(path))
-        restored = type(obj).load(str(path))
-        assert restored.descriptor == "label-X"
-
-    @pytest.mark.parametrize("builder", [_build_approx_3d, _build_spline_2d])
-    def test_binary_save_load_resets_descriptor(self, builder, tmp_path):
-        obj = builder()
-        obj.descriptor = "label-X"
-        path = tmp_path / "obj.pcb"
-        obj.save(str(path), format="binary")
-        restored = type(obj).load(str(path))
-        assert restored.descriptor == ""
-
-    @pytest.mark.parametrize("builder", [
-        _build_approx_3d, _build_spline_2d, _build_slider_3d, _build_tt_3d,
-    ])
-    def test_descriptor_mutable_after_build(self, builder):
-        obj = builder()
-        obj.descriptor = "first"
-        obj.descriptor = "second"
-        assert obj.descriptor == "second"
-
-
-class TestIsConstructionFinished:
-    """built across classes and construction paths."""
-
-    def test_false_after_bare_init_approx(self):
-        cheb = ChebyshevApproximation(_f3d, [(-1, 1)] * 3, [9, 9, 9])
-        assert cheb.built is False
-
-    def test_true_after_build_all_classes(self):
-        for builder in (_build_approx_3d, _build_spline_2d,
-                        _build_slider_3d, _build_tt_3d):
-            obj = builder()
-            assert obj.built is True
-
-    def test_true_after_from_values_approx(self):
-        nodes = ChebyshevApproximation.nodes([(-1, 1)] * 3, [9, 9, 9])
-        nodes_per_dim = nodes["nodes_per_dim"]
-        values = np.zeros((9, 9, 9))
-        for idx in np.ndindex(9, 9, 9):
-            point = [nodes_per_dim[d][idx[d]] for d in range(3)]
-            values[idx] = _f3d(point)
-        cheb2 = ChebyshevApproximation.from_values(
-            values, [(-1, 1)] * 3
-        )
-        assert cheb2.built is True
-
-    def test_true_after_algebra(self):
-        a = _build_approx_3d()
-        b = _build_approx_3d()
-        c = a + b
-        assert c.built is True
-
-
-class TestGetConstructorType:
-    """get_constructor_type() returns the class name string."""
-
-    def test_approx(self):
-        assert _build_approx_3d().get_constructor_type() == "ChebyshevApproximation"
-
-    def test_spline(self):
-        assert _build_spline_2d().get_constructor_type() == "ChebyshevSpline"
-
-    def test_slider(self):
-        assert _build_slider_3d().get_constructor_type() == "ChebyshevSlider"
-
-    def test_tt(self):
-        assert _build_tt_3d().get_constructor_type() == "ChebyshevTT"
-
-
-class TestGetUsedNs:
-    """n_nodes and get_used_ns() hold the resolved per-dim node count."""
-
-    def test_approx_flat(self):
-        cheb = _build_approx_3d()
-        assert cheb.n_nodes == [9, 9, 9]
-
-    def test_approx_auto_n_resolved_post_build(self):
-        cheb = ChebyshevApproximation(
-            _f3d, [(-1, 1)] * 3, error_threshold=1e-6, max_n=64,
-        )
-        assert any(n is None for n in cheb.n_nodes)  # pre-build
-        cheb.build(verbose=False)
-        used = cheb.n_nodes
-        assert all(isinstance(n, int) for n in used)
-
-    def test_spline_preserves_nested(self):
-        # Use nested n_nodes (one piece per dim) to exercise the nested path.
-        spl = ChebyshevSpline(_f2d, [(-1, 1), (-1, 1)], [[7], [7]], [[], []])
-        spl.build(verbose=False)
-        used = spl.get_used_ns()
-        assert used[0] == [7]  # nested for dim 0 (one piece)
-        assert used[1] == [7]  # also nested
-
-    @pytest.mark.parametrize("n_nodes", [None, [None, 3], [[None, None], [3]]])
-    def test_automatic_spline_reports_every_piece(self, n_nodes):
-        spl = ChebyshevSpline(
-            lambda x: (x[0] if x[0] < 0 else math.sin(9 * x[0])) + x[1],
-            [[-1, 1]] * 2, n_nodes, [[0.0], []], error_threshold=1e-8,
-        )
-        before = spl.get_used_ns()
-        assert None in before or [None, None] in before
-        spl.build(verbose=False)
-        assert spl.get_used_ns() == [[3, 3], [24, 3]]
-        assert "Nodes:       [3-24, 3] per piece" in str(spl)
-
-    def test_slider_flat(self):
-        sld = _build_slider_3d()
-        assert sld.n_nodes == [7, 7, 7]
-
-    def test_tt_flat(self):
-        tt = _build_tt_3d()
-        assert tt.n_nodes == [7, 7, 7]
 
 
 class TestDerivativeIdApprox:
@@ -334,48 +180,6 @@ class TestDerivativeIdSlider:
         a = restored.eval([0.1, 0.2, 0.3], derivative_id=d_id)
         b = restored.eval([0.1, 0.2, 0.3], derivative_order=[1, 0, 0])
         assert a == b
-
-
-class TestFactoryPathResets:
-    """Factory-path operations (extrude, slice, algebra) reset v0.15 metadata.
-
-    Derived interpolants start fresh — they don't inherit descriptor
-    or the derivative_id registry from the source. This is by design: derived objects
-    are mathematically a new function (algebra) or new domain (extrude/slice), and
-    inheriting metadata could mislead users about provenance.
-    """
-
-    def test_algebra_resets_descriptor(self):
-        a = _build_approx_3d()
-        a.descriptor = "source"
-        b = _build_approx_3d()
-        result = a + b
-        assert result.descriptor == ""
-
-    def test_algebra_resets_derivative_id_registry(self):
-        a = _build_approx_3d()
-        a.get_derivative_id([1, 0, 0])  # register an id
-        a.get_derivative_id([0, 1, 0])
-        b = _build_approx_3d()
-        result = a + b
-        # Result starts fresh — first call should return 0, not inherit
-        assert result.get_derivative_id([1, 0, 0]) == 0
-
-    def test_extrude_resets_metadata_approx(self):
-        cheb = _build_approx_3d()
-        cheb.descriptor = "source"
-        cheb.get_derivative_id([1, 0, 0])
-        ext = cheb.extrude((3, (-1.0, 1.0), 5))
-        assert ext.descriptor == ""
-        assert ext.get_derivative_id([1, 0, 0, 0]) == 0  # fresh registry
-
-    def test_slice_resets_metadata_approx(self):
-        cheb = _build_approx_3d()
-        cheb.descriptor = "source"
-        cheb.get_derivative_id([1, 0, 0])
-        sl = cheb.slice((0, 0.3))
-        assert sl.descriptor == ""
-        assert sl.get_derivative_id([1, 0]) == 0  # fresh registry, lower dim
 
 
 class TestDerivativeIdValidation:

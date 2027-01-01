@@ -310,3 +310,18 @@ def test_a_nan_price_is_an_error_that_names_the_point(build):
     assert len(point) == 3
     assert 15 < point[1] <= 20
     assert all(lo <= x <= hi for x, (lo, hi) in zip(point, NAN_DOMAIN, strict=True))
+
+
+@pytest.mark.parametrize(
+    "kind", [ChebyshevApproximation, ChebyshevSpline, ChebyshevSlider, ChebyshevTT]
+)
+def test_derivative_orders_accept_a_generator(kind):
+    opts = {
+        ChebyshevSpline: {"knots": [[], []]},
+        ChebyshevSlider: {"partition": [[0], [1]], "pivot_point": [0, 0]},
+    }
+    fit = kind(lambda p: p[0] ** 2 + p[1], [[-1, 1]] * 2, [4, 4], **opts.get(kind, {}))
+    fit.build(verbose=False)
+    orders = ([0, 0], [1, 0], [2, 0])
+    actual = fit.eval_multi([0.5, 0.25], (order for order in orders))
+    assert actual == pytest.approx([0.5, 1, 2])

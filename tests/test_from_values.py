@@ -651,3 +651,68 @@ def test_tt_from_values_allows_ten_ranks_on_a_small_grid():
         tt = ChebyshevTT.from_values(values, domain)
     point = [0.9, 0.8, 0.95, 0.85]
     assert tt.eval(point) == pytest.approx(f(point), abs=1e-5)
+
+
+class TestTTFromValues:
+    def test_round_trip_via_explicit_tensor(self):
+        n = 8
+        nodes_x = ChebyshevTT.nodes([[-1, 1], [-1, 1]], [n, n])["nodes_per_dim"][0]
+        nodes_y = nodes_x.copy()
+        X, Y = np.meshgrid(nodes_x, nodes_y, indexing="ij")
+        dense = np.sin(X) * np.cos(Y)
+
+        tt_from = ChebyshevTT.from_values(dense, [[-1, 1], [-1, 1]])
+        assert isinstance(tt_from, ChebyshevTT)
+        assert tt_from.num_dimensions == 2
+        # Eval at a node should match dense entry
+        assert tt_from.eval([float(nodes_x[2]), float(nodes_y[3])]) == pytest.approx(
+            dense[2, 3], abs=1e-10
+        )
+
+    def test_constant_function_recovers_to_machine_precision(self):
+        dense = np.full((5, 5), 7.0)
+        tt = ChebyshevTT.from_values(dense, [[0, 1], [0, 1]])
+        assert tt.eval([0.3, 0.4]) == pytest.approx(7.0, abs=1e-10)
+
+    def test_eval_after_from_values(self):
+        # Build a known TT via dense tensor
+        n = 8
+        nodes_x = ChebyshevTT.nodes([[-1, 1], [-1, 1]], [n, n])["nodes_per_dim"][0]
+        nodes_y = nodes_x.copy()
+        X, Y = np.meshgrid(nodes_x, nodes_y, indexing="ij")
+        dense = np.sin(X) + np.cos(Y)
+
+        tt = ChebyshevTT.from_values(dense, [[-1, 1], [-1, 1]])
+        # Check eval at a node matches the dense tensor entry
+        assert tt.eval([float(nodes_x[2]), float(nodes_y[3])]) == pytest.approx(
+            dense[2, 3], abs=1e-10
+        )
+
+    def test_validates_tensor_shape(self):
+        bad = np.zeros((4, 5))
+        with pytest.raises(ValueError, match="shape"):
+            ChebyshevTT.from_values(bad, [[-1, 1]])
+
+    def test_validates_nan_inf(self):
+        bad = np.zeros((5, 5))
+        bad[0, 0] = float("nan")
+        with pytest.raises(ValueError, match="NaN|Inf|finite"):
+            ChebyshevTT.from_values(bad, [[-1, 1], [-1, 1]])
+
+    def test_max_rank_caps_rank(self):
+        rng = np.random.default_rng(42)
+        dense = rng.standard_normal((6, 6, 6))
+        tt = ChebyshevTT.from_values(
+            dense, [[-1, 1]] * 3, max_rank=3
+        )
+        assert all(r <= 3 for r in tt.tt_ranks)
+
+    def test_descriptor_default_empty(self):
+        dense = np.zeros((4, 4))
+        tt = ChebyshevTT.from_values(dense, [[-1, 1], [-1, 1]])
+        assert tt.descriptor == ""
+
+    def test_function_is_none_after_from_values(self):
+        dense = np.zeros((4, 4))
+        tt = ChebyshevTT.from_values(dense, [[-1, 1], [-1, 1]])
+        assert tt.function is None
