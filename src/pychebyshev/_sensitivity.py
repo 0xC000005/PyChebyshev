@@ -86,24 +86,42 @@ def _piecewise_sobol(pieces, shape):
     if energy <= _NOISE_FLOOR * mass * (offset + mean) ** 2:
         energy = 0.0
 
-    def conditional_energy(keep):
-        # Integrating out an axis selects its constant mode. Average across
-        # the omitted intervals *before* squaring the projected coefficients.
+    def constant_modes(keep):
+        # Integrating out an axis selects its constant mode. Group the pieces that
+        # differ only in the omitted intervals.
         groups = {}
         selection = tuple(slice(None) if d in keep else 0 for d in range(ndim))
         for index, volume, c in blocks:
             key = tuple(index[d] for d in keep)
             groups.setdefault(key, []).append((volume, c[selection]))
 
-        result = 0.0
-        for group in groups.values():
-            # Adaptive pieces can have different degrees on a shared interval.
-            size = tuple(max(p.shape[i] for _, p in group) for i in range(len(keep)))
-            projected = np.zeros(size)
+        return groups.values()
+
+    def average(group):
+        # Adaptive pieces can have different degrees on a shared interval.
+        size = tuple(map(max, zip(*(p.shape for _, p in group), strict=True)))
+        projected = np.zeros(size)
+        for volume, p in group:
+            projected[tuple(slice(n) for n in p.shape)] += volume * p
+        mass = math.fsum(v for v, _ in group)
+        return mass, projected / mass
+
+    def first_energy(d):
+        return sum(
+            mass * np.sum(mean**2) for mass, mean in map(average, constant_modes((d,)))
+        )
+
+    def total_energy(d):
+        # Everything that averaging over axis d removes: its nonconstant modes and
+        # the differences between its intervals. Subtracting energies would lose weak inputs.
+        result = sum(v * np.sum(np.moveaxis(c, d, 0)[1:] ** 2) for _, v, c in blocks)
+        for group in constant_modes(tuple(i for i in range(ndim) if i != d)):
+            _, mean = average(group)
             for volume, p in group:
-                projected[tuple(slice(n) for n in p.shape)] += volume * p
-            result += np.sum(projected**2) / math.fsum(v for v, _ in group)
-        return float(result)
+                change = mean.copy()
+                change[tuple(slice(n) for n in p.shape)] -= p
+                result += volume * np.sum(change**2)
+        return result
 
     first = dict.fromkeys(range(ndim), 0.0)
     total = first.copy()
@@ -112,9 +130,9 @@ def _piecewise_sobol(pieces, shape):
         first[0] = total[0] = float(energy > 0)
     elif energy > 0:
         for d in range(ndim):
-            first[d] = conditional_energy((d,)) / energy
-            others = tuple(i for i in range(ndim) if i != d)
-            total[d] = max(0.0, 1 - conditional_energy(others) / energy)
+            # Rounding can break first <= total <= 1 by one unit in the last place.
+            total[d] = min(1.0, float(total_energy(d) / energy))
+            first[d] = min(total[d], float(first_energy(d) / energy))
     return {"first_order": first, "total_order": total, "variance": energy / mass}
 
 
