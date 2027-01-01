@@ -7,7 +7,7 @@ from scipy.stats import norm
 from pychebyshev import ChebyshevApproximation
 
 
-def black_scholes_call(x, _):
+def black_scholes_call(x):
     """Analytical Black-Scholes call price."""
     S, K, T, sigma, r = x
     q = 0.02  # dividend yield
@@ -19,17 +19,15 @@ def black_scholes_call(x, _):
 # Build 5D interpolant
 cheb = ChebyshevApproximation(
     black_scholes_call,
-    num_dimensions=5,
     domain=[[80, 120], [90, 110], [0.25, 1.0], [0.15, 0.35], [0.01, 0.08]],
     n_nodes=[11, 11, 11, 11, 11],
-)
-cheb.build()
+).build()
 
 # Query point: ATM option
 point = [100, 100, 1.0, 0.25, 0.05]
 
 # Compute price + all Greeks in one call
-price, delta, gamma, vega, rho = cheb.vectorized_eval_multi(point, [
+price, delta, gamma, vega, rho = cheb.eval_multi(point, [
     [0, 0, 0, 0, 0],  # Price
     [1, 0, 0, 0, 0],  # Delta = dV/dS
     [2, 0, 0, 0, 0],  # Gamma = d²V/dS²

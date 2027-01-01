@@ -30,23 +30,21 @@ import math
 from pychebyshev import ChebyshevApproximation
 
 # Define any smooth function
-def my_func(x, _):
+def my_func(x):
     return math.sin(x[0]) * math.exp(-x[1])
 
 # Build interpolant
 cheb = ChebyshevApproximation(
     my_func,
-    num_dimensions=2,
     domain=[[-1, 1], [0, 2]],
     n_nodes=[15, 15],
-)
-cheb.build()
+).build()
 
 # Evaluate
-value = cheb.vectorized_eval([0.5, 1.0], [0, 0])
+value = cheb.eval([0.5, 1.0])
 
 # First derivative with respect to x[0]
-dfdx = cheb.vectorized_eval([0.5, 1.0], [1, 0])
+dfdx = cheb.eval([0.5, 1.0], [1, 0])
 ```
 
 ## Installation

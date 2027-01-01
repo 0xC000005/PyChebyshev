@@ -73,9 +73,9 @@ class TestApproxExtrude:
         """Extruded CT evaluates same as original at all test points."""
         ct3 = extrude_cheb_2d.extrude((2, (0, 5), 9))
         for p in TEST_POINTS_2D:
-            orig = extrude_cheb_2d.vectorized_eval(p, [0, 0])
+            orig = extrude_cheb_2d.eval(p, [0, 0])
             for new_coord in [0.0, 1.5, 3.7, 5.0]:
-                extruded = ct3.vectorized_eval(p + [new_coord], [0, 0, 0])
+                extruded = ct3.eval(p + [new_coord], [0, 0, 0])
                 assert abs(extruded - orig) < 1e-12, (
                     f"Value mismatch at {p}+[{new_coord}]: {extruded} vs {orig}"
                 )
@@ -84,9 +84,9 @@ class TestApproxExtrude:
         """Evaluation same regardless of new coordinate value."""
         ct2 = extrude_cheb_1d.extrude((1, (-10, 10), 11))
         x = 0.5
-        ref = extrude_cheb_1d.vectorized_eval([x], [0])
+        ref = extrude_cheb_1d.eval([x], [0])
         for y in [-10.0, -3.3, 0.0, 5.5, 10.0]:
-            val = ct2.vectorized_eval([x, y], [0, 0])
+            val = ct2.eval([x, y], [0, 0])
             assert abs(val - ref) < 1e-12
 
     def test_extrude_derivative_original_preserved(self, extrude_cheb_2d):
@@ -94,8 +94,8 @@ class TestApproxExtrude:
         ct3 = extrude_cheb_2d.extrude((2, (0, 5), 9))
         for p in TEST_POINTS_2D:
             # d/dx (sin(x)+cos(y)) = cos(x)
-            orig = extrude_cheb_2d.vectorized_eval(p, [1, 0])
-            ext = ct3.vectorized_eval(p + [2.5], [1, 0, 0])
+            orig = extrude_cheb_2d.eval(p, [1, 0])
+            ext = ct3.eval(p + [2.5], [1, 0, 0])
             assert abs(ext - orig) < 1e-10, (
                 f"Derivative mismatch at {p}: {ext} vs {orig}"
             )
@@ -104,7 +104,7 @@ class TestApproxExtrude:
         """Derivative along new dim is zero."""
         ct3 = extrude_cheb_2d.extrude((2, (0, 5), 9))
         for p in TEST_POINTS_2D:
-            deriv = ct3.vectorized_eval(p + [2.5], [0, 0, 1])
+            deriv = ct3.eval(p + [2.5], [0, 0, 1])
             assert abs(deriv) < 1e-10, (
                 f"Derivative along new dim not zero at {p}: {deriv}"
             )
@@ -124,8 +124,8 @@ class TestApproxExtrude:
 
     def test_extrude_error_not_built(self):
         """Raises RuntimeError if not built."""
-        def f(x, _): return math.sin(x[0])
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        def f(x): return math.sin(x[0])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [11])
         with pytest.raises(RuntimeError, match="build"):
             cheb.extrude((1, (0, 1), 5))
 
@@ -146,7 +146,7 @@ class TestApproxExtrude:
             ct2.save(f.name)
             loaded = ChebyshevApproximation.load(f.name)
         p = [0.5, 2.5]
-        assert abs(ct2.vectorized_eval(p, [0, 0]) - loaded.vectorized_eval(p, [0, 0])) < 1e-15
+        assert abs(ct2.eval(p, [0, 0]) - loaded.eval(p, [0, 0])) < 1e-15
 
 
 # ======================================================================
@@ -162,33 +162,33 @@ class TestApproxSlice:
         ct1 = extrude_cheb_2d.slice((1, y_fixed))
         assert ct1.num_dimensions == 1
         for x in TEST_POINTS_1D:
-            exact = extrude_cheb_2d.vectorized_eval([x, y_fixed], [0, 0])
-            sliced = ct1.vectorized_eval([x], [0])
+            exact = extrude_cheb_2d.eval([x, y_fixed], [0, 0])
+            sliced = ct1.eval([x], [0])
             assert abs(sliced - exact) < 1e-10, (
                 f"Slice 2D->1D failed at x={x}: {sliced} vs {exact}"
             )
 
     def test_slice_3d_to_2d(self):
         """Slice 3D -> 2D by fixing dim 1."""
-        def f(x, _): return math.sin(x[0]) + math.cos(x[1]) + math.sin(x[2])
-        ct3 = ChebyshevApproximation(f, 3, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11])
+        def f(x): return math.sin(x[0]) + math.cos(x[1]) + math.sin(x[2])
+        ct3 = ChebyshevApproximation(f, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11])
         ct3.build(verbose=False)
         y_fixed = 0.5
         ct2 = ct3.slice((1, y_fixed))
         assert ct2.num_dimensions == 2
         for p in [[0.3, -0.7], [-0.5, 0.8], [0.0, 0.0]]:
-            exact = ct3.vectorized_eval([p[0], y_fixed, p[1]], [0, 0, 0])
-            sliced = ct2.vectorized_eval(p, [0, 0])
+            exact = ct3.eval([p[0], y_fixed, p[1]], [0, 0, 0])
+            sliced = ct2.eval(p, [0, 0])
             assert abs(sliced - exact) < 1e-10
 
     def test_slice_exact_node(self, extrude_cheb_2d):
         """Slice at exact Chebyshev node (fast path via np.take)."""
         # Get a node value from dim 1
-        node_val = extrude_cheb_2d.nodes[1][3]
+        node_val = extrude_cheb_2d.node_arrays[1][3]
         ct1 = extrude_cheb_2d.slice((1, node_val))
         for x in TEST_POINTS_1D:
-            exact = extrude_cheb_2d.vectorized_eval([x, node_val], [0, 0])
-            sliced = ct1.vectorized_eval([x], [0])
+            exact = extrude_cheb_2d.eval([x, node_val], [0, 0])
+            sliced = ct1.eval([x], [0])
             assert abs(sliced - exact) < 1e-13
 
     def test_slice_between_nodes(self, extrude_cheb_2d):
@@ -196,30 +196,30 @@ class TestApproxSlice:
         y_fixed = 0.1234  # unlikely to be a node
         ct1 = extrude_cheb_2d.slice((1, y_fixed))
         for x in TEST_POINTS_1D:
-            exact = extrude_cheb_2d.vectorized_eval([x, y_fixed], [0, 0])
-            sliced = ct1.vectorized_eval([x], [0])
+            exact = extrude_cheb_2d.eval([x, y_fixed], [0, 0])
+            sliced = ct1.eval([x], [0])
             assert abs(sliced - exact) < 1e-10
 
     def test_slice_boundary(self, extrude_cheb_2d):
         """Slice at domain boundary."""
         ct1 = extrude_cheb_2d.slice((1, -1.0))
         for x in TEST_POINTS_1D:
-            exact = extrude_cheb_2d.vectorized_eval([x, -1.0], [0, 0])
-            sliced = ct1.vectorized_eval([x], [0])
+            exact = extrude_cheb_2d.eval([x, -1.0], [0, 0])
+            sliced = ct1.eval([x], [0])
             assert abs(sliced - exact) < 1e-10
 
     def test_slice_multi_dim(self):
         """Slice two dims at once (3D -> 1D)."""
-        def f(x, _): return math.sin(x[0]) + math.cos(x[1]) + math.sin(x[2])
-        ct3 = ChebyshevApproximation(f, 3, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11])
+        def f(x): return math.sin(x[0]) + math.cos(x[1]) + math.sin(x[2])
+        ct3 = ChebyshevApproximation(f, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11])
         ct3.build(verbose=False)
         y_fixed = 0.3
         z_fixed = -0.5
         ct1 = ct3.slice([(1, y_fixed), (2, z_fixed)])
         assert ct1.num_dimensions == 1
         for x in TEST_POINTS_1D:
-            exact = ct3.vectorized_eval([x, y_fixed, z_fixed], [0, 0, 0])
-            sliced = ct1.vectorized_eval([x], [0])
+            exact = ct3.eval([x, y_fixed, z_fixed], [0, 0, 0])
+            sliced = ct1.eval([x], [0])
             assert abs(sliced - exact) < 1e-10
 
     def test_slice_derivative_preserved(self, extrude_cheb_2d):
@@ -227,8 +227,8 @@ class TestApproxSlice:
         y_fixed = 0.4
         ct1 = extrude_cheb_2d.slice((1, y_fixed))
         for x in TEST_POINTS_1D:
-            exact = extrude_cheb_2d.vectorized_eval([x, y_fixed], [1, 0])
-            sliced = ct1.vectorized_eval([x], [1])
+            exact = extrude_cheb_2d.eval([x, y_fixed], [1, 0])
+            sliced = ct1.eval([x], [1])
             assert abs(sliced - exact) < 1e-8
 
     def test_slice_metadata(self, extrude_cheb_2d):
@@ -245,8 +245,8 @@ class TestApproxSlice:
 
     def test_slice_error_not_built(self):
         """RuntimeError if not built."""
-        def f(x, _): return math.sin(x[0]) + math.cos(x[1])
-        cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
+        def f(x): return math.sin(x[0]) + math.cos(x[1])
+        cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11])
         with pytest.raises(RuntimeError, match="build"):
             cheb.slice((1, 0.5))
 
@@ -272,7 +272,7 @@ class TestApproxSlice:
             ct1.save(f.name)
             loaded = ChebyshevApproximation.load(f.name)
         x = 0.3
-        assert abs(ct1.vectorized_eval([x], [0]) - loaded.vectorized_eval([x], [0])) < 1e-15
+        assert abs(ct1.eval([x], [0]) - loaded.eval([x], [0])) < 1e-15
 
 
 # ======================================================================
@@ -287,8 +287,8 @@ class TestSliceExtrudeInverse:
         ct3 = extrude_cheb_2d.extrude((2, (0, 5), 9))
         ct2_back = ct3.slice((2, 2.5))
         for p in TEST_POINTS_2D:
-            orig = extrude_cheb_2d.vectorized_eval(p, [0, 0])
-            back = ct2_back.vectorized_eval(p, [0, 0])
+            orig = extrude_cheb_2d.eval(p, [0, 0])
+            back = ct2_back.eval(p, [0, 0])
             assert abs(back - orig) < 1e-12, (
                 f"Round-trip failed at {p}: {back} vs {orig}"
             )
@@ -300,8 +300,8 @@ class TestSliceExtrudeInverse:
         ct1_back = ct2.slice((0, 1.0))
         xs = rng.uniform(-1, 1, 50)
         for x in xs:
-            orig = extrude_cheb_1d.vectorized_eval([x], [0])
-            back = ct1_back.vectorized_eval([x], [0])
+            orig = extrude_cheb_1d.eval([x], [0])
+            back = ct1_back.eval([x], [0])
             assert abs(back - orig) < 1e-12
 
 
@@ -431,8 +431,8 @@ class TestSliderExtrude:
     @pytest.mark.parametrize("position", [0, 1])
     def test_slider_extrude_before_existing_dims(self, position):
         slider = ChebyshevSlider(
-            lambda x, _: math.sin(x[0]) + x[1] ** 2,
-            2, [[-1, 1], [-2, 3]], [12, 5], partition=[[0], [1]], pivot_point=[0, 0],
+            lambda x: math.sin(x[0]) + x[1] ** 2,
+            [[-1, 1], [-2, 3]], [12, 5], partition=[[0], [1]], pivot_point=[0, 0],
         )
         slider.build(verbose=False)
         point = [0.3, 2]
@@ -467,8 +467,8 @@ class TestSliderSlice:
 
     def test_slider_slice_multi_dim_group(self):
         """Slice within a multi-dim group."""
-        def f(x, _): return math.sin(x[0]) + math.cos(x[1]) + math.sin(x[2])
-        sl = ChebyshevSlider(f, 3, [[-1, 1], [-1, 1], [-1, 1]], [8, 8, 8],
+        def f(x): return math.sin(x[0]) + math.cos(x[1]) + math.sin(x[2])
+        sl = ChebyshevSlider(f, [[-1, 1], [-1, 1], [-1, 1]], [8, 8, 8],
                              [[0, 1], [2]], [0.0, 0.0, 0.0])
         sl.build(verbose=False)
         # Slice dim 0 from the 2-dim group [0,1]
@@ -507,23 +507,21 @@ class TestExtrudeAlgebraUseCase:
     def trade_portfolio(self):
         """Build Trade A on (spot, rate) and Trade B on (spot, vol).
         Extrude both to 3D (spot, rate, vol) and add via algebra."""
-        def trade_a_func(x, _):
+        def trade_a_func(x):
             # Price depends on spot (x[0]) and rate (x[1])
             return math.sin(x[0]) + 0.5 * math.cos(x[1])
 
-        def trade_b_func(x, _):
+        def trade_b_func(x):
             # Price depends on spot (x[0]) and vol (x[1])
             return math.cos(x[0]) + 0.3 * math.sin(x[1])
 
         ct_a = ChebyshevApproximation(
-            trade_a_func, 2,
-            [[-1, 1], [0.01, 0.08]], [11, 11]
+            trade_a_func, [[-1, 1], [0.01, 0.08]], [11, 11]
         )
         ct_a.build(verbose=False)
 
         ct_b = ChebyshevApproximation(
-            trade_b_func, 2,
-            [[-1, 1], [0.15, 0.35]], [11, 11]
+            trade_b_func, [[-1, 1], [0.15, 0.35]], [11, 11]
         )
         ct_b.build(verbose=False)
 
@@ -552,9 +550,9 @@ class TestExtrudeAlgebraUseCase:
         ]
         for pt in test_pts:
             spot, rate, vol = pt
-            val_a = ct_a.vectorized_eval([spot, rate], [0, 0])
-            val_b = ct_b.vectorized_eval([spot, vol], [0, 0])
-            port_val = portfolio.vectorized_eval(pt, [0, 0, 0])
+            val_a = ct_a.eval([spot, rate], [0, 0])
+            val_b = ct_b.eval([spot, vol], [0, 0])
+            port_val = portfolio.eval(pt, [0, 0, 0])
             assert abs(port_val - (val_a + val_b)) < 1e-10, (
                 f"Portfolio mismatch at {pt}: {port_val} vs {val_a + val_b}"
             )
@@ -566,19 +564,19 @@ class TestExtrudeAlgebraUseCase:
         spot, rate, vol = pt
 
         # d/dspot of portfolio = d/dspot(trade_a) + d/dspot(trade_b)
-        delta_a = ct_a.vectorized_eval([spot, rate], [1, 0])
-        delta_b = ct_b.vectorized_eval([spot, vol], [1, 0])
-        delta_port = portfolio.vectorized_eval(pt, [1, 0, 0])
+        delta_a = ct_a.eval([spot, rate], [1, 0])
+        delta_b = ct_b.eval([spot, vol], [1, 0])
+        delta_port = portfolio.eval(pt, [1, 0, 0])
         assert abs(delta_port - (delta_a + delta_b)) < 1e-8
 
         # d/drate of portfolio = d/drate(trade_a) + 0 (trade_b independent of rate)
-        rho_a = ct_a.vectorized_eval([spot, rate], [0, 1])
-        rho_port = portfolio.vectorized_eval(pt, [0, 1, 0])
+        rho_a = ct_a.eval([spot, rate], [0, 1])
+        rho_port = portfolio.eval(pt, [0, 1, 0])
         assert abs(rho_port - rho_a) < 1e-8
 
         # d/dvol of portfolio = 0 + d/dvol(trade_b)
-        vega_b = ct_b.vectorized_eval([spot, vol], [0, 1])
-        vega_port = portfolio.vectorized_eval(pt, [0, 0, 1])
+        vega_b = ct_b.eval([spot, vol], [0, 1])
+        vega_port = portfolio.eval(pt, [0, 0, 1])
         assert abs(vega_port - vega_b) < 1e-8
 
 
@@ -595,16 +593,16 @@ class TestEdgeCases:
         assert ct2.num_dimensions == 2
         assert ct2.n_nodes == [11, 2]
         # Value still preserved
-        ref = extrude_cheb_1d.vectorized_eval([0.5], [0])
-        val = ct2.vectorized_eval([0.5, 5.0], [0, 0])
+        ref = extrude_cheb_1d.eval([0.5], [0])
+        val = ct2.eval([0.5, 5.0], [0, 0])
         assert abs(val - ref) < 1e-12
 
     def test_slice_boundary_right(self, extrude_cheb_2d):
         """Slice at right domain boundary (+1.0)."""
         ct1 = extrude_cheb_2d.slice((1, 1.0))
         for x in TEST_POINTS_1D:
-            exact = extrude_cheb_2d.vectorized_eval([x, 1.0], [0, 0])
-            sliced = ct1.vectorized_eval([x], [0])
+            exact = extrude_cheb_2d.eval([x, 1.0], [0, 0])
+            sliced = ct1.eval([x], [0])
             assert abs(sliced - exact) < 1e-10
 
     def test_spline_slice_at_knot(self, spline_abs_1d):
@@ -633,44 +631,44 @@ class TestEdgeCases:
         err = ct1.error_estimate()
         assert err >= 0.0
 
-    def test_vectorized_eval_batch_extruded(self, extrude_cheb_1d):
-        """vectorized_eval_batch works on extruded result."""
+    def test_eval_batch_extruded(self, extrude_cheb_1d):
+        """eval_batch works on extruded result."""
         ct2 = extrude_cheb_1d.extrude((1, (-2, 2), 7))
         pts = np.array([[0.5, 0.0], [-0.3, 1.0], [0.8, -1.5]])
-        results = ct2.vectorized_eval_batch(pts, [0, 0])
-        ref = extrude_cheb_1d.vectorized_eval([0.5], [0])
+        results = ct2.eval_batch(pts, [0, 0])
+        ref = extrude_cheb_1d.eval([0.5], [0])
         assert abs(results[0] - ref) < 1e-12
 
-    def test_vectorized_eval_batch_sliced(self, extrude_cheb_2d):
-        """vectorized_eval_batch works on sliced result."""
+    def test_eval_batch_sliced(self, extrude_cheb_2d):
+        """eval_batch works on sliced result."""
         ct1 = extrude_cheb_2d.slice((1, 0.3))
         pts = np.array([[0.5], [-0.3], [0.8]])
-        results = ct1.vectorized_eval_batch(pts, [0])
+        results = ct1.eval_batch(pts, [0])
         for i, x in enumerate([0.5, -0.3, 0.8]):
-            ref = extrude_cheb_2d.vectorized_eval([x, 0.3], [0, 0])
+            ref = extrude_cheb_2d.eval([x, 0.3], [0, 0])
             assert abs(results[i] - ref) < 1e-10
 
-    def test_vectorized_eval_multi_extruded(self, extrude_cheb_2d):
-        """vectorized_eval_multi works on extruded result."""
+    def test_eval_multi_extruded(self, extrude_cheb_2d):
+        """eval_multi works on extruded result."""
         ct3 = extrude_cheb_2d.extrude((2, (0, 5), 9))
         pt = [0.5, -0.3, 2.5]
-        results = ct3.vectorized_eval_multi(pt, [[0, 0, 0], [1, 0, 0], [0, 0, 1]])
+        results = ct3.eval_multi(pt, [[0, 0, 0], [1, 0, 0], [0, 0, 1]])
         assert len(results) == 3
         # d/d(new_dim) should be ~0
         assert abs(results[2]) < 1e-10
 
-    def test_vectorized_eval_multi_sliced(self, extrude_cheb_2d):
-        """vectorized_eval_multi works on sliced result."""
+    def test_eval_multi_sliced(self, extrude_cheb_2d):
+        """eval_multi works on sliced result."""
         ct1 = extrude_cheb_2d.slice((1, 0.4))
-        results = ct1.vectorized_eval_multi([0.5], [[0], [1]])
+        results = ct1.eval_multi([0.5], [[0], [1]])
         assert len(results) == 2
-        ref_val = extrude_cheb_2d.vectorized_eval([0.5, 0.4], [0, 0])
+        ref_val = extrude_cheb_2d.eval([0.5, 0.4], [0, 0])
         assert abs(results[0] - ref_val) < 1e-10
 
     def test_slider_extrude_multigroup(self):
         """Extrude slider with multi-dim group partition [[0,1],[2]]."""
-        def f(x, _): return math.sin(x[0] + x[1]) + math.cos(x[2])
-        sl = ChebyshevSlider(f, 3, [[-1, 1], [-1, 1], [-1, 1]], [8, 8, 8],
+        def f(x): return math.sin(x[0] + x[1]) + math.cos(x[2])
+        sl = ChebyshevSlider(f, [[-1, 1], [-1, 1], [-1, 1]], [8, 8, 8],
                              [[0, 1], [2]], [0.0, 0.0, 0.0])
         sl.build(verbose=False)
         sl4 = sl.extrude((3, (0, 5), 7))

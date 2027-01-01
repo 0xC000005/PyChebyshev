@@ -23,13 +23,13 @@ uv sync
 ### 1. Define your function
 
 PyChebyshev can approximate any smooth function. The function signature is
-`f(point, data) -> float`, where `point` is a list of coordinates and `data`
-is optional additional data (pass `None` if unused).
+`f(point) -> float`, where `point` is a list of coordinates. If your function needs
+other data, see [Passing data to your function](user-guide/ergonomics.md#passing-data-to-your-function).
 
 ```python
 import math
 
-def my_func(x, _):
+def my_func(x):
     return math.sin(x[0]) + math.cos(x[1])
 ```
 
@@ -40,24 +40,22 @@ from pychebyshev import ChebyshevApproximation
 
 cheb = ChebyshevApproximation(
     function=my_func,
-    num_dimensions=2,
     domain=[[-3, 3], [-3, 3]],  # bounds per dimension
     n_nodes=[15, 15],            # Chebyshev nodes per dimension
-)
-cheb.build()
+).build()
 ```
 
 ### 3. Evaluate
 
 ```python
 # Function value
-value = cheb.vectorized_eval([1.0, 2.0], [0, 0])
+value = cheb.eval([1.0, 2.0])
 
 # First derivative w.r.t. x[0]
-dfdx0 = cheb.vectorized_eval([1.0, 2.0], [1, 0])
+dfdx0 = cheb.eval([1.0, 2.0], [1, 0])
 
 # Second derivative w.r.t. x[1]
-d2fdx1 = cheb.vectorized_eval([1.0, 2.0], [0, 2])
+d2fdx1 = cheb.eval([1.0, 2.0], [0, 2])
 ```
 
 ### 4. Evaluate price + all Greeks at once
@@ -65,7 +63,7 @@ d2fdx1 = cheb.vectorized_eval([1.0, 2.0], [0, 2])
 For maximum efficiency when computing multiple derivatives at the same point:
 
 ```python
-results = cheb.vectorized_eval_multi(
+results = cheb.eval_multi(
     [1.0, 2.0],
     [
         [0, 0],  # function value
@@ -94,7 +92,7 @@ Load it back — no rebuild needed:
 from pychebyshev import ChebyshevApproximation
 
 cheb = ChebyshevApproximation.load("my_interpolant.pkl")
-value = cheb.vectorized_eval([1.0, 2.0], [0, 0])
+value = cheb.eval([1.0, 2.0])
 ```
 
 See [Saving & Loading](user-guide/serialization.md) for details.

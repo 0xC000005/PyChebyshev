@@ -28,7 +28,7 @@ import math
 from scipy.stats import norm
 from pychebyshev import ChebyshevTT
 
-def black_scholes_5d(x, _):
+def black_scholes_5d(x):
     """European call price: V(S, K, T, sigma, r)."""
     S, K, T, sigma, r = x
     d1 = (math.log(S / K) + (r + 0.5 * sigma**2) * T) / (sigma * math.sqrt(T))
@@ -36,7 +36,7 @@ def black_scholes_5d(x, _):
     return S * norm.cdf(d1) - K * math.exp(-r * T) * norm.cdf(d2)
 
 tt = ChebyshevTT(
-    black_scholes_5d, 5,
+    black_scholes_5d,
     domain=[[80, 120], [90, 110], [0.25, 1.0], [0.15, 0.35], [0.01, 0.08]],
     n_nodes=[11, 11, 11, 11, 11],
     max_rank=15,
@@ -390,9 +390,10 @@ print(f"Estimated error: {tt.error_estimate():.2e}")
 
 `ChebyshevTT` differentiates the Chebyshev basis in each dimension and contracts
 it with the stored cores. This needs neither the full tensor nor a step size.
-The maximum derivative order per dimension is 2.
+The maximum derivative order per dimension is `max_derivative_order`, 2 by default.
 
-The `eval_multi()` method computes price and Greeks in a single call:
+`eval()` and `eval_batch()` take a derivative order, as on the other classes.
+`eval_multi()` computes price and Greeks in a single call:
 
 ```python
 point = [100, 100, 1.0, 0.25, 0.05]
@@ -455,7 +456,7 @@ constructed:
 The [benchmark results](../benchmarks.md#tensor-train-tt-vs-mocax-extend)
 use a dividend yield of 0.02. This changes the function and the samples
 selected by TT-Cross. The seeded benchmark used 17,567 evaluations, while
-the zero-dividend quick start used 18,777.
+the zero-dividend quick start used 11,030.
 
 !!! note "MoCaX results are nondeterministic"
     MoCaX uses a random subgrid for its ALS optimization, so its accuracy
@@ -511,11 +512,11 @@ price = tt_loaded.eval([100, 100, 1.0, 0.25, 0.05])
 
 ```python
 # Generate the Chebyshev grid without evaluating any function
-grid = ChebyshevTT.nodes(2, [[-1, 1], [-1, 1]], [10, 10])
+grid = ChebyshevTT.nodes([[-1, 1], [-1, 1]], [10, 10])
 # grid["nodes_per_dim"] is a list of per-dim arrays
 
 # Build directly from a precomputed full tensor (skip TT-Cross)
-tt = ChebyshevTT.from_values(dense, 2, [[-1, 1], [-1, 1]], [10, 10])
+tt = ChebyshevTT.from_values(dense, [[-1, 1], [-1, 1]])
 ```
 
 The `from_values()` path runs TT-SVD compression on the input dense tensor.
@@ -529,7 +530,7 @@ cluster) and you want to skip TT-Cross.
 extruded = tt.extrude((1, (0.0, 1.0), 5))  # insert at position 1, domain [0,1], 5 nodes
 
 # Fix a dim:
-sliced = tt.slice((0, 100.0))  # fix dim 0 at 100
+sliced = tt.slice(0, 100.0)  # fix dim 0 at 100
 ```
 
 `extrude()` inserts a rank-preserving constant core (Kronecker delta on rank, c_0=1
@@ -549,7 +550,7 @@ Result rank is automatically rounded to `max(tt_a.max_rank, tt_b.max_rank)` to
 prevent rank explosion on chained operations. Rebuild both
 models with a larger `max_rank` if the sum needs more accuracy.
 
-In-place variants (`+=`, `-=`, `*=`, `/=`) work identically and may return new objects.
+`+=`, `-=`, `*=` and `/=` change the model itself, which keeps its derivative IDs.
 
 `tt_a * tt_b` (TT-by-TT product) is **not supported** -- Chebyshev expansion is
 linear in coefficients, but the product of two Chebyshev expansions has higher

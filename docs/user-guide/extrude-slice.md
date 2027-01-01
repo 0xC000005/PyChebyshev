@@ -136,16 +136,14 @@ $\sum_j v \cdot \ell_j(x^*) = v \cdot 1 = v$.
 import math
 from pychebyshev import ChebyshevApproximation
 
-def f(x, _): return math.sin(x[0] / 20) + x[1]
-def g(x, _): return math.cos(x[0] / 20) * x[1]
+def f(x): return math.sin(x[0] / 20) + x[1]
+def g(x): return math.cos(x[0] / 20) * x[1]
 
 # Trade A depends on (spot, rate)
-trade_a = ChebyshevApproximation(f, 2, [[80, 120], [0.01, 0.08]], [11, 11])
-trade_a.build()
+trade_a = ChebyshevApproximation(f, [[80, 120], [0.01, 0.08]], [11, 11]).build()
 
 # Trade B depends on (spot, vol)
-trade_b = ChebyshevApproximation(g, 2, [[80, 120], [0.15, 0.35]], [11, 11])
-trade_b.build()
+trade_b = ChebyshevApproximation(g, [[80, 120], [0.15, 0.35]], [11, 11]).build()
 
 # Extrude both to 3D: (spot, rate, vol)
 trade_a_3d = trade_a.extrude((2, (0.15, 0.35), 11))  # add vol dim
@@ -153,7 +151,7 @@ trade_b_3d = trade_b.extrude((1, (0.01, 0.08), 11))  # add rate dim
 
 # Combine into portfolio
 portfolio = trade_a_3d + trade_b_3d
-price = portfolio.vectorized_eval([100.0, 0.05, 0.25], [0, 0, 0])
+price = portfolio.eval([100.0, 0.05, 0.25])
 ```
 
 ## Supported Operations
@@ -191,8 +189,7 @@ result = cheb.extrude(params)
 
 !!! example "Multi-extrude: 1D to 3D"
     ```python
-    cheb_1d = ChebyshevApproximation(lambda x, _: math.sin(x[0]), 1, [[-1, 1]], [15])
-    cheb_1d.build()
+    cheb_1d = ChebyshevApproximation(lambda x: math.sin(x[0]), [[-1, 1]], [15]).build()
 
     # Add two dimensions at once
     cheb_3d = cheb_1d.extrude([
@@ -204,14 +201,12 @@ result = cheb.extrude(params)
 ## Slice API
 
 ```python
-result = cheb.slice(params)
+result = cheb.slice(dim_index, value)
 ```
 
-**Parameters**
+To fix several dimensions, pass a list of pairs: `cheb.slice([(0, 0.5), (2, 1.0)])`.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `params` | tuple or list of tuples | `(dim_index, value)` |
+**Parameters**
 
 - `dim_index` -- dimension to fix (0-indexed in the current object)
 - `value` -- point at which to fix (must be within the domain)
@@ -227,8 +222,7 @@ result = cheb.slice(params)
 
 !!! example "Slice 3D to 1D"
     ```python
-    cheb_3d = ChebyshevApproximation(f, 3, [[-1, 1]] * 3, [11, 11, 11])
-    cheb_3d.build()
+    cheb_3d = ChebyshevApproximation(f, [[-1, 1]] * 3, [11, 11, 11]).build()
 
     # Fix dim 1 and dim 2
     cheb_1d = cheb_3d.slice([(1, 0.5), (2, -0.3)])
@@ -246,8 +240,8 @@ extruding two CTs to a common grid, all standard operators work:
 
 ```python
 # Different risk factors
-ct_a = ChebyshevApproximation(f, 2, [[80, 120], [0.01, 0.08]], [11, 11])
-ct_b = ChebyshevApproximation(g, 2, [[80, 120], [0.15, 0.35]], [11, 11])
+ct_a = ChebyshevApproximation(f, [[80, 120], [0.01, 0.08]], [11, 11])
+ct_b = ChebyshevApproximation(g, [[80, 120], [0.15, 0.35]], [11, 11])
 ct_a.build(); ct_b.build()
 
 # Extrude to common 3D: (spot, rate, vol)
@@ -278,11 +272,11 @@ dimensions.
 ```python
 # Extrude: derivative w.r.t. new dim is zero
 ct_3d = ct_2d.extrude((2, (0.0, 1.0), 11))
-assert abs(ct_3d.vectorized_eval([0.5, 0.3, 0.7], [0, 0, 1])) < 1e-12
+assert abs(ct_3d.eval([0.5, 0.3, 0.7], [0, 0, 1])) < 1e-12
 
 # Slice: derivative in remaining dim preserved
-ct_1d = ct_2d.slice((1, 0.5))
-d_dx = ct_1d.vectorized_eval([0.3], [1])  # first derivative w.r.t. dim 0
+ct_1d = ct_2d.slice(1, 0.5)
+d_dx = ct_1d.eval([0.3], [1])  # first derivative w.r.t. dim 0
 ```
 
 ## Serialization
@@ -295,7 +289,7 @@ ct_3d = ct_2d.extrude((2, (0.0, 1.0), 11))
 ct_3d.save("extruded.pkl")
 
 loaded = ChebyshevApproximation.load("extruded.pkl")
-loaded.vectorized_eval([0.5, 0.3, 0.7], [0, 0, 0])  # works identically
+loaded.eval([0.5, 0.3, 0.7])  # works identically
 ```
 
 ## Class-Specific Notes

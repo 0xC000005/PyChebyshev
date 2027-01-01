@@ -50,24 +50,25 @@ import math
 from pychebyshev import ChebyshevSlider
 
 # Additively separable function
-def f(x, _):
+def f(x):
     return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
 
 slider = ChebyshevSlider(
     function=f,
-    num_dimensions=3,
     domain=[[-1, 1], [-1, 1], [-1, 1]],
     n_nodes=[11, 11, 11],
     partition=[[0], [1], [2]],       # each dim is its own slide
     pivot_point=[0.0, 0.0, 0.0],
-)
-slider.build()
+).build()
 
 # Evaluate function value
-val = slider.eval([0.5, 0.3, -0.2], [0, 0, 0])
+val = slider.eval([0.5, 0.3, -0.2])
 
 # Evaluate derivative w.r.t. x0
 dfdx0 = slider.eval([0.5, 0.3, -0.2], [1, 0, 0])
+
+# Evaluate many points at once
+vals = slider.eval_batch([[0.5, 0.3, -0.2], [0.1, 0.0, 0.9]])
 ```
 
 ### Multi-dimensional slides
@@ -75,18 +76,16 @@ dfdx0 = slider.eval([0.5, 0.3, -0.2], [1, 0, 0])
 For functions with within-group coupling, use larger groups:
 
 ```python
-def g(x, _):
+def g(x):
     return x[0]**3 * x[1]**2 + math.sin(x[2]) + math.sin(x[3])
 
 slider = ChebyshevSlider(
     function=g,
-    num_dimensions=4,
     domain=[[-2, 2], [-2, 2], [-1, 1], [-1, 1]],
     n_nodes=[12, 12, 8, 8],
     partition=[[0, 1], [2], [3]],    # 2D + 1D + 1D
     pivot_point=[0.0, 0.0, 0.0, 0.0],
-)
-slider.build()
+).build()
 ```
 
 ### Build cost comparison

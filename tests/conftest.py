@@ -15,7 +15,7 @@ from pychebyshev import (
 # Test functions
 # ---------------------------------------------------------------------------
 
-def sin_sum_3d(x, _):
+def sin_sum_3d(x):
     """sin(x) + sin(y) + sin(z)"""
     return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
 
@@ -66,7 +66,7 @@ def _bs_call_rho(S, K, T, r, sigma, q=0.0):
 def cheb_sin_3d():
     """Pre-built 3D sin(x)+sin(y)+sin(z) interpolant."""
     cheb = ChebyshevApproximation(
-        sin_sum_3d, 3, [[-1, 1], [-1, 1], [1, 3]], [10, 8, 4]
+        sin_sum_3d, [[-1, 1], [-1, 1], [1, 3]], [10, 8, 4]
     )
     cheb.build(verbose=False)
     return cheb
@@ -77,11 +77,11 @@ def cheb_bs_3d():
     """Pre-built 3D Black-Scholes C(S, T, sigma) interpolant."""
     K, r, q = 100.0, 0.05, 0.02
 
-    def bs(x, _):
+    def bs(x):
         return _bs_call_price(S=x[0], K=K, T=x[1], r=r, sigma=x[2], q=q)
 
     cheb = ChebyshevApproximation(
-        bs, 3, [[50, 150], [0.1, 2.0], [0.1, 0.5]], [15, 12, 10]
+        bs, [[50, 150], [0.1, 2.0], [0.1, 0.5]], [15, 12, 10]
     )
     cheb.build(verbose=False)
     return cheb
@@ -92,12 +92,11 @@ def cheb_bs_5d():
     """Pre-built 5D Black-Scholes V(S, K, T, sigma, r) interpolant."""
     q = 0.02
 
-    def bs_5d(x, _):
+    def bs_5d(x):
         return _bs_call_price(S=x[0], K=x[1], T=x[2], r=x[4], sigma=x[3], q=q)
 
     cheb = ChebyshevApproximation(
-        bs_5d, 5,
-        [[80, 120], [90, 110], [0.25, 1.0], [0.15, 0.35], [0.01, 0.08]],
+        bs_5d, [[80, 120], [90, 110], [0.25, 1.0], [0.15, 0.35], [0.01, 0.08]],
         [11, 11, 11, 11, 11],
     )
     cheb.build(verbose=False)
@@ -108,7 +107,7 @@ def cheb_bs_5d():
 # TT Fixtures
 # ---------------------------------------------------------------------------
 
-def _bs_5d_func(x, _):
+def _bs_5d_func(x):
     """5D BS call price: V(S, K, T, sigma, r), q=0.02."""
     return _bs_call_price(S=x[0], K=x[1], T=x[2], r=x[4], sigma=x[3], q=0.02)
 
@@ -121,7 +120,7 @@ _TT_5D_BS_NODES = [11, 11, 11, 11, 11]
 def tt_sin_3d():
     """Pre-built 3D sin ChebyshevTT (TT-Cross)."""
     tt = ChebyshevTT(
-        sin_sum_3d, 3, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11],
+        sin_sum_3d, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11],
         max_rank=5,
     )
     tt.build(verbose=False, seed=42)
@@ -132,7 +131,7 @@ def tt_sin_3d():
 def tt_bs_5d():
     """Pre-built 5D Black-Scholes ChebyshevTT (TT-Cross)."""
     tt = ChebyshevTT(
-        _bs_5d_func, 5, _TT_5D_BS_DOMAIN, _TT_5D_BS_NODES,
+        _bs_5d_func, _TT_5D_BS_DOMAIN, _TT_5D_BS_NODES,
         max_rank=15, max_sweeps=5,
     )
     tt.build(verbose=False, seed=42)
@@ -143,7 +142,7 @@ def tt_bs_5d():
 def tt_sin_3d_svd():
     """Pre-built 3D sin ChebyshevTT (TT-SVD)."""
     tt = ChebyshevTT(
-        sin_sum_3d, 3, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11],
+        sin_sum_3d, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11],
         max_rank=5,
     )
     tt.build(verbose=False, method="svd")
@@ -157,10 +156,10 @@ def tt_sin_3d_svd():
 @pytest.fixture(scope="module")
 def spline_abs_1d():
     """Pre-built 1D |x| with knot at x=0."""
-    def f(x, _):
+    def f(x):
         return abs(x[0])
 
-    sp = ChebyshevSpline(f, 1, [[-1, 1]], [15], [[0.0]])
+    sp = ChebyshevSpline(f, [[-1, 1]], [15], [[0.0]])
     sp.build(verbose=False)
     return sp
 
@@ -168,10 +167,10 @@ def spline_abs_1d():
 @pytest.fixture(scope="module")
 def spline_bs_2d():
     """Pre-built 2D discounted call payoff max(S-K,0)*exp(-rT) with knot at K=100."""
-    def f(x, _):
+    def f(x):
         return max(x[0] - 100.0, 0.0) * math.exp(-0.05 * x[1])
 
-    sp = ChebyshevSpline(f, 2, [[80, 120], [0.25, 1.0]], [15, 15], [[100.0], []])
+    sp = ChebyshevSpline(f, [[80, 120], [0.25, 1.0]], [15, 15], [[100.0], []])
     sp.build(verbose=False)
     return sp
 
@@ -183,8 +182,8 @@ def spline_bs_2d():
 @pytest.fixture(scope="module")
 def algebra_cheb_f():
     """2D sin(x)+sin(y) on [-1,1]^2, [11,11] nodes."""
-    def f(x, _): return math.sin(x[0]) + math.sin(x[1])
-    cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
+    def f(x): return math.sin(x[0]) + math.sin(x[1])
+    cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11])
     cheb.build(verbose=False)
     return cheb
 
@@ -192,8 +191,8 @@ def algebra_cheb_f():
 @pytest.fixture(scope="module")
 def algebra_cheb_g():
     """2D cos(x)*cos(y) on same grid as algebra_cheb_f."""
-    def g(x, _): return math.cos(x[0]) * math.cos(x[1])
-    cheb = ChebyshevApproximation(g, 2, [[-1, 1], [-1, 1]], [11, 11])
+    def g(x): return math.cos(x[0]) * math.cos(x[1])
+    cheb = ChebyshevApproximation(g, [[-1, 1], [-1, 1]], [11, 11])
     cheb.build(verbose=False)
     return cheb
 
@@ -201,8 +200,8 @@ def algebra_cheb_g():
 @pytest.fixture(scope="module")
 def algebra_spline_f():
     """1D |x| with knot at x=0, [15] nodes."""
-    def f(x, _): return abs(x[0])
-    sp = ChebyshevSpline(f, 1, [[-1, 1]], [15], [[0.0]])
+    def f(x): return abs(x[0])
+    sp = ChebyshevSpline(f, [[-1, 1]], [15], [[0.0]])
     sp.build(verbose=False)
     return sp
 
@@ -210,8 +209,8 @@ def algebra_spline_f():
 @pytest.fixture(scope="module")
 def algebra_spline_g():
     """1D x^2 with knot at x=0 (same knot structure), [15] nodes."""
-    def g(x, _): return x[0] ** 2
-    sp = ChebyshevSpline(g, 1, [[-1, 1]], [15], [[0.0]])
+    def g(x): return x[0] ** 2
+    sp = ChebyshevSpline(g, [[-1, 1]], [15], [[0.0]])
     sp.build(verbose=False)
     return sp
 
@@ -219,8 +218,8 @@ def algebra_spline_g():
 @pytest.fixture(scope="module")
 def algebra_slider_f():
     """3D sin(x)+sin(y)+sin(z), partition [[0],[1],[2]], pivot [0,0,0]."""
-    def f(x, _): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
-    sl = ChebyshevSlider(f, 3, [[-1, 1], [-1, 1], [-1, 1]], [8, 8, 8],
+    def f(x): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
+    sl = ChebyshevSlider(f, [[-1, 1], [-1, 1], [-1, 1]], [8, 8, 8],
                          [[0], [1], [2]], [0.0, 0.0, 0.0])
     sl.build(verbose=False)
     return sl
@@ -233,8 +232,8 @@ def algebra_slider_f():
 @pytest.fixture(scope="module")
 def extrude_cheb_1d():
     """Pre-built 1D sin(x) on [-1,1], 11 nodes."""
-    def f(x, _): return math.sin(x[0])
-    cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+    def f(x): return math.sin(x[0])
+    cheb = ChebyshevApproximation(f, [[-1, 1]], [11])
     cheb.build(verbose=False)
     return cheb
 
@@ -242,8 +241,8 @@ def extrude_cheb_1d():
 @pytest.fixture(scope="module")
 def extrude_cheb_2d():
     """Pre-built 2D sin(x)+cos(y) on [-1,1]^2, [11,11] nodes."""
-    def f(x, _): return math.sin(x[0]) + math.cos(x[1])
-    cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
+    def f(x): return math.sin(x[0]) + math.cos(x[1])
+    cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11])
     cheb.build(verbose=False)
     return cheb
 
@@ -251,8 +250,8 @@ def extrude_cheb_2d():
 @pytest.fixture(scope="module")
 def algebra_slider_g():
     """3D cos(x)+cos(y)+cos(z), same partition/pivot as algebra_slider_f."""
-    def g(x, _): return math.cos(x[0]) + math.cos(x[1]) + math.cos(x[2])
-    sl = ChebyshevSlider(g, 3, [[-1, 1], [-1, 1], [-1, 1]], [8, 8, 8],
+    def g(x): return math.cos(x[0]) + math.cos(x[1]) + math.cos(x[2])
+    sl = ChebyshevSlider(g, [[-1, 1], [-1, 1], [-1, 1]], [8, 8, 8],
                          [[0], [1], [2]], [0.0, 0.0, 0.0])
     sl.build(verbose=False)
     return sl
@@ -265,8 +264,8 @@ def algebra_slider_g():
 @pytest.fixture(scope="module")
 def calculus_cheb_sin_1d():
     """1D sin(x) on [0, pi], 15 nodes — integral = 2."""
-    def f(x, _): return math.sin(x[0])
-    cheb = ChebyshevApproximation(f, 1, [[0, math.pi]], [15])
+    def f(x): return math.sin(x[0])
+    cheb = ChebyshevApproximation(f, [[0, math.pi]], [15])
     cheb.build(verbose=False)
     return cheb
 
@@ -274,8 +273,8 @@ def calculus_cheb_sin_1d():
 @pytest.fixture(scope="module")
 def calculus_cheb_2d():
     """2D sin(x)+cos(y) on [-1,1]^2, [11,11] nodes."""
-    def f(x, _): return math.sin(x[0]) + math.cos(x[1])
-    cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
+    def f(x): return math.sin(x[0]) + math.cos(x[1])
+    cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11])
     cheb.build(verbose=False)
     return cheb
 
@@ -283,7 +282,7 @@ def calculus_cheb_2d():
 @pytest.fixture(scope="module")
 def calculus_spline_abs():
     """1D |x| on [-1,1] with knot at 0, 11 nodes — integral = 1."""
-    def f(x, _): return abs(x[0])
-    sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+    def f(x): return abs(x[0])
+    sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
     sp.build(verbose=False)
     return sp

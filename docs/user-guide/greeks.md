@@ -27,23 +27,22 @@ from pychebyshev import ChebyshevApproximation
 def normal_cdf(x):
     return 0.5 * math.erfc(-x / math.sqrt(2))
 
-def black_scholes_call(x, _):
+def black_scholes_call(x):
     S, K, T, sigma, r = x
     d1 = (math.log(S / K) + (r + 0.5 * sigma**2) * T) / (sigma * math.sqrt(T))
     d2 = d1 - sigma * math.sqrt(T)
     return S * normal_cdf(d1) - K * math.exp(-r * T) * normal_cdf(d2)
 
 cheb = ChebyshevApproximation(
-    black_scholes_call, 5,
+    black_scholes_call,
     domain=[[80, 120], [90, 110], [0.25, 1.0], [0.15, 0.35], [0.01, 0.08]],
     n_nodes=[11, 11, 11, 11, 11],
-)
-cheb.build()
+).build()
 
 point = [100, 100, 1.0, 0.25, 0.05]
 
 # All Greeks at once (most efficient)
-price, delta, gamma, vega, rho = cheb.vectorized_eval_multi(point, [
+price, delta, gamma, vega, rho = cheb.eval_multi(point, [
     [0, 0, 0, 0, 0],
     [1, 0, 0, 0, 0],
     [2, 0, 0, 0, 0],

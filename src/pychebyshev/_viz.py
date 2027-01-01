@@ -19,23 +19,6 @@ def _import_matplotlib():
         )
 
 
-def _eval_one(obj, point):
-    """Evaluate obj at a single point, abstracting over class differences.
-
-    ChebyshevTT uses eval(point); the others use eval(point, derivative_order).
-    """
-    from pychebyshev import ChebyshevTT
-    if isinstance(obj, ChebyshevTT):
-        return obj.eval(point)
-    return obj.eval(point, [0] * obj.num_dimensions)
-
-
-def _user_domain(obj, dim):
-    """Bounds of the caller's axis; a reordered TT stores its axes differently."""
-    order = getattr(obj, "_dim_order", None)
-    return obj.domain[order.index(dim) if order else dim]
-
-
 def _resolve_free_dims(obj, fixed, expected_free):
     """Validate fixed and return (free_dims_list, fixed_dict)."""
     fixed = dict(fixed) if fixed else {}
@@ -57,13 +40,13 @@ def _plot_1d_impl(obj, ax=None, n_points=200, fixed=None):
     plt = _import_matplotlib()
     free_dims, fixed = _resolve_free_dims(obj, fixed, expected_free=1)
     free = free_dims[0]
-    lo, hi = _user_domain(obj, free)
+    lo, hi = obj.domain[free]
     xs = np.linspace(lo, hi, n_points)
     ys = []
     for x in xs:
         point = [fixed.get(d, 0.0) for d in range(obj.num_dimensions)]
         point[free] = float(x)
-        ys.append(_eval_one(obj, point))
+        ys.append(obj.eval(point))
     if ax is None:
         _, ax = plt.subplots()
     ax.plot(xs, ys)
@@ -77,8 +60,8 @@ def _plot_2d_surface_impl(obj, ax=None, n_points=50, fixed=None):
     plt = _import_matplotlib()
     free_dims, fixed = _resolve_free_dims(obj, fixed, expected_free=2)
     free_a, free_b = free_dims
-    lo_a, hi_a = _user_domain(obj, free_a)
-    lo_b, hi_b = _user_domain(obj, free_b)
+    lo_a, hi_a = obj.domain[free_a]
+    lo_b, hi_b = obj.domain[free_b]
     xs = np.linspace(lo_a, hi_a, n_points)
     ys = np.linspace(lo_b, hi_b, n_points)
     X, Y = np.meshgrid(xs, ys, indexing="ij")
@@ -88,7 +71,7 @@ def _plot_2d_surface_impl(obj, ax=None, n_points=50, fixed=None):
             point = [fixed.get(d, 0.0) for d in range(obj.num_dimensions)]
             point[free_a] = float(X[i, j])
             point[free_b] = float(Y[i, j])
-            Z[i, j] = _eval_one(obj, point)
+            Z[i, j] = obj.eval(point)
     if ax is None:
         fig = plt.figure()
         ax = fig.add_subplot(111, projection="3d")
@@ -107,8 +90,8 @@ def _plot_2d_contour_impl(obj, ax=None, n_points=50, n_levels=20, fixed=None):
     plt = _import_matplotlib()
     free_dims, fixed = _resolve_free_dims(obj, fixed, expected_free=2)
     free_a, free_b = free_dims
-    lo_a, hi_a = _user_domain(obj, free_a)
-    lo_b, hi_b = _user_domain(obj, free_b)
+    lo_a, hi_a = obj.domain[free_a]
+    lo_b, hi_b = obj.domain[free_b]
     xs = np.linspace(lo_a, hi_a, n_points)
     ys = np.linspace(lo_b, hi_b, n_points)
     X, Y = np.meshgrid(xs, ys, indexing="ij")
@@ -118,7 +101,7 @@ def _plot_2d_contour_impl(obj, ax=None, n_points=50, n_levels=20, fixed=None):
             point = [fixed.get(d, 0.0) for d in range(obj.num_dimensions)]
             point[free_a] = float(X[i, j])
             point[free_b] = float(Y[i, j])
-            Z[i, j] = _eval_one(obj, point)
+            Z[i, j] = obj.eval(point)
     if ax is None:
         _, ax = plt.subplots()
     cs = ax.contourf(X, Y, Z, levels=n_levels, cmap="viridis")

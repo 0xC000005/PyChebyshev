@@ -11,11 +11,11 @@ import pytest
 from pychebyshev import ChebyshevApproximation, ChebyshevSpline
 
 
-def _abs1d(x, _):
+def _abs1d(x):
     return abs(x[0])
 
 
-def _abs_sum_2d(x, _):
+def _abs_sum_2d(x):
     return abs(x[0]) + abs(x[1])
 
 
@@ -25,21 +25,21 @@ class TestDispatch:
 
     def test_special_points_none_returns_approximation(self):
         obj = ChebyshevApproximation(
-            lambda x, _: x[0] ** 2, 1, [[-1, 1]], [11]
+            lambda x: x[0] ** 2, [[-1, 1]], [11]
         )
         assert type(obj) is ChebyshevApproximation
 
     def test_all_empty_special_points_returns_approximation(self):
         obj = ChebyshevApproximation(
-            lambda x, _: x[0] ** 2 + x[1] ** 2,
-            2, [[-1, 1], [-1, 1]], [11, 11],
+            lambda x: x[0] ** 2 + x[1] ** 2,
+            [[-1, 1], [-1, 1]], [11, 11],
             special_points=[[], []],
         )
         assert type(obj) is ChebyshevApproximation
 
     def test_kink_returns_spline(self):
         obj = ChebyshevApproximation(
-            _abs1d, 1, [[-1, 1]],
+            _abs1d, [[-1, 1]],
             n_nodes=[[11, 11]],
             special_points=[[0.0]],
         )
@@ -47,7 +47,7 @@ class TestDispatch:
 
     def test_kink_2d_one_dim_returns_spline(self):
         obj = ChebyshevApproximation(
-            _abs_sum_2d, 2, [[-1, 1], [-1, 1]],
+            _abs_sum_2d, [[-1, 1], [-1, 1]],
             n_nodes=[[11, 11], [13]],
             special_points=[[0.0], []],
         )
@@ -56,7 +56,7 @@ class TestDispatch:
 
     def test_kink_both_dims_returns_spline(self):
         obj = ChebyshevApproximation(
-            _abs_sum_2d, 2, [[-1, 1], [-1, 1]],
+            _abs_sum_2d, [[-1, 1], [-1, 1]],
             n_nodes=[[11, 11], [11, 11]],
             special_points=[[0.0], [0.0]],
         )
@@ -65,7 +65,7 @@ class TestDispatch:
 
     def test_dispatch_passes_error_threshold(self):
         obj = ChebyshevApproximation(
-            _abs1d, 1, [[-1, 1]],
+            _abs1d, [[-1, 1]],
             special_points=[[0.0]],
             error_threshold=1e-6,
         )
@@ -74,7 +74,7 @@ class TestDispatch:
 
     def test_dispatch_passes_max_n(self):
         obj = ChebyshevApproximation(
-            _abs1d, 1, [[-1, 1]],
+            _abs1d, [[-1, 1]],
             special_points=[[0.0]],
             error_threshold=1e-6,
             max_n=32,
@@ -85,7 +85,7 @@ class TestDispatch:
         # __init__ must accept special_points as a kwarg (via the
         # single-tensor path, Python calls __init__ with full kwargs).
         obj = ChebyshevApproximation(
-            lambda x, _: x[0], 1, [[-1, 1]], [11],
+            lambda x: x[0], [[-1, 1]], [11],
             special_points=None,
         )
         assert type(obj) is ChebyshevApproximation
@@ -97,7 +97,7 @@ class TestValidation:
     def test_length_mismatch_raises(self):
         with pytest.raises(ValueError, match="must have 2 entries"):
             ChebyshevApproximation(
-                _abs_sum_2d, 2, [[-1, 1], [-1, 1]],
+                _abs_sum_2d, [[-1, 1], [-1, 1]],
                 n_nodes=[[11, 11]],
                 special_points=[[0.0]],
             )
@@ -105,7 +105,7 @@ class TestValidation:
     def test_unsorted_points_raises(self):
         with pytest.raises(ValueError, match="must be sorted"):
             ChebyshevApproximation(
-                _abs1d, 1, [[-1, 1]],
+                _abs1d, [[-1, 1]],
                 n_nodes=[[11, 11, 11]],
                 special_points=[[0.5, -0.5]],
             )
@@ -113,7 +113,7 @@ class TestValidation:
     def test_point_on_boundary_raises(self):
         with pytest.raises(ValueError, match="not strictly inside"):
             ChebyshevApproximation(
-                _abs1d, 1, [[-1, 1]],
+                _abs1d, [[-1, 1]],
                 n_nodes=[[11, 11]],
                 special_points=[[1.0]],
             )
@@ -121,7 +121,7 @@ class TestValidation:
     def test_point_outside_domain_raises(self):
         with pytest.raises(ValueError, match="not strictly inside"):
             ChebyshevApproximation(
-                _abs1d, 1, [[-1, 1]],
+                _abs1d, [[-1, 1]],
                 n_nodes=[[11, 11]],
                 special_points=[[2.0]],
             )
@@ -129,7 +129,7 @@ class TestValidation:
     def test_coinciding_points_raises(self):
         with pytest.raises(ValueError, match=r"Knots for dimension 0 contain duplicates: \[0.3, 0.3\]"):
             ChebyshevApproximation(
-                _abs1d, 1, [[-1, 1]],
+                _abs1d, [[-1, 1]],
                 n_nodes=[[11, 11, 11]],
                 special_points=[[0.3, 0.3]],
             )
@@ -137,7 +137,7 @@ class TestValidation:
     def test_flat_n_nodes_with_special_points_raises(self):
         with pytest.raises(ValueError, match="nested"):
             ChebyshevApproximation(
-                _abs1d, 1, [[-1, 1]],
+                _abs1d, [[-1, 1]],
                 n_nodes=[11],
                 special_points=[[0.0]],
             )
@@ -145,7 +145,7 @@ class TestValidation:
     def test_wrong_nested_inner_length_raises(self):
         with pytest.raises(ValueError, match="must have 2 entries"):
             ChebyshevApproximation(
-                _abs1d, 1, [[-1, 1]],
+                _abs1d, [[-1, 1]],
                 n_nodes=[[11]],
                 special_points=[[0.0]],
             )
@@ -153,7 +153,7 @@ class TestValidation:
     def test_mixed_nested_and_flat_raises(self):
         with pytest.raises(ValueError, match="fully nested"):
             ChebyshevApproximation(
-                _abs_sum_2d, 2, [[-1, 1], [-1, 1]],
+                _abs_sum_2d, [[-1, 1], [-1, 1]],
                 n_nodes=[[11, 11], 13],
                 special_points=[[0.0], []],
             )
@@ -161,7 +161,7 @@ class TestValidation:
     def test_non_list_inner_raises(self):
         with pytest.raises(ValueError, match="must be a list/tuple"):
             ChebyshevApproximation(
-                _abs1d, 1, [[-1, 1]],
+                _abs1d, [[-1, 1]],
                 n_nodes=[[11, 11]],
                 special_points=[0.0],   # forgot inner list
             )
@@ -169,7 +169,7 @@ class TestValidation:
     def test_none_inner_raises(self):
         with pytest.raises(ValueError, match="must be a list/tuple"):
             ChebyshevApproximation(
-                _abs_sum_2d, 2, [[-1, 1], [-1, 1]],
+                _abs_sum_2d, [[-1, 1], [-1, 1]],
                 n_nodes=[11, 11],
                 special_points=[None, [0.0]],
             )
@@ -178,7 +178,7 @@ class TestValidation:
         # All-empty inner lists must still fail outer-length validation.
         with pytest.raises(ValueError, match="must have 2 entries"):
             ChebyshevApproximation(
-                _abs_sum_2d, 2, [[-1, 1], [-1, 1]],
+                _abs_sum_2d, [[-1, 1], [-1, 1]],
                 n_nodes=[11, 11],
                 special_points=[[], [], []],
             )
@@ -189,7 +189,7 @@ class TestAccuracy1D:
 
     def test_abs_kink_reaches_machine_precision(self):
         cheb = ChebyshevApproximation(
-            _abs1d, 1, [[-1, 1]],
+            _abs1d, [[-1, 1]],
             n_nodes=[[11, 11]],
             special_points=[[0.0]],
         )
@@ -202,7 +202,7 @@ class TestAccuracy1D:
     def test_abs_without_special_points_plateaus(self):
         # Control: abs(x) without a kink declaration — spectral methods
         # plateau at low-single-digit precision even with many nodes.
-        cheb = ChebyshevApproximation(_abs1d, 1, [[-1, 1]], [31])
+        cheb = ChebyshevApproximation(_abs1d, [[-1, 1]], [31])
         cheb.build(verbose=False)
         max_err = 0.0
         for x in np.linspace(-0.95, 0.95, 41):
@@ -210,10 +210,10 @@ class TestAccuracy1D:
         assert max_err > 1e-3
 
     def test_abs_value_kink_off_origin(self):
-        def f(x, _):
+        def f(x):
             return abs(x[0] - 0.3)
         cheb = ChebyshevApproximation(
-            f, 1, [[-1, 1]],
+            f, [[-1, 1]],
             n_nodes=[[11, 11]],
             special_points=[[0.3]],
         )
@@ -226,10 +226,10 @@ class TestAccuracy1D:
             )
 
     def test_multiple_kinks(self):
-        def f(x, _):
+        def f(x):
             return abs(x[0] + 0.5) + abs(x[0]) + abs(x[0] - 0.5)
         cheb = ChebyshevApproximation(
-            f, 1, [[-1, 1]],
+            f, [[-1, 1]],
             n_nodes=[[5, 5, 5, 5]],
             special_points=[[-0.5, 0.0, 0.5]],
         )
@@ -245,7 +245,7 @@ class TestAccuracy1D:
 
     def test_error_threshold_with_kink(self):
         cheb = ChebyshevApproximation(
-            _abs1d, 1, [[-1, 1]],
+            _abs1d, [[-1, 1]],
             special_points=[[0.0]],
             error_threshold=1e-10,
         )
@@ -256,10 +256,10 @@ class TestAccuracy1D:
 
 class TestAccuracy2D:
     def test_kink_one_dim_only(self):
-        def f(x, _):
+        def f(x):
             return abs(x[0]) * (1.0 + x[1] ** 2)
         cheb = ChebyshevApproximation(
-            f, 2, [[-1, 1], [-1, 1]],
+            f, [[-1, 1], [-1, 1]],
             n_nodes=[[9, 9], [11]],
             special_points=[[0.0], []],
         )
@@ -273,7 +273,7 @@ class TestAccuracy2D:
 
     def test_kink_both_dims(self):
         cheb = ChebyshevApproximation(
-            _abs_sum_2d, 2, [[-1, 1], [-1, 1]],
+            _abs_sum_2d, [[-1, 1], [-1, 1]],
             n_nodes=[[7, 7], [7, 7]],
             special_points=[[0.0], [0.0]],
         )
@@ -287,10 +287,10 @@ class TestAccuracy2D:
                 )
 
     def test_per_sub_interval_different_ns(self):
-        def f(x, _):
+        def f(x):
             return abs(x[0]) + x[1] ** 4
         cheb = ChebyshevApproximation(
-            f, 2, [[-1, 1], [-1, 1]],
+            f, [[-1, 1], [-1, 1]],
             n_nodes=[[7, 9], [11]],
             special_points=[[0.2], []],
         )
@@ -306,7 +306,7 @@ class TestCrossFeature:
 
     def test_save_load_roundtrip(self, tmp_path):
         cheb = ChebyshevApproximation(
-            _abs1d, 1, [[-1, 1]],
+            _abs1d, [[-1, 1]],
             n_nodes=[[11, 11]],
             special_points=[[0.0]],
         )
@@ -322,12 +322,12 @@ class TestCrossFeature:
 
     def test_algebra_with_sibling(self):
         a = ChebyshevApproximation(
-            _abs1d, 1, [[-1, 1]],
+            _abs1d, [[-1, 1]],
             n_nodes=[[11, 11]],
             special_points=[[0.0]],
         )
         b = ChebyshevApproximation(
-            lambda x, _: x[0] ** 2, 1, [[-1, 1]],
+            lambda x: x[0] ** 2, [[-1, 1]],
             n_nodes=[[11, 11]],
             special_points=[[0.0]],
         )
@@ -340,7 +340,7 @@ class TestCrossFeature:
 
     def test_integrate(self):
         cheb = ChebyshevApproximation(
-            _abs1d, 1, [[-1, 1]],
+            _abs1d, [[-1, 1]],
             n_nodes=[[11, 11]],
             special_points=[[0.0]],
         )
@@ -349,7 +349,7 @@ class TestCrossFeature:
 
     def test_extrude_slice_roundtrip(self):
         cheb = ChebyshevApproximation(
-            _abs1d, 1, [[-1, 1]],
+            _abs1d, [[-1, 1]],
             n_nodes=[[9, 9]],
             special_points=[[0.0]],
         )
@@ -369,7 +369,7 @@ class TestCrossFeature:
         # The kink is declared at x[0] = 0.3 and the function has its
         # kink there (so each piece is smooth).
         info = ChebyshevSpline.nodes(
-            2, [[-1, 1], [-1, 1]],
+            [[-1, 1], [-1, 1]],
             n_nodes=[7, 9],
             knots=[[0.3], []],
         )
@@ -379,7 +379,7 @@ class TestCrossFeature:
             vals = np.array([abs(p[0] - 0.3) + p[1] ** 2 for p in grid])
             piece_values.append(vals.reshape(piece["shape"]))
         sp = ChebyshevSpline.from_values(
-            piece_values, 2, [[-1, 1], [-1, 1]], [7, 9], [[0.3], []],
+            piece_values, [[-1, 1], [-1, 1]], [[0.3], []],
         )
         for x in [-0.4, 0.5]:
             for y in [-0.8, 0.1]:
@@ -392,14 +392,14 @@ class TestCrossFeature:
 class TestEdgeCases:
     def test_get_optimal_n1_no_special_points_works(self):
         n = ChebyshevApproximation.get_optimal_n1(
-            lambda x, _: math.sin(x[0]), (-1, 1), error_threshold=1e-6
+            lambda x: math.sin(x[0]), (-1, 1), error_threshold=1e-6
         )
         assert n >= 3
 
     def test_get_optimal_n1_rejects_special_points_kwarg(self):
         with pytest.raises(TypeError):
             ChebyshevApproximation.get_optimal_n1(
-                lambda x, _: abs(x[0]),
+                lambda x: abs(x[0]),
                 (-1, 1),
                 error_threshold=1e-6,
                 special_points=[[0.0]],
@@ -408,10 +408,10 @@ class TestEdgeCases:
     def test_many_kinks_one_dim(self):
         knots = [-0.6, -0.2, 0.1, 0.5]
         n_per_piece = [5] * (len(knots) + 1)
-        def f(x, _):
+        def f(x):
             return sum(abs(x[0] - k) for k in knots)
         cheb = ChebyshevApproximation(
-            f, 1, [[-1, 1]],
+            f, [[-1, 1]],
             n_nodes=[n_per_piece],
             special_points=[knots],
         )
@@ -422,12 +422,12 @@ class TestEdgeCases:
 
     def test_all_empty_special_points_behaves_like_single_tensor(self):
         a = ChebyshevApproximation(
-            lambda x, _: x[0] ** 2 + x[1] ** 2,
-            2, [[-1, 1], [-1, 1]], [11, 11],
+            lambda x: x[0] ** 2 + x[1] ** 2,
+            [[-1, 1], [-1, 1]], [11, 11],
         )
         b = ChebyshevApproximation(
-            lambda x, _: x[0] ** 2 + x[1] ** 2,
-            2, [[-1, 1], [-1, 1]], [11, 11],
+            lambda x: x[0] ** 2 + x[1] ** 2,
+            [[-1, 1], [-1, 1]], [11, 11],
             special_points=[[], []],
         )
         a.build(verbose=False)
@@ -438,12 +438,12 @@ class TestEdgeCases:
 
     def test_unbuilt_special_points_spline(self):
         cheb = ChebyshevApproximation(
-            _abs1d, 1, [[-1, 1]],
+            _abs1d, [[-1, 1]],
             n_nodes=[[11, 11]],
             special_points=[[0.0]],
         )
         assert type(cheb) is ChebyshevSpline
-        assert cheb._built is False
+        assert cheb.built is False
 
 
 class TestCoverageBranches:
@@ -456,7 +456,7 @@ class TestCoverageBranches:
         # ChebyshevSpline, which does the validation itself.
         with pytest.raises(ValueError, match="require error_threshold"):
             ChebyshevApproximation(
-                _abs1d, 1, [[-1, 1]],
+                _abs1d, [[-1, 1]],
                 n_nodes=[[None, 11]],
                 special_points=[[0.0]],
             )
@@ -464,14 +464,14 @@ class TestCoverageBranches:
     def test_build_without_function_raises(self):
         # from_values() produces a spline with self.function = None.  Calling
         # .build() on that must raise RuntimeError (spline.py ~L227).
-        grids = ChebyshevSpline.nodes(1, [[-1, 1]], n_nodes=[11], knots=[[0.0]])
+        grids = ChebyshevSpline.nodes([[-1, 1]], n_nodes=[11], knots=[[0.0]])
         piece_values = []
         for pd in grids['pieces']:
             pts = pd['full_grid']
             vals = np.array([abs(p[0]) for p in pts]).reshape((11,))
             piece_values.append(vals)
         sp = ChebyshevSpline.from_values(
-            piece_values, 1, [[-1, 1]], n_nodes=[11], knots=[[0.0]]
+            piece_values, [[-1, 1]], knots=[[0.0]]
         )
         with pytest.raises(RuntimeError, match="no function assigned"):
             sp.build(verbose=False)
@@ -480,7 +480,7 @@ class TestCoverageBranches:
         # Verbose build with nested form + auto-N entries exercises the
         # nested has_auto branch (spline.py ~L239).
         cheb = ChebyshevApproximation(
-            _abs1d, 1, [[-1, 1]],
+            _abs1d, [[-1, 1]],
             n_nodes=[[None, None]],
             special_points=[[0.0]],
             error_threshold=1e-6,
@@ -493,26 +493,25 @@ class TestCoverageBranches:
         # Unbuilt nested-form spline with all concrete Ns exercises the
         # product-over-pieces branch (spline.py ~L558-559).
         cheb = ChebyshevApproximation(
-            _abs1d, 1, [[-1, 1]],
+            _abs1d, [[-1, 1]],
             n_nodes=[[11, 13]],
             special_points=[[0.0]],
         )
-        assert cheb._built is False
+        assert cheb.built is False
         # 11 + 13 = 24 evaluations across the two disjoint pieces.
         assert cheb.total_build_evals == 24
 
-    def test_nodes_rejects_nested_n_nodes(self):
-        # nodes()/from_values() accept only flat n_nodes; nested form must
-        # raise NotImplementedError pointing at the user guide (spline.py).
-        with pytest.raises(NotImplementedError, match="special-points.md"):
-            ChebyshevSpline.nodes(
-                1, [[-1, 1]], n_nodes=[[11, 13]], knots=[[0.0]]
-            )
-
-    def test_from_values_rejects_nested_n_nodes(self):
-        dummy_piece_values = [np.zeros((11,)), np.zeros((13,))]
-        with pytest.raises(NotImplementedError, match="special-points.md"):
-            ChebyshevSpline.from_values(
-                dummy_piece_values, 1, [[-1, 1]],
-                n_nodes=[[11, 13]], knots=[[0.0]],
-            )
+    @pytest.mark.parametrize("n_nodes", [[[11, 13], [4, 5]], [[11, 13], [4, 4]], [[6, 6], [4, 4]]])
+    def test_nodes_and_from_values_accept_nested_n_nodes(self, n_nodes):
+        domain, knots = [[-1, 1], [-1, 1]], [[0.0], [0.5]]
+        built = ChebyshevSpline(_abs_sum_2d, domain, n_nodes, knots)
+        built.build(verbose=False)
+        info = ChebyshevSpline.nodes(domain, n_nodes, knots)
+        values = [
+            np.reshape([_abs_sum_2d(p) for p in piece["full_grid"]], piece["shape"])
+            for piece in info["pieces"]
+        ]
+        loaded = ChebyshevSpline.from_values(values, domain, knots)
+        for a, b in zip(built._pieces, loaded._pieces, strict=True):
+            assert np.array_equal(a.tensor_values, b.tensor_values)
+        assert loaded.n_nodes == ([6, 4] if n_nodes[0] == [6, 6] else n_nodes)

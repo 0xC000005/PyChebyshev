@@ -227,13 +227,7 @@ def write_approx(f: BinaryIO, cheb) -> None:
     """Write a built ``ChebyshevApproximation`` to a binary stream.
 
     Raises RuntimeError if the interpolant has not been built.
-    Raises NotImplementedError if ``additional_data`` is set (use pickle instead).
     """
-    if getattr(cheb, "additional_data", None) is not None:
-        raise NotImplementedError(
-            "binary format cannot store additional_data; "
-            "pass format='pickle' or set additional_data=None before saving"
-        )
     if cheb.tensor_values is None:
         raise RuntimeError("Cannot save an unbuilt ChebyshevApproximation")
 
@@ -291,12 +285,7 @@ def read_approx(f: BinaryIO):
     flat_vals = _read_f64_array(f, count=total)
     tensor_values = flat_vals.reshape(tuple(n_nodes), order="C")
 
-    return ChebyshevApproximation.from_values(
-        tensor_values=tensor_values,
-        num_dimensions=d,
-        domain=domain,
-        n_nodes=n_nodes,
-    )
+    return ChebyshevApproximation.from_values(tensor_values, domain)
 
 
 # --- ChebyshevSpline -----------------------------------------------------
@@ -311,12 +300,6 @@ def write_spline(f: BinaryIO, spline) -> None:
     """
     if any(p is None for p in spline._pieces):
         raise RuntimeError("Cannot save an unbuilt ChebyshevSpline")
-
-    if getattr(spline, "additional_data", None) is not None:
-        raise NotImplementedError(
-            "binary format cannot store additional_data; "
-            "pass format='pickle' or set additional_data=None before saving"
-        )
 
     from pychebyshev.spline import _is_nested_n_nodes
     counts = {tuple(p.n_nodes) for p in spline._pieces}
@@ -431,10 +414,4 @@ def read_spline(f: BinaryIO):
         flat = _read_f64_array(f, count=per_piece_floats)
         piece_values.append(flat.reshape(tuple(n_nodes), order="C"))
 
-    return ChebyshevSpline.from_values(
-        piece_values=piece_values,
-        num_dimensions=d,
-        domain=domain,
-        n_nodes=n_nodes,
-        knots=knots,
-    )
+    return ChebyshevSpline.from_values(piece_values, domain, knots)

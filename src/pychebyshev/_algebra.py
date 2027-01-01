@@ -29,7 +29,7 @@ def _check_compatible(a, b) -> None:
 
     Both operands must:
     - be the same type
-    - be built (tensor_values is not None, or _built is True)
+    - be built
     - have the same num_dimensions, domain, n_nodes, max_derivative_order
     """
     if type(a) is not type(b):
@@ -38,13 +38,9 @@ def _check_compatible(a, b) -> None:
             f"operands must be the same type."
         )
 
-    # Check both are built -- ChebyshevApproximation uses tensor_values,
-    # ChebyshevSpline and ChebyshevSlider use _built flag
-    a_built = (getattr(a, 'tensor_values', None) is not None) or getattr(a, '_built', False)
-    b_built = (getattr(b, 'tensor_values', None) is not None) or getattr(b, '_built', False)
-    if not a_built:
+    if not a.built:
         raise RuntimeError("Left operand is not built. Call build() first.")
-    if not b_built:
+    if not b.built:
         raise RuntimeError("Right operand is not built. Call build() first.")
 
     if a.num_dimensions != b.num_dimensions:

@@ -45,15 +45,14 @@ This restores exponential convergence per piece. MoCaX calls these
 ```python
 from pychebyshev import ChebyshevApproximation
 
-def f(x, _):
+def f(x):
     return abs(x[0])
 
 cheb = ChebyshevApproximation(
-    f, 1, [[-1, 1]],
+    f, [[-1, 1]],
     n_nodes=[[11, 11]],           # per-piece Ns: 11 nodes each side
     special_points=[[0.0]],       # kink at origin
-)
-cheb.build()
+).build()
 ```
 
 - `special_points: list[list[float]] | None = None` -- one inner list
@@ -73,8 +72,7 @@ cheb.build()
 Without special points, the error falls slowly, as \(O(1/n)\):
 
 ```python
-cheb = ChebyshevApproximation(lambda x, _: abs(x[0]), 1, [[-1, 1]], [31])
-cheb.build()
+cheb = ChebyshevApproximation(lambda x: abs(x[0]), [[-1, 1]], [31]).build()
 # max |cheb.eval(x) - |x||  ~  0.02 across [-1, 1]
 ```
 
@@ -82,11 +80,10 @@ With special points, each linear piece is interpolated exactly:
 
 ```python
 cheb = ChebyshevApproximation(
-    lambda x, _: abs(x[0]), 1, [[-1, 1]],
+    lambda x: abs(x[0]), [[-1, 1]],
     n_nodes=[[11, 11]],
     special_points=[[0.0]],
-)
-cheb.build()
+).build()
 # max error  ~  1e-14
 ```
 
@@ -96,16 +93,15 @@ A down-and-out call pays $\max(S - K, 0)$ only if $S$ is above the barrier $B$. 
 $K = 100$, the payoff jumps from 0 to 10 at the barrier:
 
 ```python
-def barrier_call(x, _):
+def barrier_call(x):
     S, K, B = x[0], 100.0, 110.0
     return max(S - K, 0.0) if S > B else 0.0
 
 cheb = ChebyshevApproximation(
-    barrier_call, 1, [[90.0, 150.0]],
+    barrier_call, [[90.0, 150.0]],
     n_nodes=[[7, 7]],
     special_points=[[110.0]],
-)
-cheb.build()
+).build()
 ```
 
 The payoff is zero below the barrier and a straight line above it, so both pieces are exact.
@@ -119,11 +115,10 @@ Combine special points with error-driven construction:
 import math
 
 cheb = ChebyshevApproximation(
-    lambda x, _: math.exp(abs(x[0])), 1, [[-1, 1]],
+    lambda x: math.exp(abs(x[0])), [[-1, 1]],
     special_points=[[0.0]],
     error_threshold=1e-8,
-)
-cheb.build()
+).build()
 ```
 
 Each piece runs its own doubling loop until its DCT last-coefficient
@@ -142,36 +137,25 @@ derivative is infinite at 0, so both pieces stop at 64 nodes with a warning.
 ```python
 from pychebyshev import ChebyshevSpline
 
-sp = ChebyshevSpline(f, 1, [[-1, 1]], n_nodes=[[11, 11]], knots=[[0.0]])
+sp = ChebyshevSpline(f, [[-1, 1]], n_nodes=[[11, 11]], knots=[[0.0]])
 ```
 
 `special_points` on the main constructor is an alias for `knots` on the
 spline -- choose whichever reads better at your call site.
 
-## Current limitation: `nodes()` / `from_values()` + nested Ns
+## Values computed elsewhere
 
-`ChebyshevSpline.nodes()` and `ChebyshevSpline.from_values()` (the
-"precompute values, then build" workflow introduced in v0.10) accept
-`knots` but **not** per-sub-interval nested `n_nodes` -- they require a
-single flat `n_nodes` shared across all pieces in a dim. If you need
-per-sub-interval Ns via that workflow, build via the `__init__` path
-instead:
+`ChebyshevSpline.nodes()` takes the same nested counts, and `from_values()` reads them from
+the shapes of the values:
 
 ```python
-# Works: per-sub-interval Ns via __init__
-cheb = ChebyshevApproximation(
-    f, 1, [[-1, 1]], n_nodes=[[11, 15]], special_points=[[0.0]]
-)
-
-# Not yet supported: per-sub-interval Ns via nodes() + from_values()
-# Nested n_nodes here raises NotImplementedError with a link back to
-# this page.
-# grids = ChebyshevSpline.nodes(1, [[-1, 1]], n_nodes=[[11, 15]], knots=[[0.0]])
-# ChebyshevSpline.from_values(..., n_nodes=[[11, 15]], ...)
+grid = ChebyshevSpline.nodes([[-1, 1]], n_nodes=[[11, 15]], knots=[[0.0]])
+values = [abs(piece["full_grid"][:, 0]) for piece in grid["pieces"]]
+sp = ChebyshevSpline.from_values(values, [[-1, 1]], knots=[[0.0]])
+sp.eval([0.3])  # 0.3
 ```
 
-Extending the precompute workflow to nested Ns is tracked for a future
-release.
+See [Pre-computed Values](from-values.md).
 
 ## See Also
 

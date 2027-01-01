@@ -32,21 +32,20 @@ uv run mkdocs build --strict # Verify docs build
 
 The installable package. Public classes: `ChebyshevApproximation`, `ChebyshevSpline`, `ChebyshevSlider`, and `ChebyshevTT`. Arithmetic operators (`+`, `-`, `*`, `/`) enable algebraic combination of interpolants sharing the same grid. `extrude()` and `slice()` enable dimension manipulation for combining interpolants across different risk-factor sets. `integrate()`, `roots()`, `minimize()`, `maximize()` provide spectral calculus operations. `nodes()` and `from_values()` enable a "nodes first, values later" workflow for HPC/distributed evaluation.
 
-- **`barycentric.py`** — Core implementation. `ChebyshevApproximation` class with `build()`, `eval()`, `vectorized_eval()`, `vectorized_eval_multi()`, `integrate()`, `roots()`, `minimize()`, `maximize()`, `nodes()`, `from_values()`. Key insight: barycentric weights depend only on node positions (not function values), enabling full pre-computation. `vectorized_eval()` uses a reshape trick to route N-D tensor contractions through BLAS GEMV (~0.065ms/query). `vectorized_eval_multi()` shares barycentric weight computation across price + derivatives (~0.29ms for 6 outputs).
+- **`barycentric.py`** — Core implementation. `ChebyshevApproximation` class with `build()`, `integrate()`, `roots()`, `minimize()`, `maximize()`, `nodes()`, `from_values()`. The private base class `_Interpolant` holds what all four classes share: `eval()`, `eval_batch()`, `eval_multi()`, `get_derivative_id()`, `descriptor`, `built`, `num_dimensions`, the point and order checks, and pickling. Each class supplies `_evaluate()` and `_evaluate_batch()`. Key insight: barycentric weights depend only on node positions (not function values), enabling full pre-computation. `eval()` uses a reshape trick to route N-D tensor contractions through BLAS GEMV (~0.065ms/query). `eval_multi()` shares barycentric weight computation across price + derivatives (~0.29ms for 6 outputs).
 - **`spline.py`** — `ChebyshevSpline` class for piecewise Chebyshev interpolation with user-specified knots at singularities. Partitions the domain into sub-intervals and builds an independent `ChebyshevApproximation` on each piece. Restores spectral convergence for functions with kinks or discontinuities. Supports `integrate()`, `roots()`, `minimize()`, `maximize()`, `nodes()`, `from_values()` across pieces.
 - **`slider.py`** — `ChebyshevSlider` class for high-dimensional approximation via the Sliding Technique.
-- **`tensor_train.py`** — `ChebyshevTT` class for Tensor Train Chebyshev interpolation. TT-Cross builds from O(d·n·r²) evaluations with maxvol pivoting, eval caching, and SVD-based adaptive rank. Vectorized batch eval via numpy einsum. FD derivatives. v0.13 adds `method='als'` rank-adaptive ALS build, `run_completion()` to refine any built TT at fixed rank, `inner_product()` exact TT contraction, and in-place `orth_left`/`orth_right` canonicalization sweeps.
+- **`tensor_train.py`** — `ChebyshevTT` class for Tensor Train Chebyshev interpolation. TT-Cross builds from O(d·n·r²) evaluations with maxvol pivoting, eval caching, and SVD-based adaptive rank. Vectorized batch eval via numpy einsum. Analytical derivatives. v0.13 adds `inner_product()` exact TT contraction, and in-place `orth_left`/`orth_right` canonicalization sweeps.
 - **`_algebra.py`** — Shared helpers for Chebyshev arithmetic operators (compatibility validation, operator dispatch).
 - **`_extrude_slice.py`** — Shared helpers for extrusion and slicing (parameter validation, tensor manipulation, barycentric contraction).
 - **`_calculus.py`** — Shared helpers for Chebyshev calculus (Fejér-1 quadrature weights via DCT-III, sub-interval quadrature weights via Chebyshev antiderivatives, companion-matrix rootfinding, 1-D optimization). References: Waldvogel (2006), Trefethen (2013).
 - **`_binary.py`** — Private. `.pcb` portable binary serialization (v0.14). Reading/writing for `ChebyshevApproximation` and `ChebyshevSpline`. Stdlib `struct` + NumPy only.
 - **`_version.py`** — Single source of truth for version string.
-- v0.15 adds `additional_data=` ctor kwarg, `set_descriptor`/`get_descriptor`,
-  `is_construction_finished`/`get_constructor_type`/`get_used_ns`, and the
-  `get_derivative_id` integer registry + `eval(..., derivative_id=...)` (the
-  last one excluding `ChebyshevTT`).
-- v0.16 adds `clone()`, instance getters (`get_max_derivative_order`,
-  `get_error_threshold`, `get_special_points`, `get_evaluation_points`,
+- The user's function takes the point only. Other data is bound with a closure or
+  `functools.partial`. The number of dimensions is the length of `domain`.
+- v0.15 adds `descriptor`, `get_constructor_type`, `get_used_ns` (spline only) and the
+  `get_derivative_id` integer registry + `eval(..., derivative_id=...)`.
+- v0.16 adds `clone()`, instance getters (`get_special_points`, `get_evaluation_points`,
   `get_num_evaluation_points`), `peek_format_version()` static,
   `is_dimensionality_allowed()` static, `defer_build=True` +
   `set_original_function_values()`, and optional `Domain`/`Ns`/`SpecialPoints`
@@ -80,8 +79,7 @@ The installable package. Public classes: `ChebyshevApproximation`, `ChebyshevSpl
   `roots/minimize/maximize` validate against user-frame domain;
   `inner_product` raises on mismatched `_dim_order`; `get_evaluation_points`
   returns user-frame columns; `eval_multi` no longer mutates `_dim_order`.
-  Perf: vectorized `_optimize_1d` and `vectorized_eval_batch` derivative
-  hoist. Adds `ChebyshevTT.sobol_indices()` parity (native TT contraction).
+  Perf: vectorized `_optimize_1d` and batch derivative hoist. Adds `ChebyshevTT.sobol_indices()` parity (native TT contraction).
 
 ### Tests (`tests/`)
 
@@ -89,7 +87,7 @@ The installable package. Public classes: `ChebyshevApproximation`, `ChebyshevSpl
 - `test_barycentric.py` — 48 tests: accuracy, derivatives, eval method consistency, node coincidence, error estimation, build-required guard.
 - `test_slider.py` — 40 tests: additive/coupled functions, 5D, cross-group derivatives, error estimation, serialization.
 - `test_spline.py` — 55 tests: construction validation, 1D/2D accuracy, batch eval, derivatives, knot boundary checks, multiple knots, error estimation, serialization.
-- `test_tensor_train.py` — 71 tests: TT-Cross/TT-SVD accuracy, batch eval, FD derivatives, rank control, serialization, error estimation, plus v0.13 classes: `TestOrthogonalization` (8), `TestInnerProduct` (7), `TestALSInternals` (3), `TestALS` (7), `TestCompletion` (7), `TestCrossFeatureALS` (4).
+- `test_tensor_train.py` — 71 tests: TT-Cross/TT-SVD accuracy, batch eval, derivatives, rank control, serialization, error estimation, orthogonalization, inner product.
 - `test_algebra.py` — 77 tests: arithmetic operators for ChebyshevApproximation, ChebyshevSpline, and ChebyshevSlider; batch/multi eval; compatibility error handling; portfolio use cases.
 - `test_extrude_slice.py` — 63 tests: extrusion and slicing for ChebyshevApproximation, ChebyshevSpline, and ChebyshevSlider; round-trip identity; derivatives; serialization; portfolio via extrude+algebra; edge cases (min nodes, boundary slicing, batch/multi eval, error estimates).
 - `test_calculus.py` — 74 tests: integration (full-domain and sub-interval), rootfinding, and optimization for ChebyshevApproximation and ChebyshevSpline; 1-D and multi-D; partial integration; spline piece merging and overlap clipping; edge cases.
@@ -97,13 +95,12 @@ The installable package. Public classes: `ChebyshevApproximation`, `ChebyshevSpl
 - `test_special_points.py` — 37 tests: `ChebyshevApproximation.__new__` dispatch to `ChebyshevSpline` when `special_points` declares any kink (option A, precedent `pathlib.Path`); validation of special_points shape + nested `n_nodes`; 1D/2D correctness (abs kink recovery to machine precision; plateau control); cross-feature (save/load, algebra, integrate, extrude/slice, from_values); edge cases.
 - `test_error_threshold.py` — 37 tests: v0.11 auto-N doubling loop, max_n cap, get_optimal_n1, semi-auto mixed-N paths, verbose prints, spline per-piece doubling.
 - `test_binary_format.py` — 76 tests: low-level helpers, header parsing, format detection, ChebyshevApproximation round-trip (incl. n=1 dim), ChebyshevSpline round-trip, save/load integration with `format=` kwarg + autodetect, golden vectors, corruption rejection, cross-feature (from_values, algebra, extrude, slice, 5D BS, min n_nodes).
-- `test_ergonomics.py` — ~30 tests: descriptor, additional_data threading +
-  binary rejection, derivative_id registry on Approximation/Spline/Slider,
-  introspection trio (`is_construction_finished`, `get_constructor_type`,
-  `get_used_ns`).
+- `test_evaluation.py` — `eval()`, `eval_batch()` and `eval_multi()` on all four classes: batches
+  against single points, derivative ids, flat batches, and trains after `reorder()`.
+- `test_ergonomics.py` — descriptor, derivative_id registry, introspection (`built`,
+  `get_constructor_type`, `get_used_ns`).
 - `test_v016_polish.py` — ~74 tests: clone() on all four classes, instance getters
-  (`get_max_derivative_order`, `get_error_threshold`, `get_special_points`,
-  `get_evaluation_points`, `get_num_evaluation_points`), `peek_format_version`,
+  (`get_special_points`, `get_evaluation_points`, `get_num_evaluation_points`), `peek_format_version`,
   `is_dimensionality_allowed`, `defer_build` + `set_original_function_values`,
   `Domain`/`Ns`/`SpecialPoints` typed helpers.
 - `test_calculus_completion.py` — ~106 tests: `ChebyshevSlider.integrate/roots/minimize/maximize`,

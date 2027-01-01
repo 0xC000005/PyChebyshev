@@ -49,30 +49,6 @@ def _compute_fejer1_weights(n: int) -> np.ndarray:
     return weights_desc[::-1].copy()
 
 
-def _integrate_tensor_along_dim(tensor: np.ndarray, dim: int,
-                                n: int, scale: float) -> np.ndarray:
-    """Contract *tensor* along axis *dim* using Fejér-1 quadrature weights.
-
-    Parameters
-    ----------
-    tensor : ndarray
-        Multi-dimensional array of function values.
-    dim : int
-        Axis to integrate out.
-    n : int
-        Number of nodes along *dim* (used to compute weights).
-    scale : float
-        Domain half-width ``(b - a) / 2`` for that dimension.
-
-    Returns
-    -------
-    ndarray
-        Tensor with *dim* removed.
-    """
-    weights = _compute_fejer1_weights(n)
-    return np.tensordot(tensor, weights * scale, axes=([dim], [0]))
-
-
 def _compute_sub_interval_weights(n: int, t_lo: float,
                                    t_hi: float) -> np.ndarray:
     """Compute quadrature weights for a sub-interval ``[t_lo, t_hi] ⊂ [-1, 1]``.
@@ -134,15 +110,22 @@ def _compute_sub_interval_weights(n: int, t_lo: float,
 
 
 def _integration_dims(dims, count):
-    """Keep the first occurrence of each axis so bounds stay in caller order."""
+    """Return dims as a list. Each dimension may appear once, and not all of them."""
     if dims is None:
         return list(range(count))
-    if isinstance(dims, int):
-        return [dims]
-    return list(dict.fromkeys(dims))
+    dims = [dims] if isinstance(dims, int) else list(dims)
+    for i, dim in enumerate(dims):
+        if dim in dims[:i]:
+            raise ValueError(f"dim {dim} is given more than once")
+    if set(dims) >= set(range(count)):
+        raise ValueError(
+            "dims holds every dimension. For the number, call integrate() or "
+            "integrate(bounds=...) without dims."
+        )
+    return dims
 
 
-def _normalize_bounds(dims, bounds, domain, dim_labels=None):
+def _normalize_bounds(dims, bounds, domain):
     """Normalize and validate the *bounds* parameter for ``integrate()``.
 
     Parameters
@@ -153,12 +136,6 @@ def _normalize_bounds(dims, bounds, domain, dim_labels=None):
         User-provided bounds specification.
     domain : list
         Per-dimension ``[lo, hi]`` bounds.
-    dim_labels : list of int or None
-        Optional override for dim labels used in error messages. When
-        ``None`` (default), error messages use the corresponding entry
-        from ``dims``. When provided, ``dim_labels[i]`` is used instead
-        of ``dims[i]`` so callers can present user-frame indices when
-        ``dims`` is in storage frame.
 
     Returns
     -------
@@ -183,20 +160,18 @@ def _normalize_bounds(dims, bounds, domain, dim_labels=None):
         )
 
     result = []
-    for i, bd in enumerate(bounds):
+    for d, bd in zip(dims, bounds, strict=True):
         if bd is None:
             result.append(None)
             continue
         lo, hi = bd
-        label = dim_labels[i] if dim_labels is not None else dims[i]
         if not lo <= hi:
-            raise ValueError(f"bounds ({lo}, {hi}) must satisfy lo <= hi for dim {label}")
-        d = dims[i]
+            raise ValueError(f"bounds ({lo}, {hi}) must satisfy lo <= hi for dim {d}")
         dom_lo, dom_hi = domain[d]
         if lo < dom_lo - 1e-14 or hi > dom_hi + 1e-14:
             raise ValueError(
                 f"bounds ({lo}, {hi}) outside domain [{dom_lo}, {dom_hi}] "
-                f"for dim {label}"
+                f"for dim {d}"
             )
         lo = max(lo, dom_lo)
         hi = min(hi, dom_hi)

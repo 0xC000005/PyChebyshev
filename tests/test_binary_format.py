@@ -167,8 +167,7 @@ class TestApproxWriteRead:
     def _make_simple_approx():
         from pychebyshev import ChebyshevApproximation
         cheb = ChebyshevApproximation(
-            function=lambda pt, _: pt[0] + pt[1],
-            num_dimensions=2,
+            function=lambda pt: pt[0] + pt[1],
             domain=[(-1.0, 1.0), (-1.0, 1.0)],
             n_nodes=[3, 3],
         )
@@ -268,13 +267,12 @@ class TestApproxWriteRead:
         """A 1-node dim is valid (constant in that dim) — must round-trip."""
         from pychebyshev import ChebyshevApproximation
         info = ChebyshevApproximation.nodes(
-            num_dimensions=2, domain=[(0.0, 1.0), (-1.0, 1.0)], n_nodes=[3, 1],
+            domain=[(0.0, 1.0), (-1.0, 1.0)], n_nodes=[3, 1],
         )
         grid = info["full_grid"]
         vals = (grid[:, 0] ** 2).reshape(info["shape"])
         cheb = ChebyshevApproximation.from_values(
-            vals, num_dimensions=2,
-            domain=[(0.0, 1.0), (-1.0, 1.0)], n_nodes=[3, 1],
+            vals, domain=[(0.0, 1.0), (-1.0, 1.0)],
         )
         buf = io.BytesIO()
         _binary.write_approx(buf, cheb)
@@ -289,8 +287,7 @@ class TestSplineWriteRead:
     def _make_simple_spline():
         from pychebyshev import ChebyshevSpline
         s = ChebyshevSpline(
-            function=lambda pt, _: abs(pt[0]),
-            num_dimensions=1,
+            function=lambda pt: abs(pt[0]),
             domain=[(-1.0, 1.0)],
             n_nodes=[3],
             knots=[[0.0]],
@@ -339,8 +336,7 @@ class TestSplineWriteRead:
     def test_2d_spline_round_trip(self):
         from pychebyshev import ChebyshevSpline
         s = ChebyshevSpline(
-            function=lambda pt, _: abs(pt[0]) + abs(pt[1]),
-            num_dimensions=2,
+            function=lambda pt: abs(pt[0]) + abs(pt[1]),
             domain=[(-1.0, 1.0), (-1.0, 1.0)],
             n_nodes=[5, 5],
             knots=[[0.0], [0.0]],
@@ -356,8 +352,7 @@ class TestSplineWriteRead:
     def test_write_spline_rejects_nested_n_nodes(self):
         from pychebyshev import ChebyshevSpline
         s = ChebyshevSpline(
-            function=lambda pt, _: abs(pt[0]),
-            num_dimensions=1,
+            function=lambda pt: abs(pt[0]),
             domain=[(-1.0, 1.0)],
             n_nodes=[[3, 5]],   # nested per-piece
             knots=[[0.0]],
@@ -397,8 +392,7 @@ class TestApproxSaveLoadIntegration:
     def _make():
         from pychebyshev import ChebyshevApproximation
         cheb = ChebyshevApproximation(
-            function=lambda pt, _: pt[0] + pt[1],
-            num_dimensions=2,
+            function=lambda pt: pt[0] + pt[1],
             domain=[(-1.0, 1.0), (-1.0, 1.0)],
             n_nodes=[3, 3],
         )
@@ -449,8 +443,7 @@ class TestApproxSaveLoadIntegration:
     def test_save_binary_unbuilt_raises(self, tmp_path):
         from pychebyshev import ChebyshevApproximation
         cheb = ChebyshevApproximation(
-            function=lambda pt, _: pt[0],
-            num_dimensions=1,
+            function=lambda pt: pt[0],
             domain=[(0.0, 1.0)],
             n_nodes=[3],
         )
@@ -474,8 +467,7 @@ class TestApproxSaveLoadIntegration:
         format does not store"."""
         from pychebyshev import ChebyshevApproximation
         cheb = ChebyshevApproximation(
-            function=lambda pt, _: pt[0] + pt[1],
-            num_dimensions=2,
+            function=lambda pt: pt[0] + pt[1],
             domain=[(-1.0, 1.0), (-1.0, 1.0)],
             n_nodes=[3, 3],
             max_derivative_order=4,
@@ -501,8 +493,7 @@ class TestSplineSaveLoadIntegration:
     def _make():
         from pychebyshev import ChebyshevSpline
         s = ChebyshevSpline(
-            function=lambda pt, _: abs(pt[0]),
-            num_dimensions=1,
+            function=lambda pt: abs(pt[0]),
             domain=[(-1.0, 1.0)],
             n_nodes=[3],
             knots=[[0.0]],
@@ -548,8 +539,7 @@ class TestSplineSaveLoadIntegration:
     def test_save_binary_nested_n_nodes_raises(self, tmp_path):
         from pychebyshev import ChebyshevSpline
         s = ChebyshevSpline(
-            function=lambda pt, _: abs(pt[0]),
-            num_dimensions=1,
+            function=lambda pt: abs(pt[0]),
             domain=[(-1.0, 1.0)],
             n_nodes=[[3, 5]],   # nested
             knots=[[0.0]],
@@ -566,8 +556,7 @@ class TestGoldenVectors:
         """f(x,y) = x+y on [-1,1]², n=[3,3] -> exactly 128 bytes."""
         from pychebyshev import ChebyshevApproximation
         cheb = ChebyshevApproximation(
-            function=lambda pt, _: pt[0] + pt[1],
-            num_dimensions=2,
+            function=lambda pt: pt[0] + pt[1],
             domain=[(-1.0, 1.0), (-1.0, 1.0)],
             n_nodes=[3, 3],
         )
@@ -602,8 +591,7 @@ class TestGoldenVectors:
         """Bytes -> object -> bytes must be identical."""
         from pychebyshev import ChebyshevApproximation
         cheb = ChebyshevApproximation(
-            function=lambda pt, _: pt[0] + pt[1],
-            num_dimensions=2,
+            function=lambda pt: pt[0] + pt[1],
             domain=[(-1.0, 1.0), (-1.0, 1.0)],
             n_nodes=[3, 3],
         )
@@ -623,8 +611,7 @@ class TestGoldenVectors:
         """|x| on [-1,1] with knots=[[0.0]], n=[3] -> exactly 100 bytes."""
         from pychebyshev import ChebyshevSpline
         s = ChebyshevSpline(
-            function=lambda pt, _: abs(pt[0]),
-            num_dimensions=1,
+            function=lambda pt: abs(pt[0]),
             domain=[(-1.0, 1.0)],
             n_nodes=[3],
             knots=[[0.0]],
@@ -651,8 +638,7 @@ class TestGoldenVectors:
     def test_spline_round_trip_from_exact_bytes(self):
         from pychebyshev import ChebyshevSpline
         s = ChebyshevSpline(
-            function=lambda pt, _: abs(pt[0]),
-            num_dimensions=1,
+            function=lambda pt: abs(pt[0]),
             domain=[(-1.0, 1.0)],
             n_nodes=[3],
             knots=[[0.0]],
@@ -677,8 +663,7 @@ class TestCorruption:
     def _make_approx_bytes():
         from pychebyshev import ChebyshevApproximation
         cheb = ChebyshevApproximation(
-            function=lambda pt, _: pt[0] + pt[1],
-            num_dimensions=2,
+            function=lambda pt: pt[0] + pt[1],
             domain=[(-1.0, 1.0), (-1.0, 1.0)],
             n_nodes=[3, 3],
         )
@@ -787,8 +772,7 @@ class TestCorruption:
     def test_unknown_format_kwarg_raises(self, tmp_path):
         from pychebyshev import ChebyshevApproximation
         cheb = ChebyshevApproximation(
-            function=lambda pt, _: pt[0],
-            num_dimensions=1,
+            function=lambda pt: pt[0],
             domain=[(0.0, 1.0)],
             n_nodes=[3],
         )
@@ -799,8 +783,7 @@ class TestCorruption:
     def test_unbuilt_save_binary_raises(self, tmp_path):
         from pychebyshev import ChebyshevApproximation
         cheb = ChebyshevApproximation(
-            function=lambda pt, _: pt[0],
-            num_dimensions=1,
+            function=lambda pt: pt[0],
             domain=[(0.0, 1.0)],
             n_nodes=[3],
         )
@@ -814,16 +797,13 @@ class TestCrossFeature:
     def test_from_values_built_round_trips(self, tmp_path):
         from pychebyshev import ChebyshevApproximation
         info = ChebyshevApproximation.nodes(
-            num_dimensions=2,
             domain=[(0.0, 1.0), (0.0, 1.0)],
             n_nodes=[5, 5],
         )
         grid = info["full_grid"]
         vals = (grid[:, 0] * grid[:, 1]).reshape(info["shape"])
         cheb = ChebyshevApproximation.from_values(
-            vals, num_dimensions=2,
-            domain=[(0.0, 1.0), (0.0, 1.0)],
-            n_nodes=[5, 5],
+            vals, domain=[(0.0, 1.0), (0.0, 1.0)],
         )
         path = tmp_path / "fv.pcb"
         cheb.save(path, format="binary")
@@ -835,13 +815,13 @@ class TestCrossFeature:
     def test_algebra_derived_round_trips(self, tmp_path):
         from pychebyshev import ChebyshevApproximation
         f = ChebyshevApproximation(
-            function=lambda pt, _: pt[0],
-            num_dimensions=1, domain=[(-1.0, 1.0)], n_nodes=[5],
+            function=lambda pt: pt[0],
+            domain=[(-1.0, 1.0)], n_nodes=[5],
         )
         f.build(verbose=False)
         g = ChebyshevApproximation(
-            function=lambda pt, _: pt[0]**2,
-            num_dimensions=1, domain=[(-1.0, 1.0)], n_nodes=[5],
+            function=lambda pt: pt[0]**2,
+            domain=[(-1.0, 1.0)], n_nodes=[5],
         )
         g.build(verbose=False)
         h = f + g  # algebra-derived; function is None
@@ -854,8 +834,8 @@ class TestCrossFeature:
     def test_extruded_round_trips(self, tmp_path):
         from pychebyshev import ChebyshevApproximation
         f = ChebyshevApproximation(
-            function=lambda pt, _: pt[0],
-            num_dimensions=1, domain=[(-1.0, 1.0)], n_nodes=[5],
+            function=lambda pt: pt[0],
+            domain=[(-1.0, 1.0)], n_nodes=[5],
         )
         f.build(verbose=False)
         f2 = f.extrude((1, (-1.0, 1.0), 4))
@@ -868,8 +848,8 @@ class TestCrossFeature:
     def test_sliced_round_trips(self, tmp_path):
         from pychebyshev import ChebyshevApproximation
         f = ChebyshevApproximation(
-            function=lambda pt, _: pt[0] + 2 * pt[1],
-            num_dimensions=2, domain=[(-1.0, 1.0), (-1.0, 1.0)], n_nodes=[4, 4],
+            function=lambda pt: pt[0] + 2 * pt[1],
+            domain=[(-1.0, 1.0), (-1.0, 1.0)], n_nodes=[4, 4],
         )
         f.build(verbose=False)
         f1 = f.slice((1, 0.0))
@@ -882,8 +862,7 @@ class TestCrossFeature:
     def test_spline_error_estimate_recomputed_after_load(self, tmp_path):
         from pychebyshev import ChebyshevSpline
         s = ChebyshevSpline(
-            function=lambda pt, _: abs(pt[0]),
-            num_dimensions=1,
+            function=lambda pt: abs(pt[0]),
             domain=[(-1.0, 1.0)],
             n_nodes=[7],
             knots=[[0.0]],
@@ -911,8 +890,7 @@ class TestCrossFeature:
     def test_n_nodes_minimum_round_trips(self, tmp_path):
         from pychebyshev import ChebyshevApproximation
         cheb = ChebyshevApproximation(
-            function=lambda pt, _: pt[0] * pt[1],
-            num_dimensions=2,
+            function=lambda pt: pt[0] * pt[1],
             domain=[(0.0, 1.0), (0.0, 1.0)],
             n_nodes=[2, 2],
         )
@@ -922,31 +900,17 @@ class TestCrossFeature:
         loaded = ChebyshevApproximation.load(path)
         assert np.array_equal(loaded.tensor_values, cheb.tensor_values)
 
-    def test_additional_data_rejection_on_binary_save(self, tmp_path):
-        """Saving with additional_data set must raise NotImplementedError."""
-        from pychebyshev import ChebyshevApproximation
-
-        def f(point, data):
-            return point[0] + point[1]
-
-        cheb = ChebyshevApproximation(
-            f, 2, [(-1, 1), (-1, 1)], [7, 7], additional_data={"strike": 100}
-        )
-        cheb.build(verbose=False)
-        with pytest.raises(NotImplementedError, match="cannot store additional_data"):
-            cheb.save(str(tmp_path / "cheb.pcb"), format="binary")
-
     def test_descriptor_resets_to_empty_on_binary_load(self, tmp_path):
         """Descriptor is not stored in .pcb; binary load resets it to ""."""
         from pychebyshev import ChebyshevApproximation
 
-        def f(point, data):
+        def f(point):
             return point[0] + point[1]
 
-        cheb = ChebyshevApproximation(f, 2, [(-1, 1), (-1, 1)], [7, 7])
+        cheb = ChebyshevApproximation(f, [(-1, 1), (-1, 1)], [7, 7])
         cheb.build(verbose=False)
-        cheb.set_descriptor("my-label")
+        cheb.descriptor = "my-label"
         path = tmp_path / "cheb.pcb"
         cheb.save(str(path), format="binary")
         restored = ChebyshevApproximation.load(str(path))
-        assert restored.get_descriptor() == ""
+        assert restored.descriptor == ""

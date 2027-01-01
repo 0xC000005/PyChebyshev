@@ -19,13 +19,13 @@ Auto-calibrate node counts from a precision target instead of specifying
 
 ```python
 # Instead of guessing N:
-ChebyshevApproximation(f, 3, domain, n_nodes=[11, 11, 11])
+ChebyshevApproximation(f, domain, n_nodes=[11, 11, 11])
 
 # Target an error level directly:
-ChebyshevApproximation(f, 3, domain, error_threshold=1e-6)
+ChebyshevApproximation(f, domain, error_threshold=1e-6)
 
 # Or mix: auto-pick dim 0, fix the rest
-ChebyshevApproximation(f, 3, domain,
+ChebyshevApproximation(f, domain,
                        n_nodes=[None, 15, 15],
                        error_threshold=1e-6)
 ```
@@ -44,7 +44,7 @@ node counts for fine-grained control.
 
 ```python
 ChebyshevApproximation(
-    f, 2, domain,
+    f, domain,
     n_nodes=[[15, 12], [11]],       # dim 0 split at 0.0 gets 15+12 nodes
     special_points=[[0.0], []],     # kink on dim 0 only
 )
@@ -63,12 +63,6 @@ Alternating Least Squares as a new build method alongside TT-Cross and
 TT-SVD, plus TT-level algebra primitives.
 
 ```python
-tt = ChebyshevTT(f, 5, domain, n_nodes, tolerance=1e-6, max_rank=10)
-tt.build(method='als')
-
-# Refine an existing TT at fixed rank
-tt.run_completion(tolerance=1e-8)
-
 # TT inner product + orthogonalization sweeps
 scalar = tt_a.inner_product(tt_b)
 tt.orth_left(position=2)
@@ -98,6 +92,10 @@ only, no new dependencies.
 
 ## v0.15 — Ergonomics Bundle :material-check:
 
+`additional_data`, `is_construction_finished()` and the descriptor methods were later removed.
+Bind data with `functools.partial`, and use the attributes `built` and `descriptor`.
+`get_used_ns()` remains on the spline only.
+
 Small quality-of-life additions aligned with MoCaX conventions.
 
 - `additional_data=` constructor kwarg (formalizes the second-arg context
@@ -114,6 +112,9 @@ All additive, no breaking changes.
 introspection.
 
 ## v0.16 — Polish Bundle :material-check:
+
+`get_max_derivative_order()` and `get_error_threshold()` were later replaced by the attributes
+`max_derivative_order` and `error_threshold`.
 
 Final cosmetic mirror of the MoCaX 4.3.1 surface. Strictly additive, no
 breaking changes.

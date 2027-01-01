@@ -53,63 +53,63 @@ class TestApproxArithmetic:
         c = algebra_cheb_f + algebra_cheb_g
         for p in TEST_POINTS_2D:
             exact = _f_2d(p) + _g_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"Add failed at {p}: {approx} vs {exact}"
 
     def test_add_derivative(self, algebra_cheb_f, algebra_cheb_g):
         c = algebra_cheb_f + algebra_cheb_g
         for p in TEST_POINTS_2D:
             exact = _df_dx0(p) + _dg_dx0(p)
-            approx = c.vectorized_eval(p, [1, 0])
+            approx = c.eval(p, [1, 0])
             assert abs(approx - exact) < 1e-8, f"Add deriv failed at {p}"
 
     def test_add_second_derivative(self, algebra_cheb_f, algebra_cheb_g):
         c = algebra_cheb_f + algebra_cheb_g
         for p in TEST_POINTS_2D:
             exact = _d2f_dx0(p) + _d2g_dx0(p)
-            approx = c.vectorized_eval(p, [2, 0])
+            approx = c.eval(p, [2, 0])
             assert abs(approx - exact) < 1e-6, f"Add 2nd deriv failed at {p}"
 
     def test_sub_values(self, algebra_cheb_f, algebra_cheb_g):
         c = algebra_cheb_f - algebra_cheb_g
         for p in TEST_POINTS_2D:
             exact = _f_2d(p) - _g_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"Sub failed at {p}"
 
     def test_sub_self_is_zero(self, algebra_cheb_f):
         c = algebra_cheb_f - algebra_cheb_f
         for p in TEST_POINTS_2D:
-            val = c.vectorized_eval(p, [0, 0])
+            val = c.eval(p, [0, 0])
             assert abs(val) < 1e-14, f"f-f not zero at {p}: {val}"
 
     def test_mul_scalar(self, algebra_cheb_f):
         c = 3.0 * algebra_cheb_f
         for p in TEST_POINTS_2D:
             exact = 3.0 * _f_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-9, f"Scalar mul failed at {p}"
 
     def test_rmul_scalar(self, algebra_cheb_f):
         c1 = 3.0 * algebra_cheb_f
         c2 = algebra_cheb_f * 3.0
         for p in TEST_POINTS_2D:
-            v1 = c1.vectorized_eval(p, [0, 0])
-            v2 = c2.vectorized_eval(p, [0, 0])
+            v1 = c1.eval(p, [0, 0])
+            v2 = c2.eval(p, [0, 0])
             assert abs(v1 - v2) < 1e-15, f"rmul != mul at {p}"
 
     def test_truediv_scalar(self, algebra_cheb_f):
         c = algebra_cheb_f / 2.0
         for p in TEST_POINTS_2D:
             exact = _f_2d(p) / 2.0
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"Div failed at {p}"
 
     def test_neg(self, algebra_cheb_f):
         c = -algebra_cheb_f
         for p in TEST_POINTS_2D:
             exact = -_f_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"Neg failed at {p}"
 
     def test_iadd(self, algebra_cheb_f, algebra_cheb_g):
@@ -118,7 +118,7 @@ class TestApproxArithmetic:
         c += algebra_cheb_g
         for p in TEST_POINTS_2D:
             exact = _f_2d(p) + _g_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"iadd failed at {p}"
 
     def test_isub(self, algebra_cheb_f, algebra_cheb_g):
@@ -126,7 +126,7 @@ class TestApproxArithmetic:
         c -= algebra_cheb_g
         for p in TEST_POINTS_2D:
             exact = _f_2d(p) - _g_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"isub failed at {p}"
 
     def test_imul(self, algebra_cheb_f):
@@ -134,7 +134,7 @@ class TestApproxArithmetic:
         c *= 2.0
         for p in TEST_POINTS_2D:
             exact = 2.0 * _f_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"imul failed at {p}"
 
     def test_itruediv(self, algebra_cheb_f):
@@ -142,7 +142,7 @@ class TestApproxArithmetic:
         c /= 2.0
         for p in TEST_POINTS_2D:
             exact = _f_2d(p) / 2.0
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"itruediv failed at {p}"
 
     def test_result_function_is_none(self, algebra_cheb_f, algebra_cheb_g):
@@ -159,8 +159,8 @@ class TestApproxArithmetic:
             c.save(f.name)
             loaded = ChebyshevApproximation.load(f.name)
         for p in TEST_POINTS_2D[:2]:
-            v_orig = c.vectorized_eval(p, [0, 0])
-            v_loaded = loaded.vectorized_eval(p, [0, 0])
+            v_orig = c.eval(p, [0, 0])
+            v_loaded = loaded.eval(p, [0, 0])
             assert abs(v_orig - v_loaded) < 1e-15
 
 
@@ -170,25 +170,25 @@ class TestApproxBatchAndMulti:
     def test_batch_eval(self, algebra_cheb_f, algebra_cheb_g):
         c = algebra_cheb_f + algebra_cheb_g
         pts = np.array(TEST_POINTS_2D)
-        batch_vals = c.vectorized_eval_batch(pts, [0, 0])
+        batch_vals = c.eval_batch(pts, [0, 0])
         for i, p in enumerate(TEST_POINTS_2D):
-            single = c.vectorized_eval(p, [0, 0])
+            single = c.eval(p, [0, 0])
             assert abs(batch_vals[i] - single) < 1e-14
 
     def test_eval_multi(self, algebra_cheb_f, algebra_cheb_g):
         c = algebra_cheb_f + algebra_cheb_g
         p = [0.5, 0.3]
         derivs = [[0, 0], [1, 0], [0, 1]]
-        results = c.vectorized_eval_multi(p, derivs)
+        results = c.eval_multi(p, derivs)
         for i, d in enumerate(derivs):
-            single = c.vectorized_eval(p, d)
+            single = c.eval(p, d)
             assert abs(results[i] - single) < 1e-14
 
     def test_mul_scalar_batch(self, algebra_cheb_f):
         c = 3.0 * algebra_cheb_f
         pts = np.array(TEST_POINTS_2D)
-        batch_c = c.vectorized_eval_batch(pts, [0, 0])
-        batch_f = algebra_cheb_f.vectorized_eval_batch(pts, [0, 0])
+        batch_c = c.eval_batch(pts, [0, 0])
+        batch_f = algebra_cheb_f.eval_batch(pts, [0, 0])
         np.testing.assert_allclose(batch_c, 3.0 * batch_f, atol=1e-14)
 
     def test_chained_ops(self, algebra_cheb_f, algebra_cheb_g):
@@ -196,7 +196,7 @@ class TestApproxBatchAndMulti:
         c = 0.5 * algebra_cheb_f + 0.3 * algebra_cheb_g - 0.2 * algebra_cheb_f
         for p in TEST_POINTS_2D:
             exact = 0.3 * _f_2d(p) + 0.3 * _g_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10
 
 
@@ -283,8 +283,8 @@ class TestSplineArithmetic:
 
     def test_different_knots_raises(self, algebra_spline_f):
         """Splines with different knots cannot be combined."""
-        def h(x, _): return x[0] ** 2
-        s2 = ChebyshevSpline(h, 1, [[-1, 1]], [15], [[0.5]])
+        def h(x): return x[0] ** 2
+        s2 = ChebyshevSpline(h, [[-1, 1]], [15], [[0.5]])
         s2.build(verbose=False)
         with pytest.raises(ValueError, match="[Kk]not"):
             _ = algebra_spline_f + s2
@@ -387,16 +387,16 @@ class TestSliderArithmetic:
             assert abs(approx - exact) < 1e-6
 
     def test_different_partition_raises(self, algebra_slider_f):
-        def h(x, _): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
-        s2 = ChebyshevSlider(h, 3, [[-1, 1]] * 3, [8] * 3,
+        def h(x): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
+        s2 = ChebyshevSlider(h, [[-1, 1]] * 3, [8] * 3,
                              [[0, 1], [2]], [0, 0, 0])
         s2.build(verbose=False)
         with pytest.raises(ValueError, match="[Pp]artition"):
             _ = algebra_slider_f + s2
 
     def test_different_pivot_raises(self, algebra_slider_f):
-        def h(x, _): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
-        s2 = ChebyshevSlider(h, 3, [[-1, 1]] * 3, [8] * 3,
+        def h(x): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
+        s2 = ChebyshevSlider(h, [[-1, 1]] * 3, [8] * 3,
                              [[0], [1], [2]], [0.5, 0, 0])
         s2.build(verbose=False)
         with pytest.raises(ValueError, match="[Pp]ivot"):
@@ -463,41 +463,41 @@ class TestEdgeCases:
         c = 2 * algebra_cheb_f
         p = [0.5, 0.3]
         exact = 2.0 * _f_2d(p)
-        approx = c.vectorized_eval(p, [0, 0])
+        approx = c.eval(p, [0, 0])
         assert abs(approx - exact) < 1e-10
 
     def test_numpy_scalar(self, algebra_cheb_f):
         c = np.float64(2.0) * algebra_cheb_f
         p = [0.5, 0.3]
         exact = 2.0 * _f_2d(p)
-        approx = c.vectorized_eval(p, [0, 0])
+        approx = c.eval(p, [0, 0])
         assert abs(approx - exact) < 1e-10
 
     def test_mul_zero(self, algebra_cheb_f):
         c = 0.0 * algebra_cheb_f
         for p in TEST_POINTS_2D:
-            assert abs(c.vectorized_eval(p, [0, 0])) < 1e-15
+            assert abs(c.eval(p, [0, 0])) < 1e-15
 
     def test_mul_one_identity(self, algebra_cheb_f):
         c = 1.0 * algebra_cheb_f
         for p in TEST_POINTS_2D:
-            v1 = algebra_cheb_f.vectorized_eval(p, [0, 0])
-            v2 = c.vectorized_eval(p, [0, 0])
+            v1 = algebra_cheb_f.eval(p, [0, 0])
+            v2 = c.eval(p, [0, 0])
             assert abs(v1 - v2) < 1e-15
 
     def test_double_neg(self, algebra_cheb_f):
         negated = -algebra_cheb_f
         c = -negated
         for p in TEST_POINTS_2D:
-            v1 = algebra_cheb_f.vectorized_eval(p, [0, 0])
-            v2 = c.vectorized_eval(p, [0, 0])
+            v1 = algebra_cheb_f.eval(p, [0, 0])
+            v2 = c.eval(p, [0, 0])
             assert abs(v1 - v2) < 1e-15
 
     def test_div_one_identity(self, algebra_cheb_f):
         c = algebra_cheb_f / 1.0
         for p in TEST_POINTS_2D:
-            v1 = algebra_cheb_f.vectorized_eval(p, [0, 0])
-            v2 = c.vectorized_eval(p, [0, 0])
+            v1 = algebra_cheb_f.eval(p, [0, 0])
+            v2 = c.eval(p, [0, 0])
             assert abs(v1 - v2) < 1e-15
 
     def test_repr_algebraic_result(self, algebra_cheb_f, algebra_cheb_g):
@@ -536,93 +536,93 @@ class TestCompatibility:
     """Tests for error handling on incompatible operands."""
 
     def test_different_n_nodes_raises(self):
-        def f(x, _): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
-        b = ChebyshevApproximation(f, 1, [[-1, 1]], [15])
+        def f(x): return math.sin(x[0])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11])
+        b = ChebyshevApproximation(f, [[-1, 1]], [15])
         a.build(verbose=False); b.build(verbose=False)
         with pytest.raises(ValueError, match="[Nn]ode"):
             _ = a + b
 
     def test_different_domain_raises(self):
-        def f(x, _): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
-        b = ChebyshevApproximation(f, 1, [[-2, 2]], [11])
+        def f(x): return math.sin(x[0])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11])
+        b = ChebyshevApproximation(f, [[-2, 2]], [11])
         a.build(verbose=False); b.build(verbose=False)
         with pytest.raises(ValueError, match="[Dd]omain"):
             _ = a + b
 
     def test_different_dimensions_raises(self):
-        def f1(x, _): return math.sin(x[0])
-        def f2(x, _): return math.sin(x[0]) + math.sin(x[1])
-        a = ChebyshevApproximation(f1, 1, [[-1, 1]], [11])
-        b = ChebyshevApproximation(f2, 2, [[-1, 1], [-1, 1]], [11, 11])
+        def f1(x): return math.sin(x[0])
+        def f2(x): return math.sin(x[0]) + math.sin(x[1])
+        a = ChebyshevApproximation(f1, [[-1, 1]], [11])
+        b = ChebyshevApproximation(f2, [[-1, 1], [-1, 1]], [11, 11])
         a.build(verbose=False); b.build(verbose=False)
         with pytest.raises(ValueError, match="[Dd]imension"):
             _ = a + b
 
     def test_different_max_derivative_order_raises(self):
-        def f(x, _): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11], max_derivative_order=2)
-        b = ChebyshevApproximation(f, 1, [[-1, 1]], [11], max_derivative_order=3)
+        def f(x): return math.sin(x[0])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11], max_derivative_order=2)
+        b = ChebyshevApproximation(f, [[-1, 1]], [11], max_derivative_order=3)
         a.build(verbose=False); b.build(verbose=False)
         with pytest.raises(ValueError, match="max_derivative_order"):
             _ = a + b
 
     def test_unbuilt_left_raises(self):
-        def f(x, _): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
-        b = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        def f(x): return math.sin(x[0])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11])
+        b = ChebyshevApproximation(f, [[-1, 1]], [11])
         b.build(verbose=False)
         with pytest.raises(RuntimeError, match="not built"):
             _ = a + b
 
     def test_unbuilt_right_raises(self):
-        def f(x, _): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
-        b = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        def f(x): return math.sin(x[0])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11])
+        b = ChebyshevApproximation(f, [[-1, 1]], [11])
         a.build(verbose=False)
         with pytest.raises(RuntimeError, match="not built"):
             _ = a + b
 
     def test_unbuilt_spline_raises(self):
-        def f(x, _): return abs(x[0])
-        a = ChebyshevSpline(f, 1, [[-1, 1]], [15], knots=[[0.0]])
-        b = ChebyshevSpline(f, 1, [[-1, 1]], [15], knots=[[0.0]])
+        def f(x): return abs(x[0])
+        a = ChebyshevSpline(f, [[-1, 1]], [15], knots=[[0.0]])
+        b = ChebyshevSpline(f, [[-1, 1]], [15], knots=[[0.0]])
         b.build(verbose=False)
         with pytest.raises(RuntimeError, match="not built"):
             _ = a + b
 
     def test_unbuilt_slider_raises(self):
-        def f(x, _): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
-        a = ChebyshevSlider(f, 3, [[-1, 1]] * 3, [8] * 3,
+        def f(x): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
+        a = ChebyshevSlider(f, [[-1, 1]] * 3, [8] * 3,
                             [[0], [1], [2]], [0, 0, 0])
-        b = ChebyshevSlider(f, 3, [[-1, 1]] * 3, [8] * 3,
+        b = ChebyshevSlider(f, [[-1, 1]] * 3, [8] * 3,
                             [[0], [1], [2]], [0, 0, 0])
         b.build(verbose=False)
         with pytest.raises(RuntimeError, match="not built"):
             _ = a + b
 
     def test_mul_non_scalar_returns_not_implemented(self):
-        def f(x, _): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        def f(x): return math.sin(x[0])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11])
         a.build(verbose=False)
         with pytest.raises(TypeError):
             _ = a * "hello"
 
     def test_add_cross_type_raises(self):
-        def f(x, _): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        def f(x): return math.sin(x[0])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11])
         a.build(verbose=False)
-        s = ChebyshevSpline(f, 1, [[-1, 1]], [11], knots=[[0.0]])
+        s = ChebyshevSpline(f, [[-1, 1]], [11], knots=[[0.0]])
         s.build(verbose=False)
         with pytest.raises(TypeError):
             _ = a + s
 
     def test_mul_two_chebs_raises(self):
         """cheb * cheb is not supported (not element-wise)."""
-        def f(x, _): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
-        b = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        def f(x): return math.sin(x[0])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11])
+        b = ChebyshevApproximation(f, [[-1, 1]], [11])
         a.build(verbose=False); b.build(verbose=False)
         with pytest.raises(TypeError):
             _ = a * b
@@ -634,16 +634,16 @@ class TestPortfolioUseCase:
     @pytest.fixture(scope="class")
     def instruments(self):
         """Three 'instrument' CTs on the same 2D grid."""
-        def call_like(x, _): return max(x[0] - 0.5, 0.0) * math.exp(-0.05 * x[1])
-        def put_like(x, _): return max(0.5 - x[0], 0.0) * math.exp(-0.05 * x[1])
-        def straddle(x, _): return abs(x[0] - 0.5) * math.exp(-0.05 * x[1])
+        def call_like(x): return max(x[0] - 0.5, 0.0) * math.exp(-0.05 * x[1])
+        def put_like(x): return max(0.5 - x[0], 0.0) * math.exp(-0.05 * x[1])
+        def straddle(x): return abs(x[0] - 0.5) * math.exp(-0.05 * x[1])
 
         domain = [[0.0, 1.0], [0.0, 1.0]]
         ns = [20, 12]
 
-        c = ChebyshevApproximation(call_like, 2, domain, ns)
-        p = ChebyshevApproximation(put_like, 2, domain, ns)
-        s = ChebyshevApproximation(straddle, 2, domain, ns)
+        c = ChebyshevApproximation(call_like, domain, ns)
+        p = ChebyshevApproximation(put_like, domain, ns)
+        s = ChebyshevApproximation(straddle, domain, ns)
         c.build(verbose=False); p.build(verbose=False); s.build(verbose=False)
         return c, p, s
 
@@ -664,11 +664,11 @@ class TestPortfolioUseCase:
             # Compare portfolio eval to weighted sum of individual evals
             # This tests the algebra, not interpolation accuracy
             weighted = (
-                0.4 * call.vectorized_eval(p, [0, 0])
-                + 0.3 * put.vectorized_eval(p, [0, 0])
-                + 0.3 * straddle.vectorized_eval(p, [0, 0])
+                0.4 * call.eval(p, [0, 0])
+                + 0.3 * put.eval(p, [0, 0])
+                + 0.3 * straddle.eval(p, [0, 0])
             )
-            approx = portfolio.vectorized_eval(p, [0, 0])
+            approx = portfolio.eval(p, [0, 0])
             assert abs(approx - weighted) < 1e-14, f"Portfolio algebra failed at {p}"
 
     def test_portfolio_batch_eval(self, instruments):
@@ -679,9 +679,9 @@ class TestPortfolioUseCase:
             [0.7, 0.5], [0.3, 0.5], [0.5, 0.5],
             [0.8, 0.2], [0.2, 0.8], [0.6, 0.3],
         ])
-        batch = portfolio.vectorized_eval_batch(pts, [0, 0])
+        batch = portfolio.eval_batch(pts, [0, 0])
         for i, p in enumerate(pts):
-            single = portfolio.vectorized_eval(list(p), [0, 0])
+            single = portfolio.eval(list(p), [0, 0])
             assert abs(batch[i] - single) < 1e-14
 
     def test_portfolio_greeks(self, instruments):
@@ -691,10 +691,10 @@ class TestPortfolioUseCase:
 
         # Test at ITM points (avoid kink at x=0.5 where derivative is discontinuous)
         for p in [[0.7, 0.5], [0.3, 0.5], [0.8, 0.2]]:
-            delta_port = portfolio.vectorized_eval(p, [1, 0])
-            delta_call = call.vectorized_eval(p, [1, 0])
-            delta_put = put.vectorized_eval(p, [1, 0])
-            delta_strad = straddle.vectorized_eval(p, [1, 0])
+            delta_port = portfolio.eval(p, [1, 0])
+            delta_call = call.eval(p, [1, 0])
+            delta_put = put.eval(p, [1, 0])
+            delta_strad = straddle.eval(p, [1, 0])
             weighted = 0.4 * delta_call + 0.3 * delta_put + 0.3 * delta_strad
             assert abs(delta_port - weighted) < 1e-10, f"Delta mismatch at {p}"
 
@@ -705,10 +705,10 @@ class TestMixedDomainSyntax:
 
     def test_chebyshev_algebra_tuple_vs_list_domain(self):
         """ChebyshevApproximation: tuple domain + list domain combine OK."""
-        def f(x, _): return x[0]
-        def g(x, _): return -x[0]
-        cheb_tuple = ChebyshevApproximation(f, 1, [(-1, 1)], [5])
-        cheb_list = ChebyshevApproximation(g, 1, [[-1, 1]], [5])
+        def f(x): return x[0]
+        def g(x): return -x[0]
+        cheb_tuple = ChebyshevApproximation(f, [(-1, 1)], [5])
+        cheb_list = ChebyshevApproximation(g, [[-1, 1]], [5])
         cheb_tuple.build(verbose=False)
         cheb_list.build(verbose=False)
         h = cheb_tuple + cheb_list
@@ -717,14 +717,14 @@ class TestMixedDomainSyntax:
 
     def test_slider_algebra_tuple_vs_list_domain(self):
         """ChebyshevSlider: same parity through scalar mul + add."""
-        def f(x, _): return x[0]
-        def g(x, _): return -x[0]
+        def f(x): return x[0]
+        def g(x): return -x[0]
         s_f = ChebyshevSlider(
-            f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5],
+            f, domain=[(-1, 1)], n_nodes=[5],
             partition=[[0]], pivot_point=[0.0],
         )
         s_g = ChebyshevSlider(
-            g, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5],
+            g, domain=[(-1, 1)], n_nodes=[5],
             partition=[[0]], pivot_point=[0.0],
         )
         s_f.build(verbose=False)
@@ -737,9 +737,9 @@ class TestMixedDomainSyntax:
 
     def test_n_nodes_int_vs_list_difference_still_fails(self):
         """Sanity: legitimate n_nodes mismatch still raises."""
-        def f(x, _): return x[0]
-        cheb_5 = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
-        cheb_7 = ChebyshevApproximation(f, 1, [[-1, 1]], [7])
+        def f(x): return x[0]
+        cheb_5 = ChebyshevApproximation(f, [[-1, 1]], [5])
+        cheb_7 = ChebyshevApproximation(f, [[-1, 1]], [7])
         cheb_5.build(verbose=False)
         cheb_7.build(verbose=False)
         with pytest.raises(ValueError, match="[Nn]ode"):

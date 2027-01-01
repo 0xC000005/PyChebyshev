@@ -10,10 +10,9 @@ Pass `n_workers=` to the constructor to evaluate `f` in parallel via
 
 ```python
 cheb = ChebyshevApproximation(
-    expensive_f, 3, [[-1, 1]] * 3, [10, 10, 10],
+    expensive_f, [[-1, 1]] * 3, [10, 10, 10],
     n_workers=4,           # 4 worker processes
-)
-cheb.build()
+).build()
 
 # Other accepted forms:
 cheb = ChebyshevApproximation(..., n_workers=None)  # sequential (default)
@@ -22,8 +21,9 @@ cheb = ChebyshevApproximation(..., n_workers=-1)    # use os.cpu_count()
 
 Constraints:
 
-- `expensive_f` and `additional_data` must be picklable. Top-level functions
-  and dicts of basic types work; closures over local variables don't.
+- `expensive_f` must be picklable. Functions defined at the top level of a module work.
+  Lambdas and functions defined inside other functions don't. To pass data, use
+  [`functools.partial`](ergonomics.md#passing-data-to-your-function).
 - Starting the processes takes time, often longer than a quick build. Leave
   `n_workers=None` for cheap functions.
 
@@ -36,8 +36,8 @@ For `ChebyshevSpline`, `n_workers` propagates to every piece's underlying
 cheb.build(verbose=2)  # opt-in tqdm progress bar
 ```
 
-Available on all four classes. Existing `verbose=True/False` continues to
-control text prints; `verbose=2` *adds* a tqdm progress bar.
+Available on all four classes. By default a build prints nothing. `verbose=True` prints
+its progress as text, and `verbose=2` *adds* a tqdm progress bar.
 
 If `tqdm` isn't installed, the build emits a one-time warning and proceeds
 without a bar. Install via `pip install pychebyshev[viz]`.

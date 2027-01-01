@@ -22,7 +22,7 @@ def t3(x):
 def test_capped_grid_checks_off_node_values():
     # T3 vanishes at all three roots, but T3(1) = 1.
     a = ChebyshevApproximation(
-        lambda p, _: t3(p[0]), 1, [[-1, 1]], error_threshold=1e-8, max_n=3
+        lambda p: t3(p[0]), [[-1, 1]], error_threshold=1e-8, max_n=3
     )
     with pytest.warns(RuntimeWarning, match="max_n"):
         a.build(verbose=False)
@@ -33,11 +33,11 @@ def test_capped_grid_checks_off_node_values():
 def test_hidden_modes_refine_without_repeating_evaluations(dim):
     seen = []
 
-    def f(p, _):
+    def f(p):
         seen.append(tuple(p))
         return math.prod(t3(x) for x in p)
 
-    a = ChebyshevApproximation(f, dim, [[-1, 1]] * dim, error_threshold=1e-8, max_n=12)
+    a = ChebyshevApproximation(f, [[-1, 1]] * dim, error_threshold=1e-8, max_n=12)
     a.build(verbose=False)
     assert a.eval([1.0] * dim, [0] * dim) == pytest.approx(1, abs=1e-10)
     assert len(seen) == a.n_evaluations
@@ -48,15 +48,14 @@ def test_hidden_modes_refine_without_repeating_evaluations(dim):
 def test_mixed_grid_rejects_invalid_count():
     with pytest.raises(ValueError):
         ChebyshevApproximation(
-            lambda p, _: 0, 2, [[-1, 1]] * 2, [0, None], error_threshold=1e-4
+            lambda p: 0, [[-1, 1]] * 2, [0, None], error_threshold=1e-4
         )
 
 
 def test_weak_rank_two_mode_survives_tight_tolerance():
     # The signed corner contrast cancels the large constant exactly in real arithmetic.
     t = ChebyshevTT(
-        lambda x, _: 1 + 8e-13 * x[0] * x[1],
-        2,
+        lambda x: 1 + 8e-13 * x[0] * x[1],
         [[-1, 1]] * 2,
         [6, 6],
         max_rank=2,
@@ -68,26 +67,19 @@ def test_weak_rank_two_mode_survives_tight_tolerance():
 
 
 def test_reordered_metadata_and_rank():
-    data = object()
-
     def model(r):
         t = ChebyshevTT(
-            lambda x, _: sum(x),
-            2,
+            lambda x: sum(x),
             [[-1, 1]] * 2,
             [5, 5],
             max_rank=r,
-            additional_data=data,
             max_derivative_order=1,
         )
-        t.set_descriptor("sum")
         t.build(method="svd", verbose=False)
         return t.reorder([1, 0])
 
     a, b = model(2), model(5)
     for result in (a * 2, a + b, a - b, a.extrude((1, [0, 1], 3)), a.slice((0, 0.2))):
-        assert result.get_descriptor() == "sum"
-        assert result.additional_data is data
         assert result.max_derivative_order == 1
     assert (a + b).max_rank == (a - b).max_rank == 5
     for args in [
@@ -110,7 +102,7 @@ def test_domain_arithmetic(kind):
             ChebyshevSlider: {"partition": [[0], [1]], "pivot_point": [150.0, 0.5]},
         }
         a = kind(
-            lambda x, _: sum(x), 2, [[lo, hi], [0, 1]], [4, 4], **opts.get(kind, {})
+            lambda x: sum(x), [[lo, hi], [0, 1]], [4, 4], **opts.get(kind, {})
         )
         a.build(verbose=False, **({"method": "svd"} if kind is ChebyshevTT else {}))
         return a
@@ -123,7 +115,7 @@ def test_domain_arithmetic(kind):
 
 @pytest.mark.parametrize("spline", [False, True])
 def test_failed_binary_save_preserves_previous_file(tmp_path, spline):
-    args = (lambda p, _: p[0], 1, [[-1, 1]], [5])
+    args = (lambda p: p[0], [[-1, 1]], [5])
     a = ChebyshevSpline(*args, knots=[[0]]) if spline else ChebyshevApproximation(*args)
     a.build(verbose=False)
     path = tmp_path / "model.pcb"
@@ -149,7 +141,7 @@ def test_rectangular_factorization_reconstructs_polynomial(monkeypatch):
     x, y, z = np.meshgrid(
         *(np.cos(np.pi * (np.arange(k) + 0.5) / k)[::-1] for k in n), indexing="ij"
     )
-    t = ChebyshevTT.from_values(x + y * z, 3, [[-1, 1]] * 3, n, max_rank=3)
+    t = ChebyshevTT.from_values(x + y * z, [[-1, 1]] * 3, max_rank=3)
     assert t.eval([0.3, -0.2, 0.4]) == pytest.approx(0.22, abs=1e-12)
 
 
@@ -171,12 +163,12 @@ def test_failed_serialization_preserves_previous_file(tmp_path):
 def test_adaptive_spline_counts_all_calls():
     calls = 0
 
-    def f(x, _):
+    def f(x):
         nonlocal calls
         calls += 1
         return x[0]
 
-    spline = ChebyshevSpline(f, 1, [[-1, 1]], [None], knots=[[0]], error_threshold=1e-6)
+    spline = ChebyshevSpline(f, [[-1, 1]], [None], knots=[[0]], error_threshold=1e-6)
     spline.build(verbose=False)
     assert spline.total_build_evals == calls
 
@@ -184,15 +176,15 @@ def test_adaptive_spline_counts_all_calls():
 def test_nonfinite_probe_does_not_leave_a_finished_fit():
     calls = 0
 
-    def f(p, _):
+    def f(p):
         nonlocal calls
         calls += 1
         return p[0] if calls <= 3 else math.nan
 
-    a = ChebyshevApproximation(f, 1, [[-1, 1]], error_threshold=1e-6)
+    a = ChebyshevApproximation(f, [[-1, 1]], error_threshold=1e-6)
     with pytest.raises(ValueError, match="finite"):
         a.build(verbose=False)
-    assert not a.is_construction_finished()
+    assert not a.built
 
 
 @pytest.mark.parametrize("kind", [ChebyshevApproximation, ChebyshevSpline])
@@ -208,8 +200,7 @@ def test_nonfinite_probe_does_not_leave_a_finished_fit():
 def test_invalid_adaptive_configurations(kind, counts, threshold, cap):
     with pytest.raises(ValueError):
         kind(
-            lambda p, _: sum(p),
-            2,
+            lambda p: sum(p),
             [[-1, 1]] * 2,
             counts,
             error_threshold=threshold,
@@ -232,12 +223,12 @@ def test_narrow_or_translated_intervals_cannot_hide_a_grid_change():
 
 @pytest.mark.parametrize("dim", [1, 2])
 def test_adaptive_validation_stays_inside_open_domain(dim):
-    def f(p, _):
+    def f(p):
         assert all(0 < x < 1 for x in p)
         return sum(p)
 
     a = ChebyshevApproximation(
-        f, dim, [[0, 1]] * dim, error_threshold=1e-6, max_n=3 if dim == 1 else 12
+        f, [[0, 1]] * dim, error_threshold=1e-6, max_n=3 if dim == 1 else 12
     )
     a.build(verbose=False)
     assert a.eval([0.25] * dim, [0] * dim) == pytest.approx(0.25 * dim)
@@ -252,7 +243,7 @@ def test_binary_save_follows_relative_link(tmp_path, existing):
         target.write_bytes(b"old")
     link = tmp_path / "alias.pcb"
     link.symlink_to("models/fit.pcb")
-    a = ChebyshevApproximation(lambda p, _: p[0], 1, [[0, 1]], [4])
+    a = ChebyshevApproximation(lambda p: p[0], [[0, 1]], [4])
     a.build(verbose=False)
     a.save(link, format="binary")
     assert link.is_symlink()
@@ -261,7 +252,7 @@ def test_binary_save_follows_relative_link(tmp_path, existing):
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX permissions")
 def test_binary_save_respects_creation_mask_and_existing_mode(tmp_path):
-    a = ChebyshevApproximation(lambda p, _: p[0], 1, [[0, 1]], [4])
+    a = ChebyshevApproximation(lambda p: p[0], [[0, 1]], [4])
     a.build(verbose=False)
     control = tmp_path / "regular"
     control.touch()
@@ -291,7 +282,7 @@ def test_binary_save_resolves_parent_relative_to_physical_directory(
         decoy.parent.mkdir()
         decoy.write_bytes(b"unrelated")
 
-    a = ChebyshevApproximation(lambda p, _: p[0], 1, [[0, 1]], [4])
+    a = ChebyshevApproximation(lambda p: p[0], [[0, 1]], [4])
     a.build(verbose=False)
     path = alias / "fit.pcb"
     a.save(path, format="binary")
@@ -313,9 +304,8 @@ def test_derivative_orders_accept_a_generator(kind):
         ChebyshevSpline: {"knots": [[], []]},
         ChebyshevSlider: {"partition": [[0], [1]], "pivot_point": [0, 0]},
     }
-    fit = kind(lambda p, _: p[0] ** 2 + p[1], 2, [[-1, 1]] * 2, [4, 4], **opts.get(kind, {}))
+    fit = kind(lambda p: p[0] ** 2 + p[1], [[-1, 1]] * 2, [4, 4], **opts.get(kind, {}))
     fit.build(verbose=False)
-    evaluate = getattr(fit, "eval_multi", None) or fit.vectorized_eval_multi
     orders = ([0, 0], [1, 0], [2, 0])
-    actual = evaluate([0.5, 0.25], (order for order in orders))
+    actual = fit.eval_multi([0.5, 0.25], (order for order in orders))
     assert actual == pytest.approx([0.5, 1, 2])

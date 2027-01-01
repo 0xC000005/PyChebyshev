@@ -14,8 +14,8 @@ class TestTtSwapAdjacent:
 
     def test_swap_preserves_function_2d(self):
         """Swapping the only swap-position in a 2D TT preserves the function."""
-        f = lambda p, _: p[0] + 2 * p[1]
-        tt = ChebyshevTT(f, 2, [[-1, 1], [-2, 2]], [5, 5], tolerance=1e-10)
+        f = lambda p: p[0] + 2 * p[1]
+        tt = ChebyshevTT(f, [[-1, 1], [-2, 2]], [5, 5], tolerance=1e-10)
         tt.build()
         cores = [c.copy() for c in tt._coeff_cores]
 
@@ -38,9 +38,9 @@ class TestTtSwapAdjacent:
 
     def test_swap_3d_interior(self):
         """Swapping interior axes (1,2) in 3D preserves the function tensor."""
-        f = lambda p, _: p[0] + 2 * p[1] + 3 * p[2] + p[0] * p[1]
+        f = lambda p: p[0] + 2 * p[1] + 3 * p[2] + p[0] * p[1]
         tt = ChebyshevTT(
-            f, 3, [[-1, 1], [-1, 1], [-1, 1]], [5, 5, 5], tolerance=1e-10
+            f, [[-1, 1], [-1, 1], [-1, 1]], [5, 5, 5], tolerance=1e-10
         )
         tt.build()
         cores = [c.copy() for c in tt._coeff_cores]
@@ -62,8 +62,8 @@ class TestTtSwapAdjacent:
 
     def test_swap_invalid_index(self):
         """Out-of-range i raises ValueError."""
-        f = lambda p, _: p[0]
-        tt = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [3, 3])
+        f = lambda p: p[0]
+        tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [3, 3])
         tt.build()
         with pytest.raises(ValueError, match="out of range"):
             _tt_swap_adjacent(list(tt._coeff_cores), i=5, max_rank=10)
@@ -75,9 +75,9 @@ class TestReorder:
     """Tests for the public ChebyshevTT.reorder() method."""
 
     def _build_3d(self):
-        f = lambda p, _: np.sin(p[0]) + p[1] ** 2 + np.cos(p[2])
+        f = lambda p: np.sin(p[0]) + p[1] ** 2 + np.cos(p[2])
         tt = ChebyshevTT(
-            f, 3, [[-1, 1], [-1, 1], [-1, 1]], [9, 9, 9],
+            f, [[-1, 1], [-1, 1], [-1, 1]], [9, 9, 9],
             tolerance=1e-10, max_rank=12,
         )
         tt.build()
@@ -112,28 +112,27 @@ class TestReorder:
         with pytest.raises(ValueError, match="permutation"):
             tt.reorder([0, 1])
 
-    def test_reorder_storage_swap(self):
-        """reorder() swaps n_nodes and domain into storage order."""
-        f = lambda p, _: p[0] + 2 * p[1] + 3 * p[2]
+    def test_reorder_keeps_the_callers_grid(self):
+        """n_nodes and domain stay in the caller's order; only the cores move."""
+        f = lambda p: p[0] + 2 * p[1] + 3 * p[2]
         tt = ChebyshevTT(
-            f, 3, [[-1, 1], [-2, 2], [-3, 3]], [3, 5, 7], tolerance=1e-10
+            f, [[-1, 1], [-2, 2], [-3, 3]], [3, 5, 7], tolerance=1e-10
         )
         tt.build()
         new = tt.reorder([2, 0, 1])
-        # storage now: position 0 = orig dim 2, position 1 = orig dim 0,
-        # position 2 = orig dim 1.
-        assert new.n_nodes == [7, 3, 5]
-        assert new.domain == [[-3, 3], [-1, 1], [-2, 2]]
+        assert new.n_nodes == [3, 5, 7]
+        assert new.domain == [[-1, 1], [-2, 2], [-3, 3]]
+        assert [core.shape[1] for core in new._coeff_cores] == [7, 3, 5]
 
 
 def _build_non_identity_tt(num_dim=3):
     """Helper: build a TT then reorder it to deterministic non-identity permutation."""
     if num_dim == 2:
-        f = lambda p, _: np.sin(p[0]) + p[1] ** 2
+        f = lambda p: np.sin(p[0]) + p[1] ** 2
     else:
-        f = lambda p, _: np.sin(p[0]) + p[1] ** 2 + np.cos(p[2])
+        f = lambda p: np.sin(p[0]) + p[1] ** 2 + np.cos(p[2])
     tt = ChebyshevTT(
-        f, num_dim, [[-1, 1]] * num_dim, [9] * num_dim,
+        f, [[-1, 1]] * num_dim, [9] * num_dim,
         tolerance=1e-10, max_rank=12,
     )
     tt.build()
@@ -260,9 +259,9 @@ class TestToDenseThreading:
 
     def test_to_dense_eval_grid_consistency(self):
         """A few corner grid points: dense[i] == eval at the corresponding point."""
-        f = lambda p, _: np.sin(p[0]) + p[1] ** 2 + np.cos(p[2])
+        f = lambda p: np.sin(p[0]) + p[1] ** 2 + np.cos(p[2])
         tt = ChebyshevTT(
-            f, 3, [[-1, 1], [-2, 2], [-1, 1]], [5, 5, 5],
+            f, [[-1, 1], [-2, 2], [-1, 1]], [5, 5, 5],
             tolerance=1e-10, max_rank=12,
         )
         tt.build()
@@ -309,9 +308,9 @@ class TestSliceThreading:
 
     def test_slice_dim_index_out_of_domain_user_frame(self):
         """Out-of-domain value uses original-dim's domain (user frame)."""
-        f = lambda p, _: p[0] + p[1] + p[2]
+        f = lambda p: p[0] + p[1] + p[2]
         tt = ChebyshevTT(
-            f, 3, [[-1, 1], [-2, 2], [-3, 3]], [3, 3, 3], tolerance=1e-10
+            f, [[-1, 1], [-2, 2], [-3, 3]], [3, 3, 3], tolerance=1e-10
         )
         tt.build()
         permuted = tt.reorder([2, 0, 1])
@@ -482,9 +481,9 @@ class TestCrossFeatureStress:
     def test_workflow_auto_order_then_full_surface(self):
         """Build → reorder → slice → partial integrate → pickle round-trip."""
         import pickle
-        f = lambda p, _: np.sin(p[0]) + p[1] ** 2 + 0.5 * p[2]
+        f = lambda p: np.sin(p[0]) + p[1] ** 2 + 0.5 * p[2]
         tt = ChebyshevTT(
-            f, 3, [[-1, 1]] * 3, [9] * 3, tolerance=1e-10, max_rank=12
+            f, [[-1, 1]] * 3, [9] * 3, tolerance=1e-10, max_rank=12
         )
         tt.build()
 
@@ -515,9 +514,9 @@ class TestCrossFeatureStress:
 
     def test_algebra_chain_via_reorder(self):
         """Add two TTs from different orderings via explicit reorder()."""
-        f = lambda p, _: np.exp(-p[0] * p[1] - 0.3 * p[2])
+        f = lambda p: np.exp(-p[0] * p[1] - 0.3 * p[2])
         a = ChebyshevTT(
-            f, 3, [[-1, 1]] * 3, [9] * 3, tolerance=1e-10, max_rank=12
+            f, [[-1, 1]] * 3, [9] * 3, tolerance=1e-10, max_rank=12
         )
         a.build()
         a_perm = a.reorder([2, 0, 1])
@@ -580,10 +579,9 @@ class TestGetEvaluationPointsFrame:
 
     def test_round_trip_canonical(self):
         """Canonical (identity _dim_order) — round-trip works."""
-        def f(x, _): return 0.3 * x[0] + 0.7 * x[1] - 0.2 * x[2]
+        def f(x): return 0.3 * x[0] + 0.7 * x[1] - 0.2 * x[2]
         tt = ChebyshevTT(
-            f, num_dimensions=3,
-            domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[5, 5, 5],
+            f, domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[5, 5, 5],
         )
         tt.build(verbose=False)
         points = tt.get_evaluation_points()
@@ -592,7 +590,7 @@ class TestGetEvaluationPointsFrame:
         # Round-trip a sample of points
         for i in [0, 7, 31, 50, 124]:
             pt = points[i]
-            expected = f(pt, None)
+            expected = f(pt)
             got = float(tt.eval(pt.tolist()))
             assert abs(got - expected) < 1e-9, (
                 f"point {i}={pt}: got {got}, expected {expected}"
@@ -601,10 +599,9 @@ class TestGetEvaluationPointsFrame:
     def test_round_trip_after_reorder(self):
         """Non-identity _dim_order via reorder([2, 0, 1]) — round-trip
         must still work in user-frame coordinates."""
-        def f(x, _): return 0.3 * x[0] + 0.7 * x[1] - 0.2 * x[2]
+        def f(x): return 0.3 * x[0] + 0.7 * x[1] - 0.2 * x[2]
         tt = ChebyshevTT(
-            f, num_dimensions=3,
-            domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[5, 5, 5],
+            f, domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[5, 5, 5],
         )
         tt.build(verbose=False)
         tt_reordered = tt.reorder([2, 0, 1])
@@ -615,7 +612,7 @@ class TestGetEvaluationPointsFrame:
         # Round-trip in user-frame
         for i in [0, 7, 31, 50, 124]:
             pt = points[i]
-            expected = f(pt, None)
+            expected = f(pt)
             got = float(tt_reordered.eval(pt.tolist()))
             assert abs(got - expected) < 1e-9, (
                 f"point {i}={pt}: got {got}, expected {expected}"
@@ -624,10 +621,9 @@ class TestGetEvaluationPointsFrame:
     def test_columns_match_user_frame_domain_after_reorder(self):
         """After reorder, column d's range must match the user-frame
         domain[d], not the storage-frame domain."""
-        def f(x, _): return x[0] + x[1] + x[2]
+        def f(x): return x[0] + x[1] + x[2]
         tt = ChebyshevTT(
-            f, num_dimensions=3,
-            domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[5, 5, 5],
+            f, domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[5, 5, 5],
         )
         tt.build(verbose=False)
         tt_reordered = tt.reorder([2, 0, 1])
@@ -669,9 +665,9 @@ class TestEvalMultiNoDimOrderMutation:
     def test_eval_multi_correctness_under_reorder(self):
         """Behavioral check: eval_multi still returns correct values
         for a reordered TT."""
-        def f(x, _): return x[0] ** 2 + x[1] - x[2]
+        def f(x): return x[0] ** 2 + x[1] - x[2]
         tt = ChebyshevTT(
-            f, num_dimensions=3, domain=[(-1, 1)] * 3, n_nodes=[7, 7, 7],
+            f, domain=[(-1, 1)] * 3, n_nodes=[7, 7, 7],
         )
         tt.build(verbose=False)
         tt_reordered = tt.reorder([2, 0, 1])

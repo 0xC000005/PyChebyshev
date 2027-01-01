@@ -211,17 +211,28 @@ def _plain_counts(n):
     return int(n) if isinstance(n, np.integer) else n
 
 
-def _own_grid(num_dimensions, domain, n_nodes):
+def _own_grid(domain, n_nodes):
     """Copy the domain and node counts, after checking there is one entry per dimension."""
     domain = [list(b) for b in (domain.bounds if isinstance(domain, Domain) else domain)]
     if isinstance(n_nodes, Ns):
         n_nodes = n_nodes.counts
     if n_nodes is not None:
         n_nodes = [_plain_counts(n) for n in n_nodes]
-        _validate_length("n_nodes", n_nodes, num_dimensions)
-    _validate_length("domain", domain, num_dimensions)
+        _validate_length("n_nodes", n_nodes, len(domain))
     _validate_domain(domain)
     return domain, n_nodes
+
+
+def _own_values(values, domain):
+    """Copy the values on a grid and its domain. Return them with the node counts."""
+    values = np.array(values, dtype=float, order="C")
+    domain, _ = _own_grid(domain, None)
+    if values.ndim != len(domain):
+        raise ValueError(f"values has shape {values.shape}, expected {len(domain)} axes")
+    _validate_counts(values.shape)
+    if not np.isfinite(values).all():
+        raise ValueError("values contains NaN or Inf")
+    return values, domain, list(values.shape)
 
 
 def _validate_length(name, values, num_dimensions):
@@ -255,6 +266,8 @@ def _check_point(point, domain):
 def _check_points(points, domain):
     """Return the rows as a float array. Raise ValueError unless all are in the domain."""
     points = np.asarray(points, dtype=float)
+    if points.ndim == 1 and len(domain) == 1:
+        points = points[:, np.newaxis]
     if points.ndim != 2 or points.shape[1] != len(domain):
         raise ValueError(f"points must have shape (N, {len(domain)}), got {points.shape}")
     lo, hi = np.array(domain, dtype=float).T
@@ -270,7 +283,217 @@ def _validate_counts(counts):
         raise ValueError("Expected positive int n_nodes entries for fixed axes")
 
 
-class ChebyshevApproximation:
+class _Interpolant:
+    """What all four model classes share.
+
+    A class supplies ``_evaluate(point, orders)``, one number per order, and
+    ``_evaluate_batch(points, order)``. Both get arguments that were checked here.
+    """
+
+    built: bool = False
+    """Whether the model is ready to evaluate."""
+
+    descriptor: str = ""
+    """A free text label. Pickles keep it, and ``print()`` shows it."""
+
+    _derivative_orders: tuple[tuple[int, ...], ...] = ()  # The index is the derivative id.
+
+    @property
+    def num_dimensions(self) -> int:
+        """Number of inputs."""
+        return len(self.domain)
+
+    def _heading(self, details: str) -> str:
+        text = f"{type(self).__name__} ({details})"
+        return f"{text}\n  Descriptor:  {self.descriptor}" if self.descriptor else text
+
+    def _check_built(self) -> None:
+        if not self.built:
+            raise RuntimeError("Call build() first")
+
+    def _check_function(self) -> None:
+        if self.function is None:
+            raise RuntimeError(
+                "Cannot build: no function assigned. Loaded, copied and derived models "
+                "have none. Set model.function first."
+            )
+
+    def _order(self, derivative_order, derivative_id):
+        """Return the order that the two arguments ask for, the value if there is none."""
+        if derivative_id is None:
+            if derivative_order is None:
+                return [0] * self.num_dimensions
+            return _check_orders(derivative_order, self)
+        if derivative_order is not None:
+            raise ValueError("provide derivative_order or derivative_id, not both")
+        if not 0 <= derivative_id < len(self._derivative_orders):
+            raise KeyError(
+                f"unknown derivative_id {derivative_id}; register via get_derivative_id() first"
+            )
+        return list(self._derivative_orders[derivative_id])
+
+    def eval(
+        self,
+        point: PointLike,
+        derivative_order: Sequence[int] | None = None,
+        *,
+        derivative_id: int | None = None,
+    ) -> float:
+        """Evaluate the value or a derivative at one point.
+
+        Parameters
+        ----------
+        point : list of float
+            Query point inside the domain, one coordinate per dimension.
+        derivative_order : list of int, optional
+            Derivative order per dimension, from 0 to ``max_derivative_order``.
+            Without it, the result is the value.
+        derivative_id : int, optional
+            An id from ``get_derivative_id()``, in place of ``derivative_order``.
+
+        Returns
+        -------
+        float
+            Value or derivative at the point.
+
+        Raises
+        ------
+        RuntimeError
+            If the model has not been built.
+        ValueError
+            If both ``derivative_order`` and ``derivative_id`` are given, if an
+            order is not an integer from 0 to ``max_derivative_order``, if the
+            point is outside the domain, or if a spline is differentiated along
+            a dimension in which the point sits on a knot.
+        KeyError
+            If ``derivative_id`` is not registered.
+        """
+        self._check_built()
+        order = self._order(derivative_order, derivative_id)
+        return self._evaluate(_check_point(point, self.domain), [order])[0]
+
+    def eval_batch(
+        self,
+        points: ArrayLike,
+        derivative_order: Sequence[int] | None = None,
+        *,
+        derivative_id: int | None = None,
+    ) -> np.ndarray:
+        """Evaluate the value or one derivative at many points.
+
+        Parameters
+        ----------
+        points : array_like of shape (N, num_dimensions)
+            Query points. A model with one input also accepts a flat array.
+        derivative_order : list of int, optional
+            As in ``eval()``.
+        derivative_id : int, optional
+            As in ``eval()``.
+
+        Returns
+        -------
+        ndarray of shape (N,)
+            Value or derivative at each point.
+
+        Raises
+        ------
+        RuntimeError
+            If the model has not been built.
+        ValueError
+            As in ``eval()``, for any of the points, or if ``points`` has the
+            wrong shape.
+        KeyError
+            If ``derivative_id`` is not registered.
+        """
+        self._check_built()
+        order = self._order(derivative_order, derivative_id)
+        return self._evaluate_batch(_check_points(points, self.domain), order)
+
+    def eval_multi(
+        self, point: PointLike, derivative_orders: Sequence[Sequence[int]]
+    ) -> list[float]:
+        """Evaluate several derivatives at one point, sharing the work they have in common.
+
+        Parameters
+        ----------
+        point : list of float
+            Query point inside the domain, one coordinate per dimension.
+        derivative_orders : list of list of int
+            One derivative order per result, each as in ``eval()``.
+
+        Returns
+        -------
+        list of float
+            One result per derivative order.
+
+        Raises
+        ------
+        RuntimeError
+            If the model has not been built.
+        ValueError
+            As in ``eval()``, for any of the orders.
+        """
+        self._check_built()
+        orders = [_check_orders(order, self) for order in derivative_orders]
+        return self._evaluate(_check_point(point, self.domain), orders)
+
+    def get_derivative_id(self, derivative_order: Sequence[int]) -> int:
+        """Register a derivative order and return a number that stands for it.
+
+        The same order always gets the same id. Ids count up from 0. They are
+        kept in pickles but not in ``.pcb`` files, and a model derived from this
+        one starts without any.
+
+        Parameters
+        ----------
+        derivative_order : list of int
+            Derivative order per dimension, from 0 to ``max_derivative_order``.
+
+        Returns
+        -------
+        int
+            The id, for ``eval()`` and ``eval_batch()``.
+
+        Raises
+        ------
+        ValueError
+            If the order has the wrong length or an entry is out of range.
+        """
+        order = tuple(_check_orders(derivative_order, self))
+        if order not in self._derivative_orders:
+            self._derivative_orders += (order,)
+        return self._derivative_orders.index(order)
+
+    def __getstate__(self) -> dict:
+        """Return picklable state, excluding the original function."""
+        from pychebyshev._version import __version__
+
+        return {**self.__dict__, "function": None, "_pychebyshev_version": __version__}
+
+    def __setstate__(self, state: dict) -> None:
+        """Restore state from a pickled dict."""
+        from pychebyshev._version import __version__
+
+        saved_version = state.pop("_pychebyshev_version", None)
+        if "num_dimensions" in state:  # Now a property, so only older versions store it.
+            raise ValueError(
+                f"This model was pickled by pychebyshev {saved_version or '(unknown version)'}, "
+                "which stored other fields. Build it again. A dense model, or a spline "
+                "with one node count per dimension, can also be loaded with the old "
+                "version and saved with format='binary'. Those files still load."
+            )
+        if saved_version != __version__:
+            warnings.warn(
+                f"This object was saved with pychebyshev {saved_version}, "
+                f"but you are loading it with {__version__}. "
+                f"Evaluation results may differ if internal data layout changed.",
+                UserWarning,
+                stacklevel=2,
+            )
+        self.__dict__.update(state)
+
+
+class ChebyshevApproximation(_Interpolant):
     """Multi-dimensional Chebyshev approximation using barycentric interpolation.
 
     Pre-computes barycentric weights for all dimensions at build time,
@@ -280,11 +503,8 @@ class ChebyshevApproximation:
     Parameters
     ----------
     function : callable
-        Function to approximate. Signature: ``f(point, data) -> float``
-        where ``point`` is a list of floats and ``data`` is arbitrary
-        additional data (can be None).
-    num_dimensions : int
-        Number of input dimensions.
+        Function to approximate. Signature: ``f(point) -> float``
+        where ``point`` is a list of floats.
     domain : list of (float, float)
         Bounds [(lo, hi), ...] for each dimension.
     n_nodes : list of (int or None), optional
@@ -316,11 +536,10 @@ class ChebyshevApproximation:
     Examples
     --------
     >>> import math
-    >>> def f(x, _):
+    >>> def f(x):
     ...     return math.sin(x[0]) + math.sin(x[1])
-    >>> cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
-    >>> cheb.build(verbose=False)
-    >>> round(float(cheb.vectorized_eval([0.5, 0.3], [0, 0])), 4)
+    >>> cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11]).build()
+    >>> round(float(cheb.eval([0.5, 0.3])), 4)
     0.7749
 
     Notes
@@ -339,15 +558,13 @@ class ChebyshevApproximation:
     def __new__(
         cls,
         function: Callable | None = None,
-        num_dimensions: int | None = None,
         domain: DomainLike | None = None,
         n_nodes: AutoNodesLike | None = None,
+        *,
         max_derivative_order: int = 2,
         error_threshold: float | None = None,
         max_n: int = 64,
         special_points: SpecialPoints | KnotsLike | None = None,
-        additional_data: object = None,
-        *,
         defer_build: bool = False,
         n_workers: int | None = None,
     ):
@@ -369,9 +586,10 @@ class ChebyshevApproximation:
             # Outer validation runs whether or not any dim is non-empty, so
             # typos like special_points=[[]] on a 2D problem or
             # special_points=[0.0] (missing inner list) surface immediately.
-            if num_dimensions is not None and len(special_points) != num_dimensions:
+            domain, _ = _own_grid(domain, None)
+            if len(special_points) != len(domain):
                 raise ValueError(
-                    f"special_points must have {num_dimensions} entries, "
+                    f"special_points must have {len(domain)} entries, "
                     f"got {len(special_points)}"
                 )
             for d, sp in enumerate(special_points):
@@ -382,7 +600,7 @@ class ChebyshevApproximation:
                     )
             if any(len(sp) > 0 for sp in special_points):
                 from pychebyshev.spline import ChebyshevSpline
-                domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+                domain, n_nodes = _own_grid(domain, n_nodes)
                 if n_nodes is not None and not any(isinstance(n, list) for n in n_nodes):
                     raise ValueError(
                         "n_nodes must be nested as List[List[int]] when special_points "
@@ -390,14 +608,12 @@ class ChebyshevApproximation:
                     )
                 return ChebyshevSpline(
                     function,
-                    num_dimensions,
                     domain,
                     n_nodes=n_nodes,
                     knots=special_points,
                     max_derivative_order=max_derivative_order,
                     error_threshold=error_threshold,
                     max_n=max_n,
-                    additional_data=additional_data,
                     defer_build=defer_build,
                     n_workers=n_workers,
                 )
@@ -406,15 +622,13 @@ class ChebyshevApproximation:
     def __init__(
         self,
         function: Callable,
-        num_dimensions: int,
         domain: DomainLike,
         n_nodes: AutoNodesLike | None = None,
+        *,
         max_derivative_order: int = 2,
         error_threshold: float | None = None,
         max_n: int = 64,
         special_points: SpecialPoints | KnotsLike | None = None,
-        additional_data: object = None,
-        *,
         defer_build: bool = False,
         n_workers: int | None = None,
     ):
@@ -423,19 +637,14 @@ class ChebyshevApproximation:
         if special_points is not None:
             special_points = [list(k) for k in special_points]
         self.function = function
-        self.num_dimensions = num_dimensions
-        self.domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        self.domain, n_nodes = _own_grid(domain, n_nodes)
         _validate_refinement(error_threshold, max_n)
         self.error_threshold = error_threshold
         self.max_n = max_n
         self.max_derivative_order = max_derivative_order
         self.special_points = special_points
-        self.descriptor: str = ""
-        self.additional_data = additional_data
         from pychebyshev._parallel import _normalize_n_workers
         self.n_workers = _normalize_n_workers(n_workers)
-        self._derivative_id_registry: dict[tuple[int, ...], int] = {}
-        self._derivative_id_to_orders: list[tuple[int, ...]] = []
 
         # Normalize n_nodes — None means "auto this dim"
         if n_nodes is None:
@@ -444,7 +653,7 @@ class ChebyshevApproximation:
                     "Must provide either n_nodes (explicit) or error_threshold "
                     "(auto-N). Got neither."
                 )
-            n_nodes = [None] * num_dimensions
+            n_nodes = [None] * self.num_dimensions
         elif any(n is None for n in n_nodes) and error_threshold is None:
             raise ValueError(
                 "None entries in n_nodes require error_threshold to be set "
@@ -486,22 +695,22 @@ class ChebyshevApproximation:
 
         # Generate nodes only if n_nodes is fully resolved; otherwise
         # _build_with_threshold() generates them on each iteration.
-        self.nodes: list[np.ndarray] = []
+        self.node_arrays: list[np.ndarray] = []
         if all(n is not None for n in self.n_nodes):
             self._generate_nodes()
 
     def _generate_nodes(self) -> None:
-        """Populate self.nodes (Chebyshev grid, sorted) from self.n_nodes.
+        """Populate self.node_arrays (Chebyshev grid, sorted) from self.n_nodes.
 
         Weights and differentiation matrices are generated by build(),
         not here.
         """
-        self.nodes = []
+        self.node_arrays = []
         for d in range(self.num_dimensions):
             nodes_std = chebpts1(self.n_nodes[d])
             a, b = self.domain[d]
             nodes_scaled = 0.5 * (a + b) + 0.5 * (b - a) * nodes_std
-            self.nodes.append(np.sort(nodes_scaled))
+            self.node_arrays.append(np.sort(nodes_scaled))
 
     def _initialize_grid_only(self) -> None:
         """Populate nodes, weights, and diff_matrices without evaluating
@@ -511,12 +720,12 @@ class ChebyshevApproximation:
         """
         from pychebyshev._extrude_slice import _make_nodes_for_dim
 
-        self.nodes = []
+        self.node_arrays = []
         for d in range(self.num_dimensions):
             lo, hi = self.domain[d]
-            self.nodes.append(_make_nodes_for_dim(lo, hi, self.n_nodes[d]))
+            self.node_arrays.append(_make_nodes_for_dim(lo, hi, self.n_nodes[d]))
 
-        self.weights, self.diff_matrices = _axis_operators(self.nodes)
+        self.weights, self.diff_matrices = _axis_operators(self.node_arrays)
 
     def set_original_function_values(self, values) -> None:
         """In-place mutator: populate this interpolant's tensor with explicit
@@ -558,7 +767,7 @@ class ChebyshevApproximation:
         self.tensor_values = arr.copy()
         self.function = None  # function-less interpolant
 
-    def build(self, verbose: bool | int = True) -> None:
+    def build(self, *, verbose: bool | int = False) -> ChebyshevApproximation:
         """Build the Chebyshev approximation by evaluating the function on the grid.
 
         If ``error_threshold`` was provided to ``__init__``, runs the
@@ -570,7 +779,12 @@ class ChebyshevApproximation:
         ----------
         verbose : bool or int, optional
             If True or 1, print build progress. If 2, also show a tqdm
-            progress bar (requires ``pychebyshev[viz]``). Default is True.
+            progress bar (requires ``pychebyshev[viz]``). Default is False.
+
+        Returns
+        -------
+        ChebyshevApproximation
+            This model, so that you can write ``model = ChebyshevApproximation(...).build()``.
 
         Notes
         -----
@@ -592,11 +806,7 @@ class ChebyshevApproximation:
             ``from_values()``, ``load()``, algebra, ``slice``, or
             ``extrude`` — use those factories directly).
         """
-        if self.function is None:
-            raise RuntimeError(
-                "Cannot build: no function assigned. "
-                "This object was created via from_values() or load()."
-            )
+        self._check_function()
         # Derived models have no recorded request; their counts are resolved.
         if any(n is None for n in getattr(self, "_original_n_nodes", self.n_nodes)):
             try:
@@ -607,6 +817,7 @@ class ChebyshevApproximation:
                 raise
         else:
             self._build_fixed_grid(verbose=verbose)
+        return self
 
     def _validate_auto_grid(self, auto_dims):
         """Check the next grid, retaining only the worst growable axis's samples."""
@@ -625,14 +836,14 @@ class ChebyshevApproximation:
             n = self.n_nodes[dim]
             lo, hi = self.domain[dim]
             capped = n >= self.max_n
-            axes = self.nodes.copy()
+            axes = self.node_arrays.copy()
             if capped:
                 # Interlace the roots without sampling either boundary.
                 axis = lo + (hi - lo) * (0.5 - 0.5 * np.cos(np.pi * np.arange(n + 1) / n))
-                axis[0] = lo + (self.nodes[dim][0] - lo) / 2
-                axis[-1] = hi - (hi - self.nodes[dim][-1]) / 2
+                axis[0] = lo + (self.node_arrays[dim][0] - lo) / 2
+                axis[-1] = hi - (hi - self.node_arrays[dim][-1]) / 2
                 # A half-gap can round back onto an endpoint or a stored root.
-                axis = np.setdiff1d(axis[(lo < axis) & (axis < hi)], self.nodes[dim])
+                axis = np.setdiff1d(axis[(lo < axis) & (axis < hi)], self.node_arrays[dim])
                 if not axis.size:
                     raise ValueError("No distinct interior validation points at double precision")
                 axes[dim] = axis
@@ -646,12 +857,12 @@ class ChebyshevApproximation:
                 for idx in np.ndindex(shape)
             ]
             values = _evaluate_in_parallel(
-                self.function, points, self.additional_data, self.n_workers
+                self.function, points, self.n_workers
             ).reshape(shape)
             calls += len(points)
             # The probe grid differs from the fitted grid along ``dim`` only.
             fit = _resample(
-                self.tensor_values, dim, axes[dim], self.nodes[dim], self.weights[dim]
+                self.tensor_values, dim, axes[dim], self.node_arrays[dim], self.weights[dim]
             )
             errors[dim] = residual(values, fit)
             if not capped and errors[dim] > worst:
@@ -667,7 +878,7 @@ class ChebyshevApproximation:
                 (1 - t) * lo + t * hi
                 for t, (lo, hi) in zip(weights, self.domain, strict=True)
             ]
-            expected = float(self.function(list(probe), self.additional_data))
+            expected = float(self.function(list(probe)))
             diff = residual(expected, self._evaluate(probe, [[0] * self.num_dimensions])[0])
             calls += 1
             if diff > self.error_threshold:
@@ -680,7 +891,7 @@ class ChebyshevApproximation:
         if roots[0] <= lo or roots[-1] >= hi:
             raise ValueError("Adaptive grid lacks distinct interior coordinates at double precision")
 
-    def _build_with_threshold(self, verbose: bool | int = True) -> None:
+    def _build_with_threshold(self, verbose: bool | int = False) -> None:
         """Iteratively double auto-dim Ns until error_estimate <= threshold.
 
         Refine the largest coefficient tail, then check off-grid residuals.
@@ -710,7 +921,7 @@ class ChebyshevApproximation:
             self.n_nodes = list(current)
             self._cached_error_estimate = None
             self._generate_nodes()
-            for dim, roots in enumerate(self.nodes):
+            for dim, roots in enumerate(self.node_arrays):
                 self._check_interior_roots(dim, roots)
             self._build_fixed_grid(verbose=verbose, sampled=sampled)
             sampled = None
@@ -764,7 +975,7 @@ class ChebyshevApproximation:
         self.n_evaluations = total_evals
         self.build_time = total_build_time
 
-    def _build_fixed_grid(self, verbose: bool | int = True, sampled=None) -> None:
+    def _build_fixed_grid(self, verbose: bool | int = False, sampled=None) -> None:
         """Build tensor values on the already-resolved (all-int) grid.
 
         Called by build() for fixed node counts, and by _build_with_threshold()
@@ -784,19 +995,17 @@ class ChebyshevApproximation:
             # Fast path: in-place fill (no intermediate list)
             tensor_values = np.zeros(self.n_nodes)
             for idx in np.ndindex(*self.n_nodes):
-                point = [self.nodes[d][idx[d]] for d in range(self.num_dimensions)]
-                tensor_values[idx] = float(
-                    self.function(point, self.additional_data)
-                )
+                point = [self.node_arrays[d][idx[d]] for d in range(self.num_dimensions)]
+                tensor_values[idx] = float(self.function(point))
         else:
             # Parallel path: build points list, dispatch to pool, reshape
             from pychebyshev._parallel import _evaluate_in_parallel
             points = [
-                [self.nodes[d][idx[d]] for d in range(self.num_dimensions)]
+                [self.node_arrays[d][idx[d]] for d in range(self.num_dimensions)]
                 for idx in np.ndindex(*self.n_nodes)
             ]
             flat = _evaluate_in_parallel(
-                self.function, points, self.additional_data, self.n_workers
+                self.function, points, self.n_workers
             )
             tensor_values = flat.reshape(self.n_nodes)
 
@@ -808,7 +1017,7 @@ class ChebyshevApproximation:
                 "build cannot proceed with NaN/Inf in tensor_values"
             )
 
-        weights, diff_matrices = _axis_operators(self.nodes)
+        weights, diff_matrices = _axis_operators(self.node_arrays)
 
         self.tensor_values = tensor_values
         self.weights = weights
@@ -821,45 +1030,6 @@ class ChebyshevApproximation:
             total_weights = sum(len(w) for w in self.weights)
             print(f"  Built in {self.build_time:.3f}s "
                   f"({total_weights} weights, {total_weights * 8} bytes)")
-
-    def eval(
-        self,
-        point: PointLike,
-        derivative_order: Sequence[int] | None = None,
-        *,
-        derivative_id: int | None = None,
-    ) -> float:
-        """Evaluate at one point. Same as ``vectorized_eval()``.
-
-        Parameters
-        ----------
-        point : list of float
-            Query point inside the domain, one coordinate per dimension.
-        derivative_order : list of int, optional
-            Derivative order per dimension, from 0 (function value) to
-            ``max_derivative_order``. Provide exactly one of
-            ``derivative_order`` or ``derivative_id``.
-        derivative_id : int, optional
-            Stable session-local id returned by ``get_derivative_id()``.
-            Provide exactly one of ``derivative_order`` or ``derivative_id``.
-
-        Returns
-        -------
-        float
-            Interpolated value or derivative at the query point.
-
-        Raises
-        ------
-        RuntimeError
-            If ``build()`` has not been called.
-        ValueError
-            If both or neither of ``derivative_order`` / ``derivative_id``
-            are provided, if an order is not an integer from 0 to
-            ``max_derivative_order``, or if the point is outside the domain.
-        KeyError
-            If ``derivative_id`` is unknown (not yet registered).
-        """
-        return self.vectorized_eval(point, derivative_order, derivative_id=derivative_id)
 
     @staticmethod
     def _matmul_last_axis(current: np.ndarray, rhs: np.ndarray) -> np.ndarray:
@@ -875,58 +1045,10 @@ class ChebyshevApproximation:
             return flat.reshape(lead_shape + (rhs.shape[-1],))
         return current @ rhs
 
-    def vectorized_eval(
-        self,
-        point: PointLike,
-        derivative_order: Sequence[int] | None = None,
-        *,
-        derivative_id: int | None = None,
-    ) -> float:
-        """Fully vectorized evaluation using NumPy matrix operations.
-
-        Contracts one dimension at a time with a BLAS matrix-vector product.
-
-        Parameters
-        ----------
-        point : list of float
-            Query point, one coordinate per dimension.
-        derivative_order : list of int, optional
-            Derivative order per dimension. Provide exactly one of
-            ``derivative_order`` or ``derivative_id``.
-        derivative_id : int, optional
-            Stable session-local id returned by ``get_derivative_id()``.
-            Provide exactly one of ``derivative_order`` or ``derivative_id``.
-
-        Returns
-        -------
-        float
-            Interpolated value or derivative.
-
-        Raises
-        ------
-        RuntimeError
-            If ``build()`` has not been called.
-        ValueError
-            If both or neither of ``derivative_order`` / ``derivative_id``
-            are provided, if an order is not an integer from 0 to
-            ``max_derivative_order``, or if the point is outside the domain.
-        KeyError
-            If ``derivative_id`` is unknown (not yet registered).
-        """
-        derivative_order = self._resolve_derivative_args(
-            derivative_order, derivative_id
-        )
-        if self.tensor_values is None:
-            raise RuntimeError("Call build() first")
-
-        return self._evaluate(_check_point(point, self.domain), [derivative_order])[0]
-
     def _apply_derivative_passes(
-        self, tensor: np.ndarray, derivative_order: Sequence[int] | None
+        self, tensor: np.ndarray, derivative_order: Sequence[int]
     ) -> np.ndarray:
         """Differentiate the value tensor along each axis the requested number of times."""
-        if derivative_order is None:
-            return tensor
         result = tensor
         for d in range(self.num_dimensions - 1, -1, -1):
             deriv = derivative_order[d]
@@ -937,47 +1059,6 @@ class ChebyshevApproximation:
                     arr = arr @ D_T
                     result = np.moveaxis(arr, -1, d)
         return result
-
-    def vectorized_eval_batch(
-        self,
-        points: ArrayLike,
-        derivative_order: Sequence[int] | None = None,
-        *,
-        derivative_id: int | None = None,
-    ) -> np.ndarray:
-        """Evaluate at multiple points.
-
-        Parameters
-        ----------
-        points : ndarray
-            Points of shape (N, num_dimensions).
-        derivative_order : list of int, optional
-            Derivative order per dimension. Provide exactly one of
-            ``derivative_order`` or ``derivative_id``.
-        derivative_id : int, optional
-            Stable session-local id returned by ``get_derivative_id()``.
-            Provide exactly one of ``derivative_order`` or ``derivative_id``.
-
-        Returns
-        -------
-        ndarray
-            Results of shape (N,).
-
-        Raises
-        ------
-        RuntimeError
-            If ``build()`` has not been called.
-        ValueError
-            If an order is not an integer from 0 to ``max_derivative_order``,
-            or if any point is outside the domain.
-        """
-        derivative_order = self._resolve_derivative_args(
-            derivative_order, derivative_id
-        )
-        if self.tensor_values is None:
-            raise RuntimeError("Call build() first")
-
-        return self._evaluate_batch(_check_points(points, self.domain), derivative_order)
 
     def _evaluate_batch(self, points, derivative_order):
         """Evaluate at points that have already been checked."""
@@ -990,7 +1071,7 @@ class ChebyshevApproximation:
         for start in range(0, len(points), chunk):
             block = points[start : start + chunk]
             rows = [
-                _interpolation_rows(block[:, d], self.nodes[d], self.weights[d])
+                _interpolation_rows(block[:, d], self.node_arrays[d], self.weights[d])
                 for d in range(self.num_dimensions)
             ]
             current = rows[-1] @ last
@@ -999,47 +1080,10 @@ class ChebyshevApproximation:
             results[start : start + chunk] = current.reshape(len(block))
         return results
 
-    def vectorized_eval_multi(
-        self, point: PointLike, derivative_orders: Sequence[Sequence[int]]
-    ) -> list[float]:
-        """Evaluate multiple derivative orders at the same point, sharing weights.
-
-        Pre-computes normalized barycentric weights once per dimension and
-        reuses them across all derivative orders. Computing price + 5 Greeks
-        costs ~0.29 ms instead of 6 x 0.065 ms = 0.39 ms.
-
-        This method takes a list of orders, so it does not accept a ``derivative_id``.
-
-        Parameters
-        ----------
-        point : list of float
-            Query point.
-        derivative_orders : list of list of int
-            Each inner list specifies derivative order per dimension.
-
-        Returns
-        -------
-        list of float
-            One result per derivative order.
-
-        Raises
-        ------
-        RuntimeError
-            If ``build()`` has not been called.
-        ValueError
-            If an order is not an integer from 0 to ``max_derivative_order``,
-            or if the point is outside the domain.
-        """
-        if self.tensor_values is None:
-            raise RuntimeError("Call build() first")
-
-        orders = [_check_orders(order, self) for order in derivative_orders]
-        return self._evaluate(_check_point(point, self.domain), orders)
-
     def _evaluate(self, point, derivative_orders):
         """Evaluate several derivatives at a point that has already been checked."""
         dim_info = [
-            _interpolation_basis(point[d], self.nodes[d], self.weights[d])
+            _interpolation_basis(point[d], self.node_arrays[d], self.weights[d])
             for d in range(self.num_dimensions)
         ]
 
@@ -1061,46 +1105,14 @@ class ChebyshevApproximation:
             results.append(float(current))
         return results
 
-    def is_construction_finished(self) -> bool:
-        """Return True iff this interpolant is built and usable."""
+    @property
+    def built(self) -> bool:
+        """Whether the model is ready to evaluate."""
         return self.tensor_values is not None
 
     def get_constructor_type(self) -> str:
-        """Return the class name (matches MoCaX getConstructorType convention)."""
+        """Return the class name."""
         return type(self).__name__
-
-    def get_used_ns(self) -> list:
-        """Return the resolved per-dim node count after build (or as constructed)."""
-        return list(self.n_nodes)
-
-    def set_descriptor(self, descriptor: str) -> None:
-        """Set a free-form text label on this interpolant.
-
-        Parameters
-        ----------
-        descriptor : str
-            Label to attach to this interpolant.
-
-        Raises
-        ------
-        TypeError
-            If ``descriptor`` is not a string.
-        """
-        if not isinstance(descriptor, str):
-            raise TypeError(
-                f"descriptor must be str, got {type(descriptor).__name__}"
-            )
-        self.descriptor = descriptor
-
-    def get_descriptor(self) -> str:
-        """Return the descriptor label (default ``""``)."""
-        return self.descriptor
-
-    def get_max_derivative_order(self) -> int:
-        """Return the maximum derivative order this interpolant was constructed
-        with. Derivative orders up to and including this value are queryable
-        via ``eval(point, derivative_order=...)``."""
-        return self.max_derivative_order
 
     @staticmethod
     def is_dimensionality_allowed(num_dimensions: int) -> bool:
@@ -1119,63 +1131,6 @@ class ChebyshevApproximation:
         or a list-of-empty-lists.
         """
         return self.special_points
-
-    def get_derivative_id(self, derivative_order: Sequence[int]) -> int:
-        """Register a derivative-orders tuple and return a stable session-local int.
-
-        Calling with the same ``derivative_order`` returns the same int. IDs
-        are sequential, starting at 0, and are persisted across pickle save/load
-        but reset on binary `.pcb` save/load.
-
-        Parameters
-        ----------
-        derivative_order : list of int
-            Per-dim derivative orders. Must have length ``num_dimensions``.
-
-        Returns
-        -------
-        int
-            Stable session-local id for this orders tuple.
-
-        Raises
-        ------
-        ValueError
-            If ``derivative_order`` has the wrong length, or any entry is
-            negative, or any entry exceeds ``max_derivative_order``.
-        """
-        key = tuple(_check_orders(derivative_order, self))
-        if key in self._derivative_id_registry:
-            return self._derivative_id_registry[key]
-        new_id = len(self._derivative_id_to_orders)
-        self._derivative_id_registry[key] = new_id
-        self._derivative_id_to_orders.append(key)
-        return new_id
-
-    def _resolve_derivative_args(
-        self,
-        derivative_order: Sequence[int] | None,
-        derivative_id: int | None,
-    ) -> list[int]:
-        """Resolve the derivative spec from kwargs (orders xor id).
-
-        Returns the resolved ``derivative_order`` list. Raises ``ValueError``
-        if both or neither kwarg is provided. Raises ``KeyError`` if
-        ``derivative_id`` is unknown.
-        """
-        if derivative_order is not None and derivative_id is not None:
-            raise ValueError(
-                "provide exactly one of derivative_order or derivative_id, not both"
-            )
-        if derivative_order is None and derivative_id is None:
-            raise ValueError("must provide derivative_order or derivative_id")
-        if derivative_id is not None:
-            if derivative_id < 0 or derivative_id >= len(self._derivative_id_to_orders):
-                raise KeyError(
-                    f"unknown derivative_id {derivative_id}; "
-                    f"register via get_derivative_id() first"
-                )
-            return list(self._derivative_id_to_orders[derivative_id])
-        return _check_orders(derivative_order, self)
 
     # ------------------------------------------------------------------
     # Error estimation
@@ -1222,8 +1177,7 @@ class ChebyshevApproximation:
         RuntimeError
             If ``build()`` has not been called.
         """
-        if self.tensor_values is None:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         per_dim: list[float] = []
         for d, n in enumerate(self.n_nodes):
@@ -1286,25 +1240,9 @@ class ChebyshevApproximation:
         """
         from pychebyshev._sensitivity import _piecewise_sobol
 
-        if self.tensor_values is None:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         return _piecewise_sobol([self], (1,) * self.num_dimensions)
-
-    def get_error_threshold(self) -> float | None:
-        """Return the error_threshold passed to ``__init__``, or None if unset.
-
-        This is the *target* precision specified at construction time, not
-        the achieved error after build. For the post-build achieved error
-        estimate, use ``error_estimate()``.
-
-        Returns
-        -------
-        float or None
-            The ``error_threshold`` kwarg from construction, or ``None``
-            if the object was built with an explicit fixed grid.
-        """
-        return self.error_threshold
 
     def get_num_evaluation_points(self) -> int:
         """Return the number of points where ``f`` was (or will be) evaluated.
@@ -1315,7 +1253,14 @@ class ChebyshevApproximation:
         -------
         int
             Total number of grid points at which ``f`` is evaluated.
+
+        Raises
+        ------
+        RuntimeError
+            If a node count is automatic and the model is not built.
         """
+        if None in self.n_nodes:
+            self._check_built()
         return math.prod(map(int, self.n_nodes))
 
     def get_evaluation_points(self) -> np.ndarray:
@@ -1328,15 +1273,22 @@ class ChebyshevApproximation:
         np.ndarray
             Shape ``(N, num_dimensions)`` where ``N = prod(n_nodes)``. Points
             are listed in C-order: dim-0 outermost, dim-(d-1) innermost.
+
+        Raises
+        ------
+        RuntimeError
+            If a node count is automatic and the model is not built.
         """
-        grids = np.meshgrid(*self.nodes, indexing="ij")
+        if None in self.n_nodes:
+            self._check_built()
+        grids = np.meshgrid(*self.node_arrays, indexing="ij")
         return np.stack([g.ravel() for g in grids], axis=-1).astype(np.float64)
 
     def clone(self) -> ChebyshevApproximation:
         """Return an independent deep copy of this interpolant.
 
-        All mutable state (tensors, descriptor, additional_data,
-        derivative-id registry) is duplicated. Mutating the clone does not
+        All mutable state (tensors, descriptor, derivative-id
+        registry) is duplicated. Mutating the clone does not
         affect the original.
 
         Note
@@ -1392,11 +1344,9 @@ class ChebyshevApproximation:
         errors = []
         for n in ns:
             cheb = ChebyshevApproximation(
-                self.function, self.num_dimensions, self.domain,
-                n_nodes=[n] * self.num_dimensions,
-                additional_data=self.additional_data,
+                self.function, self.domain, [n] * self.num_dimensions
             )
-            cheb.build(verbose=False)
+            cheb.build()
             errors.append(cheb.error_estimate())
 
         if ax is None:
@@ -1448,38 +1398,16 @@ class ChebyshevApproximation:
     # ------------------------------------------------------------------
 
     def __getstate__(self) -> dict:
-        """Return picklable state, excluding the original function."""
-        from pychebyshev._version import __version__
-
-        state = self.__dict__.copy()
-        state["function"] = None
-        state["_pychebyshev_version"] = __version__
+        state = super().__getstate__()
         # Loading recomputes these from the nodes. The matrices can dwarf the samples.
         if self.weights is not None:
             state["weights"] = state["diff_matrices"] = []
         return state
 
     def __setstate__(self, state: dict) -> None:
-        """Restore state from a saved model."""
-        from pychebyshev._version import __version__
-
-        saved_version = state.pop("_pychebyshev_version", None)
-        if saved_version is not None and saved_version != __version__:
-            warnings.warn(
-                f"This object was saved with pychebyshev {saved_version}, "
-                f"but you are loading it with {__version__}. "
-                f"Evaluation results may differ if internal data layout changed.",
-                UserWarning,
-                stacklevel=2,
-            )
-
-        self.__dict__.update(state)
-        self.function = None
-
-        # Files from 0.21.1 hold unscaled weights, which overflow or underflow on
-        # some grids, so ignore any that were saved.
+        super().__setstate__(state)
         if self.weights is not None:
-            self.weights, self.diff_matrices = _axis_operators(self.nodes)
+            self.weights, self.diff_matrices = _axis_operators(self.node_arrays)
 
     def save(
         self,
@@ -1546,6 +1474,11 @@ class ChebyshevApproximation:
             The loaded interpolant. ``function`` is always ``None`` —
             re-bind it manually if you need to call ``build()`` again.
 
+        Raises
+        ------
+        ValueError
+            If the file is a pickle from version 0.21.1 or older.
+
         Notes
         -----
         Pickle deserialization runs arbitrary code from the file. Only
@@ -1601,7 +1534,6 @@ class ChebyshevApproximation:
 
     @staticmethod
     def nodes(
-        num_dimensions: int,
         domain: DomainLike,
         n_nodes: NodesLike,
     ) -> dict:
@@ -1612,8 +1544,6 @@ class ChebyshevApproximation:
 
         Parameters
         ----------
-        num_dimensions : int
-            Number of dimensions.
         domain : list of (float, float)
             Lower and upper bounds for each dimension.
         n_nodes : list of int
@@ -1635,19 +1565,18 @@ class ChebyshevApproximation:
 
         Examples
         --------
-        >>> info = ChebyshevApproximation.nodes(1, [[-1, 1]], [5])
+        >>> info = ChebyshevApproximation.nodes([[-1, 1]], [5])
         >>> info['shape']
         (5,)
         >>> info['full_grid'].shape
         (5, 1)
         """
-        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        domain, n_nodes = _own_grid(domain, n_nodes)
         from pychebyshev._extrude_slice import _make_nodes_for_dim
 
-        nodes_per_dim = []
-        for d in range(num_dimensions):
-            lo, hi = domain[d]
-            nodes_per_dim.append(_make_nodes_for_dim(lo, hi, n_nodes[d]))
+        nodes_per_dim = [
+            _make_nodes_for_dim(lo, hi, n) for (lo, hi), n in zip(domain, n_nodes, strict=True)
+        ]
 
         grids = np.meshgrid(*nodes_per_dim, indexing="ij")
         full_grid = np.column_stack([g.ravel() for g in grids])
@@ -1675,8 +1604,7 @@ class ChebyshevApproximation:
         Parameters
         ----------
         function : callable
-            Signature ``f(point, data) -> float`` where ``point`` is a
-            list of length 1.
+            Signature ``f(point) -> float`` where ``point`` is a list of length 1.
         domain_1d : tuple or list
             ``(lo, hi)`` bounds.
         error_threshold : float
@@ -1693,8 +1621,7 @@ class ChebyshevApproximation:
         """
         lo, hi = domain_1d
         cheb = cls(
-            function, 1, [[lo, hi]],
-            error_threshold=error_threshold, max_n=max_n,
+            function, [[lo, hi]], error_threshold=error_threshold, max_n=max_n
         )
         # Called directly so that the max_n warning points at the caller's line.
         cheb._build_with_threshold(verbose=False)
@@ -1703,10 +1630,9 @@ class ChebyshevApproximation:
     @classmethod
     def from_values(
         cls,
-        tensor_values: ArrayLike,
-        num_dimensions: int,
+        values: ArrayLike,
         domain: DomainLike,
-        n_nodes: NodesLike,
+        *,
         max_derivative_order: int = 2,
     ) -> ChebyshevApproximation:
         """Create an interpolant from pre-computed function values.
@@ -1717,18 +1643,14 @@ class ChebyshevApproximation:
 
         Parameters
         ----------
-        tensor_values : numpy.ndarray
-            Function values on the Chebyshev grid.  Shape must equal
-            ``tuple(n_nodes)``.  Entry ``tensor_values[i0, i1, ...]``
+        values : array_like
+            Function values on the Chebyshev grid, with one axis per
+            dimension.  The shape gives the node counts.  Entry ``values[i0, i1, ...]``
             corresponds to the function evaluated at
             ``(nodes[0][i0], nodes[1][i1], ...)``, where ``nodes`` are the
             arrays returned by ``nodes()``.
-        num_dimensions : int
-            Number of dimensions.
         domain : list of (float, float)
             Lower and upper bounds for each dimension.
-        n_nodes : list of int
-            Number of Chebyshev nodes per dimension.
         max_derivative_order : int, optional
             Maximum derivative order (default 2).
 
@@ -1740,70 +1662,41 @@ class ChebyshevApproximation:
         Raises
         ------
         ValueError
-            If *tensor_values* shape does not match *n_nodes*, contains
-            NaN or Inf, or if dimension parameters are inconsistent.
+            If *values* does not have one axis per dimension, or contains
+            NaN or Inf.
 
         Examples
         --------
         >>> import math
-        >>> info = ChebyshevApproximation.nodes(1, [[0, 3.15]], [20])
+        >>> info = ChebyshevApproximation.nodes([[0, 3.15]], [20])
         >>> vals = np.sin(info['full_grid'][:, 0]).reshape(info['shape'])
-        >>> cheb = ChebyshevApproximation.from_values(vals, 1, [[0, 3.15]], [20])
-        >>> abs(cheb.vectorized_eval([1.0], [0]) - math.sin(1.0)) < 1e-10
+        >>> cheb = ChebyshevApproximation.from_values(vals, [[0, 3.15]])
+        >>> abs(cheb.eval([1.0]) - math.sin(1.0)) < 1e-10
         True
         """
-        tensor_values = np.asarray(tensor_values, dtype=float)
-
-        # --- validation ---
-        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
-        expected_shape = tuple(n_nodes)
-        if tensor_values.shape != expected_shape:
-            raise ValueError(
-                f"tensor_values.shape={tensor_values.shape} does not match "
-                f"n_nodes={expected_shape}"
-            )
-        if not np.isfinite(tensor_values).all():
-            raise ValueError("tensor_values contains NaN or Inf")
+        values, domain, n_nodes = _own_values(values, domain)
 
         # --- build the object without calling __init__ ---
         from pychebyshev._extrude_slice import _make_nodes_for_dim
 
         obj = object.__new__(cls)
         obj.function = None
-        obj.num_dimensions = num_dimensions
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj.max_derivative_order = max_derivative_order
 
         # Chebyshev nodes
-        obj.nodes = []
-        for d in range(num_dimensions):
-            lo, hi = domain[d]
-            obj.nodes.append(_make_nodes_for_dim(lo, hi, n_nodes[d]))
-
-        obj.tensor_values = tensor_values.copy()
-
-        # Barycentric weights
-        obj.weights = []
-        for d in range(num_dimensions):
-            obj.weights.append(_root_weights(obj.nodes[d]))
-
-        # Differentiation matrices
-        obj.diff_matrices = []
-        for d in range(num_dimensions):
-            obj.diff_matrices.append(
-                compute_differentiation_matrix(obj.nodes[d], obj.weights[d])
-            )
+        obj.node_arrays = [
+            _make_nodes_for_dim(lo, hi, n) for (lo, hi), n in zip(domain, n_nodes, strict=True)
+        ]
+        obj.tensor_values = values
+        obj.weights, obj.diff_matrices = _axis_operators(obj.node_arrays)
 
         obj.build_time = 0.0
         obj.n_evaluations = 0
         obj._cached_error_estimate = None
         obj.special_points = None
-        obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
 
         return obj
 
@@ -1820,11 +1713,10 @@ class ChebyshevApproximation:
         """
         obj = object.__new__(cls)
         obj.function = None
-        obj.num_dimensions = source.num_dimensions
         obj.domain = [list(bounds) for bounds in source.domain]
         obj.n_nodes = list(source.n_nodes)
         obj.max_derivative_order = source.max_derivative_order
-        obj.nodes = source.nodes          # list of 1-D arrays -- shared, not copied
+        obj.node_arrays = source.node_arrays          # list of 1-D arrays -- shared, not copied
         obj.weights = source.weights      # list of 1-D arrays -- shared
         obj.diff_matrices = source.diff_matrices  # shared
         obj.tensor_values = tensor_values
@@ -1832,11 +1724,7 @@ class ChebyshevApproximation:
         obj.n_evaluations = 0
         obj._cached_error_estimate = None
         obj.special_points = None
-        obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
         return obj
 
     # ------------------------------------------------------------------
@@ -1875,8 +1763,7 @@ class ChebyshevApproximation:
             If ``dim_index`` is out of range, duplicated, ``lo >= hi``,
             or ``n_nodes < 2``.
         """
-        if self.tensor_values is None:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._extrude_slice import (
             _extrude_tensor,
@@ -1887,7 +1774,7 @@ class ChebyshevApproximation:
         sorted_params = _normalize_extrusion_params(params, self.num_dimensions)
 
         tensor = self.tensor_values.copy()
-        nodes = list(self.nodes)
+        nodes = list(self.node_arrays)
         weights = list(self.weights)
         diff_matrices = list(self.diff_matrices)
         domain = [list(b) for b in self.domain]
@@ -1904,29 +1791,23 @@ class ChebyshevApproximation:
             domain.insert(dim_idx, [lo, hi])
             n_nodes.insert(dim_idx, n)
 
-        new_ndim = self.num_dimensions + len(sorted_params)
         obj = object.__new__(ChebyshevApproximation)
         obj.function = None
-        obj.num_dimensions = new_ndim
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj.max_derivative_order = self.max_derivative_order
-        obj.nodes = nodes
+        obj.node_arrays = nodes
         obj.weights = weights
         obj.diff_matrices = diff_matrices
         obj.tensor_values = tensor
         obj.build_time = 0.0
         obj.n_evaluations = 0
         obj.special_points = None
-        obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
         obj._cached_error_estimate = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
         return obj
 
-    def slice(self, params):
+    def slice(self, *params):
         """Fix one or more dimensions at given values, reducing dimensionality.
 
         Contracts the tensor along each sliced dimension using the
@@ -1938,9 +1819,9 @@ class ChebyshevApproximation:
 
         Parameters
         ----------
-        params : tuple or list of tuples
-            Single ``(dim_index, value)`` or a list of such tuples.
-            ``value`` must lie within the domain for that dimension.
+        *params
+            A dimension and a value, ``slice(0, 0.5)``, one such pair, or a list
+            of pairs. Each value must lie within the domain of its dimension.
 
         Returns
         -------
@@ -1958,8 +1839,7 @@ class ChebyshevApproximation:
             If a slice value is outside the domain, if slicing all
             dimensions, or if ``dim_index`` is out of range or duplicated.
         """
-        if self.tensor_values is None:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._extrude_slice import (
             _normalize_slicing_params,
@@ -1978,7 +1858,7 @@ class ChebyshevApproximation:
                 )
 
         tensor = self.tensor_values.copy()
-        nodes = list(self.nodes)
+        nodes = list(self.node_arrays)
         weights = list(self.weights)
         diff_matrices = list(self.diff_matrices)
         domain = [list(b) for b in self.domain]
@@ -1992,26 +1872,20 @@ class ChebyshevApproximation:
             del domain[dim_idx]
             del n_nodes[dim_idx]
 
-        new_ndim = self.num_dimensions - len(sorted_params)
         obj = object.__new__(ChebyshevApproximation)
         obj.function = None
-        obj.num_dimensions = new_ndim
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj.max_derivative_order = self.max_derivative_order
-        obj.nodes = nodes
+        obj.node_arrays = nodes
         obj.weights = weights
         obj.diff_matrices = diff_matrices
         obj.tensor_values = tensor
         obj.build_time = 0.0
         obj.n_evaluations = 0
         obj.special_points = None
-        obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
         obj._cached_error_estimate = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
         return obj
 
     # ------------------------------------------------------------------
@@ -2028,37 +1902,35 @@ class ChebyshevApproximation:
         Parameters
         ----------
         dims : int, list of int, or None
-            Dimensions to integrate out.  If ``None``, integrates over
-            **all** dimensions and returns a scalar.  A repeated
-            dimension counts once.
+            Dimensions to integrate out, each once and not all of them.
+            Without them, the result is the integral over all dimensions, a number.
         bounds : tuple, list of tuple/None, or None
             Sub-interval bounds for integration.  ``None`` (default)
             integrates over the full domain of each dimension.  A single
             tuple ``(lo, hi)`` applies to a single *dims* entry.  A list
             of tuples/``None`` provides per-dimension bounds with
-            positional correspondence to *dims*.
+            positional correspondence to *dims*, or to every dimension
+            without *dims*.
 
         Returns
         -------
         float or ChebyshevApproximation
-            If all dimensions are integrated, returns the scalar integral.
-            Otherwise returns a lower-dimensional interpolant.
+            A number without *dims*; otherwise a lower-dimensional interpolant.
 
         Raises
         ------
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If any dimension index is out of range, or if bounds are
-            outside the domain.
+            If any dimension index is out of range or repeated, if *dims* holds every
+            dimension, or if bounds are outside the domain.
 
         References
         ----------
         Waldvogel (2006), "Fast Construction of the Fejér and
         Clenshaw–Curtis Quadrature Rules", BIT Numer. Math. 46(1):195–202.
         """
-        if self.tensor_values is None:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import (
             _compute_fejer1_weights,
@@ -2080,7 +1952,7 @@ class ChebyshevApproximation:
         dim_to_idx = {d: i for i, d in enumerate(dims)}
 
         tensor = self.tensor_values.copy()
-        nodes = list(self.nodes)
+        nodes = list(self.node_arrays)
         wts = list(self.weights)
         diff_matrices = list(self.diff_matrices)
         domain = [list(b) for b in self.domain]
@@ -2104,29 +1976,23 @@ class ChebyshevApproximation:
             del domain[d]
             del n_nodes[d]
 
-        new_ndim = self.num_dimensions - len(dims)
-        if new_ndim == 0:
+        if not domain:
             return float(tensor)
 
         obj = object.__new__(ChebyshevApproximation)
         obj.function = None
-        obj.num_dimensions = new_ndim
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj.max_derivative_order = self.max_derivative_order
-        obj.nodes = nodes
+        obj.node_arrays = nodes
         obj.weights = wts
         obj.diff_matrices = diff_matrices
         obj.tensor_values = tensor
         obj.build_time = 0.0
         obj.n_evaluations = 0
         obj.special_points = None
-        obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
         obj._cached_error_estimate = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
         return obj
 
     def roots(self, dim=None, fixed=None):
@@ -2166,8 +2032,7 @@ class ChebyshevApproximation:
         Trefethen (2013), "Approximation Theory and Approximation Practice",
         SIAM, Chapter 18.
         """
-        if self.tensor_values is None:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import _roots_1d, _validate_calculus_args
 
@@ -2214,8 +2079,7 @@ class ChebyshevApproximation:
         Trefethen (2013), "Approximation Theory and Approximation Practice",
         SIAM, Chapter 18.
         """
-        if self.tensor_values is None:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import _optimize_1d, _validate_calculus_args
 
@@ -2229,7 +2093,7 @@ class ChebyshevApproximation:
             sliced = self
 
         return _optimize_1d(
-            sliced.tensor_values, sliced.nodes[0], sliced.weights[0],
+            sliced.tensor_values, sliced.node_arrays[0], sliced.weights[0],
             sliced.diff_matrices[0], sliced.domain[0], mode="min",
         )
 
@@ -2264,8 +2128,7 @@ class ChebyshevApproximation:
         Trefethen (2013), "Approximation Theory and Approximation Practice",
         SIAM, Chapter 18.
         """
-        if self.tensor_values is None:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import _optimize_1d, _validate_calculus_args
 
@@ -2279,7 +2142,7 @@ class ChebyshevApproximation:
             sliced = self
 
         return _optimize_1d(
-            sliced.tensor_values, sliced.nodes[0], sliced.weights[0],
+            sliced.tensor_values, sliced.node_arrays[0], sliced.weights[0],
             sliced.diff_matrices[0], sliced.domain[0], mode="max",
         )
 
@@ -2371,14 +2234,13 @@ class ChebyshevApproximation:
         )
 
     def __str__(self) -> str:
-        built = self.tensor_values is not None
         has_none = any(n is None for n in self.n_nodes)
         if has_none:
             # Auto-N mode, not yet resolved: avoid np.prod([None]) TypeError
             total_nodes_str = "auto"
         else:
             total_nodes_str = f"{math.prod(map(int, self.n_nodes)):,}"
-        status = "built" if built else "not built"
+        status = "built" if self.built else "not built"
 
         # Truncate display for high-dimensional objects (>6 dims)
         max_display = 6
@@ -2401,12 +2263,12 @@ class ChebyshevApproximation:
             )
 
         lines = [
-            f"ChebyshevApproximation ({self.num_dimensions}D, {status})",
+            self._heading(f"{self.num_dimensions}D, {status}"),
             f"  Nodes:       {nodes_str} ({total_nodes_str} total)",
             f"  Domain:      {domain_str}",
         ]
 
-        if built:
+        if self.built:
             lines.append(
                 f"  Build:       {self.build_time:.3f}s, "
                 f"{self.n_evaluations:,} evaluations"

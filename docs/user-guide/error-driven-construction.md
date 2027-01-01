@@ -33,28 +33,28 @@ per piece) supports three construction modes:
 from pychebyshev import ChebyshevApproximation
 
 # Mode 1 -- explicit Ns (unchanged from previous versions)
-cheb = ChebyshevApproximation(f, 3, domain, n_nodes=[11, 11, 11])
+cheb = ChebyshevApproximation(f, domain, n_nodes=[11, 11, 11])
 
 # Mode 2 -- auto-pick N for every dim
-cheb = ChebyshevApproximation(f, 3, domain, error_threshold=1e-6)
+cheb = ChebyshevApproximation(f, domain, error_threshold=1e-6)
 
 # Mode 3 -- semi-variable: fix some dims, auto-refine others
 cheb = ChebyshevApproximation(
-    f, 3, domain,
+    f, domain,
     n_nodes=[None, 15, 15],       # None means "auto this dim"
     error_threshold=1e-6,
 )
 
 # Optional cap on auto-N growth (default 64)
 cheb = ChebyshevApproximation(
-    f, 3, domain,
+    f, domain,
     error_threshold=1e-6, max_n=128,
 )
 
 cheb.build()
 
 # Query post-build
-cheb.get_error_threshold()   # -> float | None (the target)
+cheb.error_threshold         # -> float | None (the target)
 cheb.error_estimate()        # -> float        (the achieved estimate)
 cheb.n_nodes                 # -> list[int]    (resolved)
 ```
@@ -141,7 +141,7 @@ classmethod:
 
 ```python
 n = ChebyshevApproximation.get_optimal_n1(
-    lambda x, _: f_1d(x[0]),
+    lambda x: f_1d(x[0]),
     domain_1d=[0.0, 1.0],
     error_threshold=1e-8,
     max_n=64,
@@ -161,7 +161,7 @@ from pychebyshev import ChebyshevApproximation
 def normal_cdf(x):
     return 0.5 * math.erfc(-x / math.sqrt(2))
 
-def bs_call(point, _):
+def bs_call(point):
     """Call price with strike 100 and a 5% rate."""
     S, T, sigma = point
     d1 = (math.log(S / 100) + (0.05 + 0.5 * sigma**2) * T) / (sigma * math.sqrt(T))
@@ -169,11 +169,10 @@ def bs_call(point, _):
     return S * normal_cdf(d1) - 100 * math.exp(-0.05 * T) * normal_cdf(d2)
 
 cheb = ChebyshevApproximation(
-    bs_call, 3,
+    bs_call,
     [[80, 120], [0.25, 1.0], [0.15, 0.35]],
     error_threshold=1e-3,
-)
-cheb.build()
+).build()
 
 print(cheb.n_nodes)           # [12, 12, 6]
 print(cheb.n_evaluations)     # 6887
@@ -224,8 +223,6 @@ final iteration.
 
 - [`ChebyshevApproximation`](../api/reference.md#pychebyshev.ChebyshevApproximation)
   -- the `error_threshold` and `max_n` kwargs on the constructor.
-- [`ChebyshevApproximation.get_error_threshold()`](../api/reference.md#pychebyshev.ChebyshevApproximation.get_error_threshold)
-  -- query the stored target.
 - [`ChebyshevApproximation.get_optimal_n1()`](../api/reference.md#pychebyshev.ChebyshevApproximation.get_optimal_n1)
   -- 1-D capacity estimator classmethod.
 - [`ChebyshevSpline`](../api/reference.md#pychebyshev.ChebyshevSpline)

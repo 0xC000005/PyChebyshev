@@ -12,8 +12,7 @@ from pychebyshev import ChebyshevApproximation
 def test_tail_budget_is_shared_across_axes():
     # Both T2 tails separately pass 1.0 but their sum is 1.25.
     fit = ChebyshevApproximation(
-        lambda p, _: 1.5 * p[0] ** 2 + p[1] ** 2,
-        2,
+        lambda p: 1.5 * p[0] ** 2 + p[1] ** 2,
         [[-1, 1]] * 2,
         error_threshold=1,
         max_n=12,
@@ -31,8 +30,7 @@ def t3(x):
 def test_selected_axis_reuses_its_own_samples(weight):
     # Rounding makes the two residuals tie exactly for unit weight.
     fit = ChebyshevApproximation(
-        lambda p, _: t3(p[0]) - weight * t3(p[1]),
-        2,
+        lambda p: t3(p[0]) - weight * t3(p[1]),
         [[-1, 1]] * 2,
         error_threshold=1e-8,
         max_n=12,
@@ -59,8 +57,7 @@ def t24(x):
 )
 def test_aliased_modes_are_not_accepted(f, dim):
     fit = ChebyshevApproximation(
-        lambda p, _: f([(a - 4) / 2 for a in p]),
-        dim,
+        lambda p: f([(a - 4) / 2 for a in p]),
         [[2, 6]] * dim,
         error_threshold=1e-6,
         max_n=48,
@@ -74,14 +71,14 @@ def test_aliased_modes_are_not_accepted(f, dim):
 def test_mixed_probe_refines_smaller_grid_first():
     samples = []
 
-    def f(p, _):
+    def f(p):
         assert all(2 < x < 6 for x in p)
         samples.append(tuple(p))
         x, y = [(a - 4) / 2 for a in p]
         return x * x + (2 * t3(x) ** 2 - 1) * t3(y)
 
     # x² forces 6 x 3. T6(x) T3(y) vanishes on both axis probes.
-    fit = ChebyshevApproximation(f, 2, [[2, 6]] * 2, error_threshold=1e-8, max_n=12)
+    fit = ChebyshevApproximation(f, [[2, 6]] * 2, error_threshold=1e-8, max_n=12)
     fit.build(verbose=False)
     assert fit.eval([6, 6], [0, 0]) == pytest.approx(2, abs=1e-9)
     probe = (4 - 2 * 0.357998918959666, 4 + 2 * 0.036785641195074)
@@ -91,7 +88,7 @@ def test_mixed_probe_refines_smaller_grid_first():
 
 def test_validation_accepts_exact_threshold_hit():
     fit = ChebyshevApproximation(
-        lambda p, _: float(abs(p[0]) > 0.9), 1, [[-1, 1]], error_threshold=1, max_n=6
+        lambda p: float(abs(p[0]) > 0.9), [[-1, 1]], error_threshold=1, max_n=6
     )
     fit.build(verbose=False)
     assert fit.n_nodes == [3]
@@ -100,8 +97,7 @@ def test_validation_accepts_exact_threshold_hit():
 
 def test_tied_probes_keep_first_grid():
     fit = ChebyshevApproximation(
-        lambda p, _: t3(p[0]) - t3(p[1]),
-        2,
+        lambda p: t3(p[0]) - t3(p[1]),
         [[-1, 1]] * 2,
         [3, 3],
         error_threshold=1e-8,
@@ -114,12 +110,12 @@ def test_tied_probes_keep_first_grid():
 
 
 def test_exact_axis_threshold_still_checks_interaction():
-    def f(p, _):
+    def f(p):
         if abs(p[0] + 0.358) < 0.1 and abs(p[1] - 0.037) < 0.1:
             return 3
         return float(abs(p[0]) > 0.9)
 
-    fit = ChebyshevApproximation(f, 2, [[-1, 1]] * 2, error_threshold=1, max_n=3)
+    fit = ChebyshevApproximation(f, [[-1, 1]] * 2, error_threshold=1, max_n=3)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         fit.build(verbose=False)
@@ -128,15 +124,15 @@ def test_exact_axis_threshold_still_checks_interaction():
 
 
 def test_exact_tail_threshold_allows_validation_without_growth():
-    def square(p, _):
+    def square(p):
         return p[0] ** 2
 
     # The exact T2 coefficient is 1/2. Use the measured last bit for equality.
-    fixed = ChebyshevApproximation(square, 1, [[-1, 1]], [3])
+    fixed = ChebyshevApproximation(square, [[-1, 1]], [3])
     fixed.build(verbose=False)
     assert fixed.error_estimate() == pytest.approx(0.5)
     fit = ChebyshevApproximation(
-        square, 1, [[-1, 1]], error_threshold=fixed.error_estimate(), max_n=6
+        square, [[-1, 1]], error_threshold=fixed.error_estimate(), max_n=6
     )
     fit.build(verbose=False)
     assert fit.n_nodes == [3]
@@ -146,7 +142,7 @@ def test_exact_tail_threshold_allows_validation_without_growth():
 def test_probe_grid_can_share_a_node_with_the_fitted_grid():
     # Three and five nodes both include the midpoint.
     model = ChebyshevApproximation(
-        lambda x, _: 2 + x[0], 1, [[-1, 1]], error_threshold=1e-12, max_n=5
+        lambda x: 2 + x[0], [[-1, 1]], error_threshold=1e-12, max_n=5
     )
     model.build(verbose=False)
     assert model.n_nodes == [3]

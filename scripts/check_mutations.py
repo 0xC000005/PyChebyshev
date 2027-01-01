@@ -31,8 +31,8 @@ MUTATIONS = [
     ),
     (
         "slider",
-        "pivot_value = float(self.function(list(self.pivot_point), self.additional_data))",
-        "self.pivot_value = pivot_value = float(self.function(list(self.pivot_point), self.additional_data))",
+        "pivot_value = float(self.function(list(self.pivot_point)))",
+        "self.pivot_value = pivot_value = float(self.function(list(self.pivot_point)))",
         "nonfinite_pivot_cannot_replace_good_slider",
     ),
     (
@@ -103,8 +103,8 @@ MUTATIONS = [
     ),
     (
         "_calculus",
-        "list(dict.fromkeys(dims))",
-        "sorted(set(dims))",
+        "else list(dims)",
+        "else sorted(dims)",
         "bounds_follow_the_dimension_permutation",
     ),
     (
@@ -145,14 +145,14 @@ MUTATIONS = [
     ),
     (
         "tensor_train",
-        "value *= 2.0 / (b - a)",
-        "value *= 1.0",
+        "values = values * (2.0 / (b - a))",
+        "values = values * 1.0",
         "mixed_partials_use_both_domain_scales",
     ),
     (
         "barycentric",
-        "axis = np.setdiff1d(axis[(lo < axis) & (axis < hi)], self.nodes[dim])",
-        "axis = np.setdiff1d(axis, self.nodes[dim])",
+        "axis = np.setdiff1d(axis[(lo < axis) & (axis < hi)], self.node_arrays[dim])",
+        "axis = np.setdiff1d(axis, self.node_arrays[dim])",
         "adaptive_timestamp_probes_stay_inside_domain",
     ),
     (
@@ -181,8 +181,8 @@ MUTATIONS = [
     ),
     (
         "tensor_train",
-        "_raw_func(self._user_point(point), _data)",
-        "_raw_func(point, _data)",
+        "return function(self._user_point(point))",
+        "return function(point)",
         "rebound_function_uses_the_callers_axis_order",
     ),
     (

@@ -27,18 +27,16 @@ from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
 import numpy as np
-from numpy.polynomial.chebyshev import chebpts1
 from numpy.typing import ArrayLike
 from scipy.fft import dct, idct
 
 from pychebyshev._algebra import _same_domain
 from pychebyshev._progress import _maybe_progress
-from pychebyshev._types import DomainLike, NodesLike, PointLike
+from pychebyshev._types import DomainLike, NodesLike
 from pychebyshev.barycentric import (
-    _check_orders,
-    _check_point,
-    _check_points,
+    _Interpolant,
     _own_grid,
+    _own_values,
     _tail_start,
 )
 
@@ -251,7 +249,7 @@ def _tt_cross(
     Parameters
     ----------
     func : callable
-        Function f(point, data) -> float where point is a list of floats.
+        Function f(point) -> float where point is a list of floats.
     grids : list of 1D ndarray
         Chebyshev nodes per dimension, in the original domain.
     max_rank : int
@@ -295,7 +293,7 @@ def _tt_cross(
         key = tuple(int(grid_indices[dim]) for dim in range(d))
         if key not in _cache:
             point = [float(grids[dim][key[dim]]) for dim in range(d)]
-            _cache[key] = func(point, None)
+            _cache[key] = func(point)
         return _cache[key]
 
     def _eval_tt(cores, grid_indices):
@@ -646,7 +644,7 @@ def _tt_svd(
     Parameters
     ----------
     func : callable
-        Function f(point, data) -> float.
+        Function f(point) -> float.
     grids : list of 1D ndarray
         Chebyshev nodes per dimension, in the original domain.
     max_rank : int
@@ -680,7 +678,7 @@ def _tt_svd(
     total_evals = 0
     for idx in np.ndindex(*n):
         point = [float(grids[dim][idx[dim]]) for dim in range(d)]
-        T[idx] = func(point, None)
+        T[idx] = func(point)
         total_evals += 1
 
     cores, capped = _tt_svd_from_tensor(T, max_rank, tol)
@@ -846,7 +844,7 @@ def _coeff_core_to_value_core(coeff_core: np.ndarray) -> np.ndarray:
 # ChebyshevTT class
 # ======================================================================
 
-class ChebyshevTT:
+class ChebyshevTT(_Interpolant):
     """Chebyshev interpolation in Tensor Train format.
 
     For functions of 5+ dimensions where full tensor interpolation
@@ -856,11 +854,8 @@ class ChebyshevTT:
     Parameters
     ----------
     function : callable
-        Function to approximate. Signature: ``f(point, data) -> float``
-        where ``point`` is a list of floats and ``data`` is arbitrary
-        additional data (can be None).
-    num_dimensions : int
-        Number of input dimensions.
+        Function to approximate. Signature: ``f(point) -> float``
+        where ``point`` is a list of floats.
     domain : list of (float, float)
         Bounds [(lo, hi), ...] for each dimension.
     n_nodes : list of int
@@ -872,14 +867,15 @@ class ChebyshevTT:
         Convergence tolerance for TT-Cross. Default is 1e-6.
     max_sweeps : int, optional
         Maximum number of TT-Cross sweeps. Default is 10.
+    max_derivative_order : int, optional
+        Highest derivative order per dimension. Default is 2.
 
     Examples
     --------
     >>> import math
-    >>> def f(x, _):
+    >>> def f(x):
     ...     return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
-    >>> tt = ChebyshevTT(f, 3, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11])
-    >>> tt.build(verbose=False, seed=0)
+    >>> tt = ChebyshevTT(f, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11]).build(seed=0)
     >>> round(float(tt.eval([0.5, 0.3, 0.1])), 4)
     0.8748
     """
@@ -889,19 +885,16 @@ class ChebyshevTT:
     def __init__(
         self,
         function: Callable,
-        num_dimensions: int,
         domain: DomainLike,
         n_nodes: NodesLike,
+        *,
         max_rank: int = 10,
         tolerance: float = 1e-6,
         max_sweeps: int = 10,
-        additional_data: object = None,
-        *,
         max_derivative_order: int = 2,
     ):
         self.function = function
-        self.num_dimensions = num_dimensions
-        self.domain, self.n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        self.domain, self.n_nodes = _own_grid(domain, n_nodes)
         self.max_rank = max_rank
         self.tolerance = tolerance
         self.max_sweeps = max_sweeps
@@ -909,23 +902,22 @@ class ChebyshevTT:
 
         # Build-time state
         self._coeff_cores: list[np.ndarray] | None = None
-        self._built: bool = False
-        self.descriptor: str = ""
-        self.additional_data = additional_data
         self._build_time: float = 0.0
         self._total_build_evals: int = 0
         self._cached_error_estimate: float | None = None
         self.method: str | None = None
-        # Dimension order: _dim_order[k] = original dim index stored at TT position k.
+        # Only the cores are stored in this order: _dim_order[k] is the caller's
+        # dimension of core k. Everything else is in the caller's order.
         # Identity by default; set by with_auto_order() for permuted builds.
-        self._dim_order: list[int] = list(range(num_dimensions))
+        self._dim_order: list[int] = list(range(self.num_dimensions))
 
     def build(
         self,
-        verbose: bool | int = True,
+        *,
+        verbose: bool | int = False,
         seed: int | None = 0,
         method: str = "cross",
-    ) -> None:
+    ) -> ChebyshevTT:
         """Build TT approximation and convert to Chebyshev coefficient cores.
 
         The build process has three stages:
@@ -950,7 +942,7 @@ class ChebyshevTT:
         verbose : bool or int, optional
             If True or 1, print build progress. If 2, also show a tqdm
             progress bar on the sweep loop (requires ``pychebyshev[viz]``).
-            Default is True.
+            Default is False.
         seed : int or None, optional
             Random seed for TT-Cross. Ignored when ``method='svd'``.
             The default, 0, makes builds repeatable. ``None`` starts at random.
@@ -961,14 +953,21 @@ class ChebyshevTT:
             via truncated SVD -- only feasible for moderate dimensions
             ($d \\leq 6$) but useful for validation.
 
+        Returns
+        -------
+        ChebyshevTT
+            This model, so that you can write ``tt = ChebyshevTT(...).build()``.
+
         Warns
         -----
         RuntimeWarning
             If the build misses ``tolerance``. ``max_rank`` is then often too small.
         """
+        self._check_function()
         warning = self._build(verbose, seed, method)
         if warning:
             warnings.warn(warning, RuntimeWarning, stacklevel=2)
+        return self
 
     def _build(self, verbose, seed, method="cross"):
         """Build, and return a message if the result misses the tolerance."""
@@ -990,27 +989,22 @@ class ChebyshevTT:
             )
             print(f"  Full tensor would need {full_tensor_size:,} evaluations")
 
-        # Step 1: Generate Chebyshev Type I nodes per dimension (in original domain)
-        grids = []
-        for d in range(self.num_dimensions):
-            nodes_std = chebpts1(self.n_nodes[d])  # [-1, 1], ascending
-            a, b = self.domain[d]
-            nodes_scaled = 0.5 * (a + b) + 0.5 * (b - a) * nodes_std
-            grids.append(np.sort(nodes_scaled))
+        # Step 1: Chebyshev Type I nodes for every core
+        from pychebyshev._extrude_slice import _make_nodes_for_dim
+
+        grids = [_make_nodes_for_dim(*self.domain[d], self.n_nodes[d]) for d in self._dim_order]
 
         # Step 2: Build value cores
-        # Wrap function so that additional_data is threaded through.
-        _data = self.additional_data
-        _raw_func = self.function
+        function = self.function
 
-        def _func_with_data(point, _ignored_data):
-            return _raw_func(self._user_point(point), _data)
+        def storage_function(point):
+            return function(self._user_point(point))
 
         if method == "cross":
             if verbose:
                 print("  Running TT-Cross...")
             value_cores, n_evals, cross_diagnostics = _tt_cross(
-                _func_with_data,
+                storage_function,
                 grids,
                 max_rank=self.max_rank,
                 tol=self.tolerance,
@@ -1026,7 +1020,7 @@ class ChebyshevTT:
                 )
         else:
             value_cores, n_evals, capped = _tt_svd(
-                _func_with_data,
+                storage_function,
                 grids,
                 max_rank=self.max_rank,
                 tol=self.tolerance,
@@ -1058,7 +1052,7 @@ class ChebyshevTT:
         self.cross_diagnostics = cross_diagnostics
         self._cached_error_estimate = None
         self._build_time = time.time() - start
-        self._built = True
+        self.built = True
 
         if verbose:
             tt_storage = sum(c.size for c in self._coeff_cores)
@@ -1068,11 +1062,6 @@ class ChebyshevTT:
             print(f"  Compression: {full_tensor_size:,} -> {tt_storage:,} elements "
                   f"({full_tensor_size / tt_storage:.1f}x)")
         return warning
-
-    def _check_built(self) -> None:
-        """Raise RuntimeError if build() has not been called."""
-        if not self._built:
-            raise RuntimeError("Call build() before using this method.")
 
     def orth_left(self, position: int) -> None:
         """Left-orthogonalize cores ``[0..position-1]`` in place.
@@ -1144,6 +1133,11 @@ class ChebyshevTT:
             return point
         return [point[self._dim_order.index(d)] for d in range(self.num_dimensions)]
 
+    def _remaining_order(self, removed):
+        """Order of the cores that are left without some dimensions, renumbered from 0."""
+        kept = [d for d in self._dim_order if d not in removed]
+        return [sorted(kept).index(d) for d in kept]
+
     def inner_product(self, other: ChebyshevTT) -> float:
         """Frobenius inner product of the Chebyshev coefficient tensors of two TTs.
 
@@ -1181,6 +1175,14 @@ class ChebyshevTT:
                 f"other must be a ChebyshevTT, got {type(other).__name__}"
             )
         other._check_built()
+        if list(self._dim_order) != list(other._dim_order):
+            raise ValueError(
+                f"inner_product requires matching _dim_order: "
+                f"{self._dim_order} vs {other._dim_order}. "
+                f"Call other = other.reorder(self._dim_order) "
+                f"(or self = self.reorder(other._dim_order)) to align "
+                f"before computing inner_product."
+            )
         if not _same_domain(self.domain, other.domain):
             raise ValueError(
                 "inner_product requires matching domains; "
@@ -1190,14 +1192,6 @@ class ChebyshevTT:
             raise ValueError(
                 "inner_product requires matching n_nodes; "
                 f"got {self.n_nodes} vs {other.n_nodes}"
-            )
-        if list(self._dim_order) != list(other._dim_order):
-            raise ValueError(
-                f"inner_product requires matching _dim_order: "
-                f"{self._dim_order} vs {other._dim_order}. "
-                f"Call other = other.reorder(self._dim_order) "
-                f"(or self = self.reorder(other._dim_order)) to align "
-                f"before computing inner_product."
             )
 
         M = np.array([[1.0]])  # (r_self_0, r_other_0) = (1, 1)
@@ -1218,27 +1212,27 @@ class ChebyshevTT:
         Parameters
         ----------
         dims : list of int, int, or None
-            Dimensions to integrate over. ``None`` (default) integrates over
-            all dimensions (full integration → scalar).
+            Dimensions to integrate out, but not every one. Without them, the
+            result is the integral over all dimensions, a number.
         bounds : list of (lo, hi), (lo, hi), or None
-            Bounds in the order of the distinct entries in ``dims``. ``None``
+            Bounds in the order of ``dims``, or of all dimensions without ``dims``. ``None``
             means each dim's full domain. Individual ``None`` entries also
             mean full domain for that dim.
 
         Returns
         -------
         float
-            Scalar result when all dimensions are integrated.
+            Integral over all dimensions, without ``dims``.
         ChebyshevTT
-            TT over surviving dimensions when only some dims are integrated.
+            TT over the other dimensions, with ``dims``.
 
         Raises
         ------
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If ``dims`` contains out-of-range indices, or ``bounds`` are
-            invalid (outside domain, lo > hi, or length mismatch).
+            If ``dims`` contains out-of-range or repeated indices or every dimension, or
+            ``bounds`` are invalid (outside domain, lo > hi, or length mismatch).
         """
         from pychebyshev._calculus import (
             _compute_fejer1_weights,
@@ -1250,9 +1244,6 @@ class ChebyshevTT:
 
         self._check_built()
 
-        # Normalize dims (None = all). dims is in *user* frame
-        # (original-dim numbering). The user's dim labels are independent of
-        # the storage permutation `self._dim_order`.
         dims = _integration_dims(dims, self.num_dimensions)
 
         if any(d < 0 or d >= self.num_dimensions for d in dims):
@@ -1260,88 +1251,45 @@ class ChebyshevTT:
                 f"dims contains out-of-range index "
                 f"(num_dimensions={self.num_dimensions}, dims={dims})"
             )
+        normalized_bounds = _normalize_bounds(dims, bounds, self.domain)
 
-        # Translate user-frame dim indices to storage positions. The cores,
-        # domain, and n_nodes are all in storage frame after a reorder().
-        canonical = list(range(self.num_dimensions))
-        if self._dim_order != canonical:
-            # storage_pos for orig dim d == self._dim_order.index(d)
-            storage_for = {d: self._dim_order.index(d) for d in dims}
-        else:
-            storage_for = {d: d for d in dims}
-        integrated_storage = sorted(storage_for.values())
-        integrated_set = set(integrated_storage)
-
-        # Normalize bounds: validates against domain in *storage* frame using
-        # storage positions (since `self.domain[storage_pos]` gives the
-        # physical domain of the corresponding original dim after reorder).
-        # Pass dims as dim_labels so error messages reference the
-        # user-frame dim the caller passed, not the storage-frame index.
-        bounds_storage_dims = [storage_for[d] for d in dims]
-        normalized_bounds = _normalize_bounds(
-            bounds_storage_dims, bounds, self.domain,
-            dim_labels=dims,
-        )
-
-        # Compute scaled quadrature weights per *storage* position.
-        # Cores are in Chebyshev coefficient space; convert to value space
-        # first via _coeff_core_to_value_core before applying Fejer-1 weights.
-        weights_per_storage = {}
-        for sp, bd in zip(bounds_storage_dims, normalized_bounds):
-            n = self.n_nodes[sp]
-            a, b = self.domain[sp]
-            if bd is None:
-                # Full domain: use standard Fejer-1 weights scaled by (b-a)/2
-                weights_unscaled = _compute_fejer1_weights(n)
-                scale = (b - a) / 2.0
-                weights_per_storage[sp] = weights_unscaled * scale
-            else:
-                # Sub-interval: map bounds to reference [-1, 1], use
-                # _compute_sub_interval_weights which already returns the
-                # integral over [t_lo, t_hi] in reference space.
-                # We then scale by (b-a)/2 to account for the physical domain.
-                b_lo, b_hi = bd
-                t_lo = 2.0 * (b_lo - a) / (b - a) - 1.0
-                t_hi = 2.0 * (b_hi - a) / (b - a) - 1.0
-                weights_sub = _compute_sub_interval_weights(n, t_lo, t_hi)
-                scale = (b - a) / 2.0
-                weights_per_storage[sp] = weights_sub * scale
-
-        # Contract each integrated core (by storage position):
-        # coefficient core → value core → M_k
+        # Contract the core of each integrated dimension with scaled quadrature
+        # weights. Keys are positions in the train.
         contracted = {}
-        for sp in integrated_storage:
-            val_core = _coeff_core_to_value_core(self._coeff_cores[sp])
-            contracted[sp] = _integrate_tt_along_dim(
-                val_core, weights_per_storage[sp]
-            )
+        for d, bd in zip(dims, normalized_bounds, strict=True):
+            n = self.n_nodes[d]
+            a, b = self.domain[d]
+            if bd is None:
+                weights = _compute_fejer1_weights(n)
+            else:
+                # These weights integrate over [t_lo, t_hi] in reference space.
+                t_lo = 2.0 * (bd[0] - a) / (b - a) - 1.0
+                t_hi = 2.0 * (bd[1] - a) / (b - a) - 1.0
+                weights = _compute_sub_interval_weights(n, t_lo, t_hi)
+            k = self._dim_order.index(d)
+            val_core = _coeff_core_to_value_core(self._coeff_cores[k])
+            contracted[k] = _integrate_tt_along_dim(val_core, weights * ((b - a) / 2.0))
 
         if len(dims) == self.num_dimensions:
             # Full integration: chain-multiply all M_k matrices → scalar
-            # Full integration is dim_order-invariant (sum is commutative),
-            # so no dim_order guard is needed here. We chain in storage order
-            # to keep rank dims compatible.
-            result = contracted[integrated_storage[0]]
-            for sp in integrated_storage[1:]:
-                result = result @ contracted[sp]
+            result = contracted[0]
+            for k in range(1, self.num_dimensions):
+                result = result @ contracted[k]
             return float(result.ravel()[0])
 
         # Partial integration: absorb each contracted matrix into a
         # neighboring kept core via matrix multiplication on the rank dim.
-        # We iterate over *storage* positions because rank dims chain in
-        # storage order.
         new_coeff_cores = []
         pending = None  # accumulated product of consecutive M_k matrices
 
         for k in range(self.num_dimensions):
-            if k in integrated_set:
+            if k in contracted:
                 M = contracted[k]
                 if pending is not None:
                     M = pending @ M
                 pending = M
                 continue
-            # k is a kept storage position — absorb any pending matrix into
-            # this core's left rank dimension
+            # A kept core absorbs any pending matrix into its left rank dimension
             core = self._coeff_cores[k].copy()
             if pending is not None:
                 core = np.einsum("lr,rjs->ljs", pending, core)
@@ -1356,37 +1304,12 @@ class ChebyshevTT:
             new_coeff_cores[-1] = last
 
         # Construct result TT via factory bypass (skip __init__ / build()).
-        # `kept_dims` are *storage* positions of surviving cores.
-        kept_dims = [
-            sp for sp in range(self.num_dimensions) if sp not in integrated_set
-        ]
-        new_domain = [self.domain[sp] for sp in kept_dims]
-        new_n_nodes = [self.n_nodes[sp] for sp in kept_dims]
-
-        # Build result _dim_order: surviving original-dim indices renumbered
-        # to 0..len(kept)-1 in original-order ascending order. Each surviving
-        # storage position k corresponds to original dim self._dim_order[k];
-        # that original dim gets a new index based on its rank among the
-        # surviving original dims sorted ascending.
-        integrated_orig = set(dims)
-        new_dim_index = {}
-        next_idx = 0
-        for orig_d in range(self.num_dimensions):
-            if orig_d in integrated_orig:
-                continue
-            new_dim_index[orig_d] = next_idx
-            next_idx += 1
-        new_dim_order = [
-            new_dim_index[self._dim_order[sp]] for sp in kept_dims
-        ]
-
         result_tt = self.__class__.__new__(self.__class__)
         result_tt.function = None
-        result_tt.num_dimensions = len(kept_dims)
-        result_tt.domain = new_domain
-        result_tt.n_nodes = new_n_nodes
+        result_tt.domain = [b for d, b in enumerate(self.domain) if d not in dims]
+        result_tt.n_nodes = [n for d, n in enumerate(self.n_nodes) if d not in dims]
         result_tt._coeff_cores = new_coeff_cores
-        result_tt._built = True
+        result_tt.built = True
         result_tt._build_time = 0.0
         result_tt._total_build_evals = 0
         result_tt._cached_error_estimate = None
@@ -1394,10 +1317,8 @@ class ChebyshevTT:
         result_tt.tolerance = self.tolerance
         result_tt.max_sweeps = self.max_sweeps
         result_tt.max_derivative_order = self.max_derivative_order
-        result_tt.descriptor = self.descriptor
-        result_tt.additional_data = self.additional_data
         result_tt.method = self.method
-        result_tt._dim_order = new_dim_order
+        result_tt._dim_order = self._remaining_order(dims)
         return result_tt
 
     def _to_1d_chebyshev(self, sliced_1d):
@@ -1425,25 +1346,7 @@ class ChebyshevTT:
         )
 
         values = np.asarray(sliced_1d.to_dense(), dtype=float).reshape(-1)
-        a, b = sliced_1d.domain[0]
-        return ChebyshevApproximation.from_values(
-            values,
-            num_dimensions=1,
-            domain=[(float(a), float(b))],
-            n_nodes=[int(sliced_1d.n_nodes[0])],
-        )
-
-    def _user_frame_domain(self) -> list:
-        """Return ``self.domain`` reordered into user-frame indexing.
-
-        For canonical ``_dim_order``, this returns ``self.domain`` unchanged
-        (in semantic terms — a fresh list either way).
-        For non-identity ``_dim_order``, ``self.domain[d]`` is the
-        storage-frame domain at storage position ``d``; user-frame dim ``u``
-        lives at storage position ``self._dim_order.index(u)``.
-        """
-        return [self.domain[self._dim_order.index(u)]
-                for u in range(self.num_dimensions)]
+        return ChebyshevApproximation.from_values(values, sliced_1d.domain)
 
     def roots(self, dim=None, fixed=None):
         """Find the roots of the TT-approximated function along *dim*.
@@ -1452,16 +1355,14 @@ class ChebyshevTT:
 
         Reduces to a 1-D problem by slicing all other dimensions to
         their fixed values, then delegates to
-        ``ChebyshevApproximation.roots()``. The user-frame dim/fixed
-        keys refer to the caller's axis order.
+        ``ChebyshevApproximation.roots()``.
 
         Parameters
         ----------
         dim : int or None
-            User-frame dimension index. Defaults to 0 for 1-D.
+            Dimension index. Defaults to 0 for 1-D.
         fixed : dict or None
             ``{dim_index: value}`` for all dimensions except *dim*.
-            User-frame indices.
 
         Returns
         -------
@@ -1475,13 +1376,12 @@ class ChebyshevTT:
         ValueError
             If validation fails or values are out of domain.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import _validate_calculus_args
 
         dim, slice_params = _validate_calculus_args(
-            self.num_dimensions, dim, fixed, self._user_frame_domain()
+            self.num_dimensions, dim, fixed, self.domain
         )
 
         sliced = self.slice(slice_params) if slice_params else self
@@ -1499,10 +1399,9 @@ class ChebyshevTT:
         Parameters
         ----------
         dim : int or None
-            User-frame dimension index. Defaults to 0 for 1-D.
+            Dimension index. Defaults to 0 for 1-D.
         fixed : dict or None
             ``{dim_index: value}`` for all dimensions except *dim*.
-            User-frame indices.
 
         Returns
         -------
@@ -1516,13 +1415,12 @@ class ChebyshevTT:
         ValueError
             If validation fails or values are out of domain.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import _validate_calculus_args
 
         dim, slice_params = _validate_calculus_args(
-            self.num_dimensions, dim, fixed, self._user_frame_domain()
+            self.num_dimensions, dim, fixed, self.domain
         )
 
         sliced = self.slice(slice_params) if slice_params else self
@@ -1540,10 +1438,9 @@ class ChebyshevTT:
         Parameters
         ----------
         dim : int or None
-            User-frame dimension index. Defaults to 0 for 1-D.
+            Dimension index. Defaults to 0 for 1-D.
         fixed : dict or None
             ``{dim_index: value}`` for all dimensions except *dim*.
-            User-frame indices.
 
         Returns
         -------
@@ -1557,13 +1454,12 @@ class ChebyshevTT:
         ValueError
             If validation fails or values are out of domain.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import _validate_calculus_args
 
         dim, slice_params = _validate_calculus_args(
-            self.num_dimensions, dim, fixed, self._user_frame_domain()
+            self.num_dimensions, dim, fixed, self.domain
         )
 
         sliced = self.slice(slice_params) if slice_params else self
@@ -1591,10 +1487,7 @@ class ChebyshevTT:
         Use sparingly: storage is ``prod(n_nodes)`` floats. Useful for
         inspection, conversion, or piping through
         ``ChebyshevApproximation.from_values()`` to convert TT → barycentric.
-        For TTs built with a non-identity ``_dim_order`` (e.g. via
-        ``with_auto_order()``), the returned tensor is transposed into
-        original-dim axis order so ``dense[i_0, ..., i_{d-1}]`` always
-        indexes axes by user-frame dim numbering.
+        The axes are in your order, also after ``reorder()``.
         """
         self._check_built()
 
@@ -1611,16 +1504,9 @@ class ChebyshevTT:
             # → (1, n_0, ..., n_{k-1}, n_k, r_k)
             result = np.einsum("...r,rjs->...js", result, value_cores[k])
 
-        # Squeeze the rank-1 boundary dimensions and reshape to n_nodes
-        result = result.reshape(tuple(self.n_nodes))
-        # If non-identity dim_order, transpose into original-dim axis order.
-        canonical = list(range(self.num_dimensions))
-        if self._dim_order != canonical:
-            inv = [0] * self.num_dimensions
-            for storage_pos, orig_dim in enumerate(self._dim_order):
-                inv[orig_dim] = storage_pos
-            result = np.transpose(result, axes=inv)
-        return result
+        # Squeeze the rank-1 boundary dimensions and put the axes in the caller's order.
+        result = result.reshape([self.n_nodes[d] for d in self._dim_order])
+        return np.transpose(result, np.argsort(self._dim_order))
 
     def extrude(self, params):
         """Add one or more dimensions where the function is constant.
@@ -1658,61 +1544,41 @@ class ChebyshevTT:
         )
 
         norm_params = _normalize_extrusion_params(params, self.num_dimensions)
-        canonical = list(range(self.num_dimensions))
-        identity = self._dim_order == canonical
+        identity = self._dim_order == list(range(self.num_dimensions))
 
         new_cores = list(self._coeff_cores)
         new_domain = list(self.domain)
         new_n_nodes = list(self.n_nodes)
         new_dim_order = list(self._dim_order)
 
-        # Sort by dim_idx ascending so user-facing indices stay coherent
-        # as we insert. Each new dim's "original" index is the dim_idx the
-        # user passed for it (in the result's natural numbering); existing
-        # original-dim indices >= dim_idx shift up by 1.
-        for dim_idx, (lo, hi), n_new in sorted(norm_params, key=lambda p: p[0]):
-            if identity:
-                # In identity mode, storage position == original-dim index;
-                # insert at storage position dim_idx.
-                new_cores = _extrude_tt_core(new_cores, dim_idx, lo, hi, n_new)
-                new_domain.insert(dim_idx, [lo, hi])
-                new_n_nodes.insert(dim_idx, n_new)
-                new_dim_order = list(range(len(new_cores)))
-            else:
-                # Non-identity: append the new core at storage end; encode
-                # user's dim_idx via _dim_order.
-                storage_pos = len(new_cores)
-                new_cores = _extrude_tt_core(new_cores, storage_pos, lo, hi, n_new)
-                new_domain.append([lo, hi])
-                new_n_nodes.append(n_new)
-                # Increment every existing original-dim entry that the new
-                # dim is inserted before.
-                new_dim_order = [
-                    d if d < dim_idx else d + 1 for d in new_dim_order
-                ]
-                new_dim_order.append(dim_idx)
+        # Ascending, so that each index is one in the result. Dimensions at or
+        # above it move up by 1. A reordered train gets its new cores at the end.
+        for dim_idx, (lo, hi), n_new in norm_params:
+            position = dim_idx if identity else len(new_cores)
+            new_cores = _extrude_tt_core(new_cores, position, lo, hi, n_new)
+            new_domain.insert(dim_idx, [lo, hi])
+            new_n_nodes.insert(dim_idx, n_new)
+            new_dim_order = [d + (d >= dim_idx) for d in new_dim_order]
+            new_dim_order.insert(position, dim_idx)
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.num_dimensions = len(new_n_nodes)
         obj.domain = new_domain
         obj.n_nodes = new_n_nodes
         obj.max_rank = self.max_rank
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.additional_data = self.additional_data
-        obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None
-        obj._dim_order = list(new_dim_order)
+        obj._dim_order = new_dim_order
         return obj
 
-    def slice(self, params):
+    def slice(self, *params):
         """Fix one or more dimensions at given values, returning a lower-dim TT.
 
         Contracts each targeted TT core at the given value via barycentric
@@ -1721,14 +1587,14 @@ class ChebyshevTT:
 
         Parameters
         ----------
-        params : tuple | list[tuple]
-            Either a single tuple ``(dim_idx, value)`` or a list of such
-            tuples. ``value`` must lie within the domain for that dimension.
+        *params
+            A dimension and a value, ``slice(0, 0.5)``, one such pair, or a list
+            of pairs. Each value must lie within the domain of its dimension.
 
         Returns
         -------
         ChebyshevTT
-            TT over ``(num_dimensions - len(params))`` dims.
+            TT over the other dimensions.
 
         Raises
         ------
@@ -1748,287 +1614,96 @@ class ChebyshevTT:
 
         norm_params = _normalize_slicing_params(params, self.num_dimensions)
 
-        canonical = list(range(self.num_dimensions))
-        identity = self._dim_order == canonical
-
-        # Validate values within domain before modifying anything. The user's
-        # dim_idx is in original-dim frame; translate to the storage position
-        # to look up the storage-frame domain.
+        # Validate values within domain before modifying anything.
         for dim_idx, value in norm_params:
-            storage_pos = (
-                dim_idx if identity else self._dim_order.index(dim_idx)
-            )
-            lo, hi = self.domain[storage_pos]
+            lo, hi = self.domain[dim_idx]
             if not lo <= value <= hi:
                 raise ValueError(
                     f"Slice value {value} for dim {dim_idx} is outside "
                     f"domain [{lo}, {hi}]"
                 )
 
+        # The last core first, so that the positions of the others stay valid.
         new_cores = list(self._coeff_cores)
-        new_domain = list(self.domain)
-        new_n_nodes = list(self.n_nodes)
-        live_dim_order = list(self._dim_order)
-
-        # Translate every (orig_dim, value) to (storage_pos, value).
-        translated = []
-        for dim_idx, value in norm_params:
-            storage_pos = live_dim_order.index(dim_idx)
-            translated.append((storage_pos, value))
-        # Process in descending storage_pos so earlier indices remain valid
-        # as cores are popped.
-        for storage_pos, value in sorted(translated, key=lambda t: -t[0]):
-            lo, hi = new_domain[storage_pos]
-            nodes = _make_nodes_for_dim(lo, hi, new_n_nodes[storage_pos])
+        for dim_idx, value in sorted(norm_params, key=lambda p: -self._dim_order.index(p[0])):
+            lo, hi = self.domain[dim_idx]
+            nodes = _make_nodes_for_dim(lo, hi, self.n_nodes[dim_idx])
             new_cores = _slice_tt_core(
-                new_cores, storage_pos, value, lo, hi, nodes
+                new_cores, self._dim_order.index(dim_idx), value, lo, hi, nodes
             )
-            new_domain.pop(storage_pos)
-            new_n_nodes.pop(storage_pos)
-            live_dim_order.pop(storage_pos)
-
-        if len(new_cores) == 0:
-            raise RuntimeError("internal error: cannot slice all dimensions")
-
-        # Build the result _dim_order. live_dim_order contains the surviving
-        # original-dim indices in storage order; renumber to 0..len(kept)-1
-        # in original-order ascending order.
-        sliced_orig = {dim_idx for dim_idx, _ in norm_params}
-        new_dim_index = {}
-        next_idx = 0
-        for orig_d in range(self.num_dimensions):
-            if orig_d in sliced_orig:
-                continue
-            new_dim_index[orig_d] = next_idx
-            next_idx += 1
-        result_dim_order = [new_dim_index[d] for d in live_dim_order]
+        sliced = [dim_idx for dim_idx, _ in norm_params]
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.num_dimensions = len(new_n_nodes)
-        obj.domain = new_domain
-        obj.n_nodes = new_n_nodes
+        obj.domain = [b for d, b in enumerate(self.domain) if d not in sliced]
+        obj.n_nodes = [n for d, n in enumerate(self.n_nodes) if d not in sliced]
         obj.max_rank = self.max_rank
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.additional_data = self.additional_data
-        obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None
-        obj._dim_order = result_dim_order
+        obj._dim_order = self._remaining_order(sliced)
         return obj
 
-    def eval(self, point: PointLike) -> float:
-        """Evaluate at a single point via TT inner product.
+    def _basis(self, k, x, order):
+        """Chebyshev polynomials of core ``k`` at ``x``, or their derivative on [-1, 1]."""
+        d = self._dim_order[k]
+        a, b = self.domain[d]
+        # Column j holds the coefficients of T_j, or of its derivative.
+        basis = np.eye(self.n_nodes[d])
+        if order:
+            basis = np.polynomial.chebyshev.chebder(basis, order)
+        return np.polynomial.chebyshev.chebval(2.0 * (x - a) / (b - a) - 1.0, basis)
 
-        Computes the Chebyshev interpolant value at an arbitrary point by
-        contracting the pre-computed coefficient cores with Chebyshev
-        polynomial values. For each dimension $k$:
+    def _chain_rule(self, values, order):
+        """Scale derivatives on [-1, 1] to the domain, with the order in storage order.
 
-        1. Scale the query coordinate to $[-1, 1]$.
-        2. Evaluate all Chebyshev polynomials $T_0, \\ldots, T_{n_k-1}$.
-        3. Contract with the coefficient core:
-           $v = \\sum_j q_j \\cdot \\text{core}[:, j, :]$
-
-        The chain of contractions reduces to a scalar.
-        Cost: $O(d \\cdot n \\cdot r^2)$ per point.
-
-        Parameters
-        ----------
-        point : list of float
-            Query point, one coordinate per dimension.
-
-        Returns
-        -------
-        float
-            Interpolated value at the query point.
-
-        Raises
-        ------
-        RuntimeError
-            If ``build()`` has not been called.
-        ValueError
-            If the point is outside the domain.
+        One factor at a time: a power of 2 / (b - a) can overflow when the
+        derivative itself does not.
         """
-        self._check_built()
-        point = _check_point(point, self._user_frame_domain())
+        for d, n in zip(self._dim_order, order, strict=True):
+            a, b = self.domain[d]
+            for _ in range(n):
+                values = values * (2.0 / (b - a))
+        return values
 
-        # Remap user coordinates to internal TT storage order when a non-identity
-        # dim_order was set by with_auto_order().  Identity order is a no-op.
-        canonical = list(range(self.num_dimensions))
-        if self._dim_order != canonical:
-            point_storage = [
-                point[self._dim_order[k]] for k in range(self.num_dimensions)
-            ]
-        else:
-            point_storage = list(point)
+    def _eval_storage_frame(self, point, order):
+        """Evaluate at one point, with the point and the order in storage order.
 
-        zero_deriv = [0] * self.num_dimensions
-        return self._eval_storage_frame(point_storage, zero_deriv)
-
-    def _eval_storage_frame(
-        self,
-        point_storage: list[float],
-        derivative_order_storage: list[int],
-    ) -> float:
-        """Evaluate at a single point assuming storage-frame inputs.
-
-        This is the structural workhorse used by both ``eval()`` (after
-        a single user→storage permutation) and ``eval_multi()`` (which
-        permutes once then calls this helper N times).  Eliminates the
-        need for any temporary mutation of ``self._dim_order``.
-
-        Parameters
-        ----------
-        point_storage : list of float
-            Query coordinates in **storage frame** — i.e., already
-            permuted by ``self._dim_order`` if non-canonical.
-        derivative_order_storage : list of int
-            Derivative orders in **storage frame**.
-
-        Returns
-        -------
-        float
-            Interpolated value or derivative at the query point.
+        Every core is contracted with the polynomials of its coordinate, which
+        leaves a chain of small matrices.
         """
         result = np.ones((1, 1))
-        for d in range(self.num_dimensions):
-            order = derivative_order_storage[d]
-            # Map point_storage[d] from [a, b] to [-1, 1]
-            a, b = self.domain[d]
-            scaled = 2.0 * (point_storage[d] - a) / (b - a) - 1.0
-            # Column j holds the coefficients of T_j, or of its derivative.
-            basis = np.eye(self.n_nodes[d])
-            if order:
-                basis = np.polynomial.chebyshev.chebder(basis, order)
-            q = np.polynomial.chebyshev.chebval(scaled, basis)  # shape (n_d,)
-            # Contract polynomial values with coefficient core:
-            # v[i,k] = sum_j q[j] * core[i,j,k]  →  shape (r_{d-1}, r_d)
-            v = np.einsum("j,ijk->ik", q, self._coeff_cores[d])
-            # Chain multiply: result = result @ v
+        for k, core in enumerate(self._coeff_cores):
+            # v[i,l] = sum_j q[j] * core[i,j,l]  →  shape (r_{k-1}, r_k)
+            v = np.einsum("j,ijk->ik", self._basis(k, point[k], order[k]), core)
             result = result @ v
-        value = float(result[0, 0])
-        # Apply the chain rule last, one factor at a time: a power of 2 / (b - a)
-        # can overflow when the derivative itself does not.
-        for (a, b), order in zip(self.domain, derivative_order_storage, strict=True):
-            for _ in range(order):
-                value *= 2.0 / (b - a)
-        return value
+        return self._chain_rule(float(result[0, 0]), order)
 
-    def eval_batch(self, points: ArrayLike) -> np.ndarray:
-        """Evaluate at multiple points simultaneously.
-
-        Vectorizes the TT inner product over all N points using
-        ``np.einsum`` for batched matrix contractions. For each
-        dimension, all N polynomial vectors are contracted with the
-        coefficient core in a single einsum call, then all N chain
-        multiplications proceed in parallel. Typical speedup is
-        15--20x over calling ``eval()`` in a loop.
-
-        Parameters
-        ----------
-        points : ndarray of shape (N, num_dimensions)
-            Query points.
-
-        Returns
-        -------
-        ndarray of shape (N,)
-            Interpolated values at each query point.
-
-        Raises
-        ------
-        RuntimeError
-            If ``build()`` has not been called.
-        ValueError
-            If any point is outside the domain.
-        """
-        self._check_built()
-
-        points = _check_points(points, self._user_frame_domain())
-        # Remap columns from user's original dim order to internal storage order.
-        canonical = list(range(self.num_dimensions))
-        if self._dim_order != canonical:
-            points = points[:, self._dim_order]
-        N = points.shape[0]
-        result = np.ones((N, 1, 1))
-
-        for d in range(self.num_dimensions):
-            a, b = self.domain[d]
-            scaled = 2.0 * (points[:, d] - a) / (b - a) - 1.0  # (N,)
-            # Evaluate T_0..T_{n-1} at all N scaled points simultaneously.
-            # chebval with identity matrix gives polynomials as columns.
-            eye = np.eye(self.n_nodes[d])
-            Q = np.polynomial.chebyshev.chebval(scaled, eye)  # (n_d, N)
-            Q = Q.T  # (N, n_d)
+    def _evaluate_batch(self, points, order):
+        """Evaluate at points that have already been checked, as in ``_eval_storage_frame``."""
+        points = points[:, self._dim_order]
+        order = [order[d] for d in self._dim_order]
+        result = np.ones((len(points), 1, 1))
+        for k, core in enumerate(self._coeff_cores):
+            Q = self._basis(k, points[:, k], order[k]).T  # (N, n_k)
             # Batched contraction: V[n,i,k] = sum_j Q[n,j] * core[i,j,k]
-            V = np.einsum("nj,ijk->nik", Q, self._coeff_cores[d])
+            V = np.einsum("nj,ijk->nik", Q, core)
             # Batched chain multiply: result[n,i,k] = sum_j result[n,i,j] * V[n,j,k]
             result = np.einsum("nij,njk->nik", result, V)
+        return self._chain_rule(result[:, 0, 0], order)
 
-        return result[:, 0, 0]
-
-    def eval_multi(
-        self, point: PointLike, derivative_orders: Sequence[Sequence[int]]
-    ) -> list[float]:
-        """Evaluate the interpolant and its derivatives at a single point.
-
-        Differentiates the Chebyshev basis exactly, including at the
-        domain endpoints. The first entry in ``derivative_orders`` is
-        typically ``[0, 0, ..., 0]`` for the function value; subsequent
-        entries specify derivative orders per dimension.
-
-        Parameters
-        ----------
-        point : list of float
-            Evaluation point in the full n-dimensional space.
-        derivative_orders : list of list of int
-            Each inner list specifies derivative order per dimension.
-            Orders run from 0 (value) to ``max_derivative_order``.
-
-        Returns
-        -------
-        list of float
-            One result per derivative order specification.
-
-        Raises
-        ------
-        RuntimeError
-            If ``build()`` has not been called.
-        ValueError
-            If an order is not an integer from 0 to ``max_derivative_order``,
-            or if the point is outside the domain.
-        """
-        self._check_built()
-        derivative_orders = [_check_orders(order, self) for order in derivative_orders]
-        point = _check_point(point, self._user_frame_domain())
-
-        # Structural fix (issue #19): permute user-frame coords ONCE into
-        # storage frame, then call ``_eval_storage_frame()`` for each
-        # derivative.  The previous implementation temporarily mutated
-        # ``self._dim_order`` via try/finally to neutralize re-permutation
-        # inside the inner ``self.eval`` calls, which raced under
-        # concurrent invocations.  No mutation occurs here.
-        canonical = list(range(self.num_dimensions))
-        if self._dim_order != canonical:
-            point_storage = [
-                point[self._dim_order[k]] for k in range(self.num_dimensions)
-            ]
-            derivs_storage = [
-                [d[self._dim_order[k]] for k in range(self.num_dimensions)]
-                for d in derivative_orders
-            ]
-        else:
-            point_storage = list(point)
-            derivs_storage = derivative_orders
-
+    def _evaluate(self, point, orders):
+        """Evaluate several derivatives at a point that has already been checked."""
+        point = [point[d] for d in self._dim_order]
         return [
-            self._eval_storage_frame(point_storage, d_storage)
-            for d_storage in derivs_storage
+            self._eval_storage_frame(point, [order[d] for d in self._dim_order])
+            for order in orders
         ]
 
     # ------------------------------------------------------------------
@@ -2067,8 +1742,8 @@ class ChebyshevTT:
         for d in range(self.num_dimensions - 1, 0, -1):
             cores[d - 1], cores[d] = _orth_right_core(cores[d - 1], cores[d])
         total_error = 0.0
-        for d, n in enumerate(self.n_nodes):
-            tail = cores[d][:, _tail_start(n):]
+        for d in range(self.num_dimensions):
+            tail = cores[d][:, _tail_start(cores[d].shape[1]):]
             total_error += float(np.sqrt((tail**2).sum(axis=(0, 2))).max())
             if d + 1 < self.num_dimensions:
                 cores[d], cores[d + 1] = _orth_left_core(cores[d], cores[d + 1])
@@ -2130,13 +1805,13 @@ class ChebyshevTT:
 
     @property
     def dim_order(self) -> list[int]:
-        """Permutation of original dimension indices applied at construction.
+        """The order in which the train stores the dimensions.
 
-        ``dim_order[k]`` is the original dimension index stored at TT position
-        ``k``.  For a default (non-permuted) TT this is ``[0, 1, ..., d-1]``.
-        For a TT built by ``with_auto_order()`` it reflects the chosen
-        ordering.  ``eval()`` uses this to transparently remap user-supplied
-        coordinates into the internal storage order.
+        ``dim_order[k]`` is the dimension of core ``k``. It is
+        ``[0, 1, ..., d-1]`` unless ``with_auto_order()`` or ``reorder()``
+        chose another order. Points, ``domain``, ``n_nodes`` and every
+        dimension index stay in your order. Only ``tt_ranks``, ``orth_left()``
+        and ``orth_right()`` count cores.
 
         Returns
         -------
@@ -2202,8 +1877,6 @@ class ChebyshevTT:
         # Bubble-sort current_order into new_order via adjacent swaps.
         current_order = list(self._dim_order)
         cores = [c.copy() for c in self._coeff_cores]
-        n_nodes = list(self.n_nodes)
-        domain = list(self.domain)
 
         # Truncating a swap is only accurate when every other core is orthogonal.
         for i in range(d - 1, 0, -1):
@@ -2223,26 +1896,22 @@ class ChebyshevTT:
                 current_order[j - 1], current_order[j] = (
                     current_order[j], current_order[j - 1]
                 )
-                n_nodes[j - 1], n_nodes[j] = n_nodes[j], n_nodes[j - 1]
-                domain[j - 1], domain[j] = domain[j], domain[j - 1]
                 j -= 1
 
         assert current_order == new_order
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.num_dimensions = d
-        obj.domain = domain
-        obj.n_nodes = n_nodes
+        obj.domain = list(self.domain)
+        obj.n_nodes = list(self.n_nodes)
         obj.max_rank = max(self.max_rank, eff_max_rank)
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.additional_data = self.additional_data
         obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = cores
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None
@@ -2253,72 +1922,9 @@ class ChebyshevTT:
     # Serialization
     # ------------------------------------------------------------------
 
-    def __getstate__(self) -> dict:
-        """Return picklable state, excluding the original function."""
-        from pychebyshev._version import __version__
-
-        state = self.__dict__.copy()
-        state["function"] = None
-        state["_pychebyshev_version"] = __version__
-        return state
-
-    def __setstate__(self, state: dict) -> None:
-        """Restore state from a pickled dict."""
-        from pychebyshev._version import __version__
-
-        saved_version = state.pop("_pychebyshev_version", None)
-        if saved_version is not None and saved_version != __version__:
-            warnings.warn(
-                f"This object was saved with pychebyshev {saved_version}, "
-                f"but you are loading it with {__version__}. "
-                f"Evaluation results may differ if internal data layout changed.",
-                UserWarning,
-                stacklevel=2,
-            )
-
-        self.__dict__.update(state)
-        self.function = None
-
-    def is_construction_finished(self) -> bool:
-        """Return True iff this TT interpolant is built and usable."""
-        return self._built
-
     def get_constructor_type(self) -> str:
         """Return the class name."""
         return type(self).__name__
-
-    def get_used_ns(self) -> list:
-        """Return the per-dim node count list."""
-        return list(self.n_nodes)
-
-    def set_descriptor(self, descriptor: str) -> None:
-        """Set a free-form text label on this TT interpolant.
-
-        Parameters
-        ----------
-        descriptor : str
-            Label to attach to this TT interpolant.
-
-        Raises
-        ------
-        TypeError
-            If ``descriptor`` is not a string.
-        """
-        if not isinstance(descriptor, str):
-            raise TypeError(
-                f"descriptor must be str, got {type(descriptor).__name__}"
-            )
-        self.descriptor = descriptor
-
-    def get_descriptor(self) -> str:
-        """Return the descriptor label (default ``""``)."""
-        return self.descriptor
-
-    def get_max_derivative_order(self) -> int:
-        """Return the maximum derivative order this interpolant was constructed
-        with. Derivative orders up to and including this value are queryable
-        via ``eval_multi(point, derivative_orders=...)``."""
-        return self.max_derivative_order
 
     def get_num_evaluation_points(self) -> int:
         """Return the number of points in the underlying Cartesian evaluation
@@ -2326,7 +1932,7 @@ class ChebyshevTT:
 
         Note: TT-Cross actually queries a sparse subset of size
         ``O(d·n·r²)``; this method returns the full Cartesian grid size to
-        match ``get_evaluation_points()`` and MoCaX semantics. The actual
+        match ``get_evaluation_points()``. The actual
         TT-Cross f-evaluation count is exposed separately as
         ``self.total_build_evals``.
 
@@ -2351,16 +1957,14 @@ class ChebyshevTT:
             ``reorder()``: row ``i`` is the point of ``to_dense().ravel()[i]``.
         """
         self._check_dense_size(self.num_dimensions)
-        nodes = self.nodes(
-            self.num_dimensions, self._user_frame_domain(), self._user_point(self.n_nodes)
-        )["nodes_per_dim"]
+        nodes = self.nodes(self.domain, self.n_nodes)["nodes_per_dim"]
         grids = np.meshgrid(*nodes, indexing="ij")
         return np.stack([g.ravel() for g in grids], axis=-1)
 
     def clone(self) -> ChebyshevTT:
         """Return an independent deep copy of this interpolant.
 
-        All mutable state (TT cores, descriptor, additional_data) is
+        All mutable state (TT cores, descriptor) is
         duplicated. Mutating the clone does not affect the original.
 
         Note
@@ -2384,7 +1988,7 @@ class ChebyshevTT:
         -------
         dict
             ``{"first_order": {dim: index}, "total_order": {dim: index},
-            "variance": float}`` (variance under the Chebyshev probability law) -- keyed by user-frame dim indices.
+            "variance": float}`` (variance under the Chebyshev probability law)
 
         Raises
         ------
@@ -2397,44 +2001,25 @@ class ChebyshevTT:
         no dense materialization. Cost O(d * n * r^2) per dim. Mathematically
         equivalent to ``ChebyshevApproximation.sobol_indices()`` on the
         dense version of the same function.
-
-        Under non-identity ``_dim_order`` (after ``with_auto_order`` /
-        ``reorder``), result keys are user-frame dim indices.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._sensitivity import _compute_sobol_from_tt_cores
 
-        # Helper returns dict keyed by storage-frame indices (0..d-1)
-        storage = _compute_sobol_from_tt_cores(self._coeff_cores)
-
-        # Translate keys to user-frame: storage position s holds
-        # original-dim self._dim_order[s].
-        user_first = {}
-        user_total = {}
-        for s in range(self.num_dimensions):
-            user_d = self._dim_order[s]
-            user_first[user_d] = storage["first_order"][s]
-            user_total[user_d] = storage["total_order"][s]
-
-        return {
-            "first_order": user_first,
-            "total_order": user_total,
-            "variance": storage["variance"],
-        }
+        indices = _compute_sobol_from_tt_cores(self._coeff_cores)  # Keyed by core.
+        for name in ("first_order", "total_order"):
+            indices[name] = {d: indices[name][k] for k, d in enumerate(self._dim_order)}
+        return indices
 
     @classmethod
     def from_values(
         cls,
-        tensor_values: ArrayLike,
-        num_dimensions: int,
+        values: ArrayLike,
         domain: DomainLike,
-        n_nodes: NodesLike,
+        *,
         max_rank: int | None = None,
         tolerance: float = 1e-6,
         max_derivative_order: int = 2,
-        additional_data=None,
         descriptor: str = "",
     ) -> ChebyshevTT:
         """Build a TT interpolant directly from a precomputed dense tensor.
@@ -2444,18 +2029,15 @@ class ChebyshevTT:
 
         Parameters
         ----------
-        tensor_values : array-like
-            Shape ``tuple(n_nodes)``. Values at the Chebyshev grid returned
-            by ``nodes()``.
-        num_dimensions : int
+        values : array_like
+            Values at the Chebyshev grid returned by ``nodes()``, with one
+            axis per dimension. The shape gives the node counts.
         domain : list[tuple[float, float]] | Domain
-        n_nodes : list[int] | Ns
         max_rank : int or None
-            Maximum TT rank.  ``None`` uses ``max(n_nodes)``, but at least 10.
+            Maximum TT rank.  ``None`` uses the largest node count, but at least 10.
         tolerance : float
             TT-SVD singular-value truncation tolerance.
         max_derivative_order : int
-        additional_data : object or None
         descriptor : str
 
         Returns
@@ -2468,33 +2050,20 @@ class ChebyshevTT:
         Raises
         ------
         ValueError
-            If ``tensor_values`` has the wrong shape or contains non-finite
-            values.
+            If ``values`` does not have one axis per dimension, or contains
+            non-finite values.
 
         Warns
         -----
         RuntimeWarning
             If ``max_rank`` is too small for ``tolerance``.
         """
-        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
-
-        arr = np.asarray(tensor_values, dtype=np.float64)
-        expected_shape = tuple(n_nodes)
-        if arr.shape != expected_shape:
-            raise ValueError(
-                f"tensor_values shape {arr.shape} does not match expected "
-                f"{expected_shape}"
-            )
-        if not np.isfinite(arr).all():
-            raise ValueError(
-                "tensor_values contains NaN or Inf — all values must be finite"
-            )
-
+        values, domain, n_nodes = _own_values(values, domain)
         if max_rank is None:
             max_rank = max(10, *n_nodes)
 
         # TT-SVD on the value-space tensor
-        value_cores, capped = _tt_svd_from_tensor(arr, max_rank=max_rank, tol=tolerance)
+        value_cores, capped = _tt_svd_from_tensor(values, max_rank=max_rank, tol=tolerance)
         if capped:
             warnings.warn(_cap_warning(max_rank, tolerance), RuntimeWarning, stacklevel=2)
         # Convert each value-core to coefficient-core (DCT-II)
@@ -2503,36 +2072,32 @@ class ChebyshevTT:
         # Factory bypass — skip __init__ / build()
         obj = cls.__new__(cls)
         obj.function = None
-        obj.num_dimensions = num_dimensions
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj.max_rank = max_rank
         obj.tolerance = tolerance
         obj.max_sweeps = 10
         obj.max_derivative_order = max_derivative_order
-        obj.additional_data = additional_data
         obj.descriptor = descriptor
         obj.method = "svd"
         obj._coeff_cores = coeff_cores
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None
-        obj._dim_order = list(range(num_dimensions))
+        obj._dim_order = list(range(len(domain)))
         return obj
 
     @classmethod
     def with_auto_order(
         cls,
         function: Callable,
-        num_dimensions: int,
         domain: DomainLike,
         n_nodes: NodesLike,
         *,
         max_rank: int = 10,
         tolerance: float = 1e-6,
         max_sweeps: int = 10,
-        additional_data=None,
         n_trials: int = 5,
         seed: int | None = 0,
     ) -> ChebyshevTT:
@@ -2552,10 +2117,8 @@ class ChebyshevTT:
         Parameters
         ----------
         function : callable
-            Function ``f(point, data) -> float`` in the *original* dimension
+            Function ``f(point) -> float`` in the *original* dimension
             order (i.e., ``point[0]`` is the first user dimension, etc.).
-        num_dimensions : int
-            Number of input dimensions.
         domain : list of (float, float)
             Bounds for each dimension in the original order.
         n_nodes : list of int
@@ -2566,8 +2129,6 @@ class ChebyshevTT:
             Convergence tolerance. Default is 1e-6.
         max_sweeps : int, optional
             Maximum TT-Cross sweeps. Default is 10.
-        additional_data : object, optional
-            Passed through to ``function`` as its second argument.
         n_trials : int, optional
             Maximum number of passes over the dimensions. The search stops earlier
             when a pass finds nothing better. 0 keeps the given order. Default is 5.
@@ -2584,14 +2145,12 @@ class ChebyshevTT:
         the given order misses ``tolerance``, there is also one with at most four nodes
         per dimension and a higher rank limit.
         """
-        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        domain, n_nodes = _own_grid(domain, n_nodes)
 
         def build(order, counts=n_nodes, rank=max_rank):
             tt = cls(
-                function, num_dimensions,
-                [domain[d] for d in order], [counts[d] for d in order],
+                function, domain, counts,
                 max_rank=rank, tolerance=tolerance, max_sweeps=max_sweeps,
-                additional_data=additional_data,
             )
             tt._dim_order = list(order)
             return tt, tt._build(verbose=False, seed=seed)
@@ -2602,9 +2161,9 @@ class ChebyshevTT:
                 return 0, sum(tt.tt_ranks)
             return 1, _residual(tt.cross_diagnostics)
 
-        given = list(range(num_dimensions))
+        given = list(range(len(domain)))
         best = build(given)
-        if n_trials > 0 and num_dimensions > 2:
+        if n_trials > 0 and len(domain) > 2:
             model, warning = best
             if warning:
                 # Its ranks are not reliable, so search a coarser model with more room.
@@ -2618,13 +2177,12 @@ class ChebyshevTT:
         return tt
 
     @staticmethod
-    def nodes(num_dimensions: int, domain: DomainLike, n_nodes: NodesLike) -> dict:
+    def nodes(domain: DomainLike, n_nodes: NodesLike) -> dict:
         """Return the Chebyshev grid for the given configuration without
         evaluating any function.
 
         Parameters
         ----------
-        num_dimensions : int
         domain : list[tuple[float, float]] | Domain
         n_nodes : list[int] | Ns
 
@@ -2636,10 +2194,9 @@ class ChebyshevTT:
         """
         from pychebyshev._extrude_slice import _make_nodes_for_dim
 
-        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        domain, n_nodes = _own_grid(domain, n_nodes)
         nodes_per_dim = [
-            _make_nodes_for_dim(domain[d][0], domain[d][1], n_nodes[d])
-            for d in range(num_dimensions)
+            _make_nodes_for_dim(lo, hi, n) for (lo, hi), n in zip(domain, n_nodes, strict=True)
         ]
         return {"nodes_per_dim": nodes_per_dim}
 
@@ -2690,6 +2247,11 @@ class ChebyshevTT:
         ChebyshevTT
             The restored TT interpolant.
 
+        Raises
+        ------
+        ValueError
+            If the file is a pickle from version 0.21.1 or older.
+
         Warns
         -----
         UserWarning
@@ -2716,11 +2278,11 @@ class ChebyshevTT:
             f"dims={self.num_dimensions}, "
             f"nodes={self.n_nodes}, "
             f"max_rank={self.max_rank}, "
-            f"built={self._built})"
+            f"built={self.built})"
         )
 
     def __str__(self) -> str:
-        status = "built" if self._built else "not built"
+        status = "built" if self.built else "not built"
         full_tensor_size = self.get_num_evaluation_points()
 
         # Truncate display for high-dimensional objects (>6 dims)
@@ -2744,11 +2306,11 @@ class ChebyshevTT:
             )
 
         lines = [
-            f"ChebyshevTT ({self.num_dimensions}D, {status})",
+            self._heading(f"{self.num_dimensions}D, {status}"),
             f"  Nodes:       {nodes_str}",
         ]
 
-        if self._built:
+        if self.built:
             tt_storage = sum(c.size for c in self._coeff_cores)
             lines.append(f"  TT ranks:    {self.tt_ranks}")
             lines.append(
@@ -2785,14 +2347,6 @@ class ChebyshevTT:
                 f"num_dimensions mismatch: "
                 f"{self.num_dimensions} vs {other.num_dimensions}"
             )
-        if list(self.n_nodes) != list(other.n_nodes):
-            raise ValueError(
-                f"n_nodes mismatch: {self.n_nodes} vs {other.n_nodes}"
-            )
-        if not _same_domain(self.domain, other.domain):
-            raise ValueError(
-                f"domain mismatch: {self.domain} vs {other.domain}"
-            )
         # Binary algebra requires both operands to share the same dim_order.
         # Use ``self.reorder(other.dim_order)`` (or vice versa) to align.
         if self._dim_order != other._dim_order:
@@ -2800,6 +2354,14 @@ class ChebyshevTT:
                 f"TT dim_order mismatch: {self._dim_order} vs {other._dim_order}. "
                 "Call other = other.reorder(self.dim_order) (or self = "
                 "self.reorder(other.dim_order)) to align before adding/subtracting."
+            )
+        if list(self.n_nodes) != list(other.n_nodes):
+            raise ValueError(
+                f"n_nodes mismatch: {self.n_nodes} vs {other.n_nodes}"
+            )
+        if not _same_domain(self.domain, other.domain):
+            raise ValueError(
+                f"domain mismatch: {self.domain} vs {other.domain}"
             )
 
     def __add__(self, other: ChebyshevTT) -> ChebyshevTT:
@@ -2821,18 +2383,15 @@ class ChebyshevTT:
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.num_dimensions = self.num_dimensions
         obj.domain = list(self.domain)
         obj.n_nodes = list(self.n_nodes)
         obj.max_rank = target_rank
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.additional_data = self.additional_data
-        obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = rounded
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None
@@ -2847,18 +2406,15 @@ class ChebyshevTT:
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.num_dimensions = self.num_dimensions
         obj.domain = list(self.domain)
         obj.n_nodes = list(self.n_nodes)
         obj.max_rank = self.max_rank
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.additional_data = self.additional_data
-        obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None
@@ -2885,18 +2441,15 @@ class ChebyshevTT:
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.num_dimensions = self.num_dimensions
         obj.domain = list(self.domain)
         obj.n_nodes = list(self.n_nodes)
         obj.max_rank = self.max_rank
         obj.tolerance = self.tolerance
         obj.max_sweeps = self.max_sweeps
         obj.max_derivative_order = self.max_derivative_order
-        obj.additional_data = self.additional_data
-        obj.descriptor = self.descriptor
         obj.method = self.method
         obj._coeff_cores = new_cores
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None
@@ -2919,21 +2472,29 @@ class ChebyshevTT:
             raise ZeroDivisionError("division by zero")
         return self.__mul__(1.0 / float(scalar))
 
+    def _become(self, result: ChebyshevTT) -> ChebyshevTT:
+        """Take over the cores of ``result``, which has the same grid and axis order."""
+        self._coeff_cores = result._coeff_cores
+        self.max_rank = result.max_rank
+        self._cached_error_estimate = None
+        self.cross_diagnostics = None  # It describes the fit of the old cores.
+        return self
+
     def __iadd__(self, other) -> ChebyshevTT:
-        """In-place addition: ``tt += other`` (returns new object)."""
-        return self + other
+        """Add ``other`` to this TT in place."""
+        return self._become(self + other)
 
     def __isub__(self, other) -> ChebyshevTT:
-        """In-place subtraction: ``tt -= other`` (returns new object)."""
-        return self - other
+        """Subtract ``other`` from this TT in place."""
+        return self._become(self - other)
 
     def __imul__(self, scalar) -> ChebyshevTT:
-        """In-place scalar multiplication: ``tt *= scalar`` (returns new object)."""
-        return self * scalar
+        """Scale this TT in place."""
+        return self._become(self * scalar)
 
     def __itruediv__(self, scalar) -> ChebyshevTT:
-        """In-place scalar division: ``tt /= scalar`` (returns new object)."""
-        return self / scalar
+        """Divide this TT by a scalar in place."""
+        return self._become(self / scalar)
 
     def plot_1d(self, ax=None, n_points=200, fixed=None):
         """Plot the 1-D slice of this interpolant.

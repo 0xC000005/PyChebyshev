@@ -95,22 +95,20 @@ where $s_k = (b_k - a_k)/2$ is the half-width of dimension $k$.
 import math
 from pychebyshev import ChebyshevApproximation
 
-def f(x, _):
+def f(x):
     return math.sin(x[0]) * math.cos(x[1])
 
-cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
-cheb.build()
+cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11]).build()
 
 # Full integral over all dimensions -> float
 total = cheb.integrate()
 
 # Partial integral -- integrate out dim 1, get 1D interpolant
 cheb_1d = cheb.integrate(dims=[1])
-value = cheb_1d.vectorized_eval([0.5], [0])
+value = cheb_1d.eval([0.5])
 
 # Integrate multiple dimensions at once
-cheb_3d = ChebyshevApproximation(h, 3, domains, n_nodes)
-cheb_3d.build()
+cheb_3d = ChebyshevApproximation(h, domains, n_nodes).build()
 cheb_1d = cheb_3d.integrate(dims=[0, 2])
 ```
 
@@ -191,19 +189,17 @@ standard Fejér-1 weights.
 import math
 from pychebyshev import ChebyshevApproximation
 
-cheb = ChebyshevApproximation(lambda x, _: math.sin(x[0]), 1, [[0, 2 * math.pi]], [25])
-cheb.build()
+cheb = ChebyshevApproximation(lambda x: math.sin(x[0]), [[0, 2 * math.pi]], [25]).build()
 
 # Sub-interval: first half-period
 half = cheb.integrate(bounds=(0.0, math.pi))   # ≈ 2.0
 
 # Per-dimension bounds for multi-D
 cheb_2d = ChebyshevApproximation(
-    lambda x, _: x[0] ** 2 + math.cos(x[1]),
-    2, [[-1, 1], [-1, 1]], [11, 11],
-)
-cheb_2d.build()
-result = cheb_2d.integrate(dims=[0, 1], bounds=[(0.0, 1.0), None])
+    lambda x: x[0] ** 2 + math.cos(x[1]),
+    [[-1, 1], [-1, 1]], [11, 11],
+).build()
+result = cheb_2d.integrate(bounds=[(0.0, 1.0), None])
 ```
 
 ### Slider Integration (v0.17)
@@ -236,11 +232,10 @@ from pychebyshev import ChebyshevSlider
 import math
 
 slider = ChebyshevSlider(
-    lambda x, _: math.sin(x[0]) + math.cos(x[1]),
-    2, [[-1.0, 1.0], [-1.0, 1.0]], [12, 12],
+    lambda x: math.sin(x[0]) + math.cos(x[1]),
+    [[-1.0, 1.0], [-1.0, 1.0]], [12, 12],
     partition=[[0], [1]], pivot_point=[0.0, 0.0],
-)
-slider.build()
+).build()
 
 total = slider.integrate()                        # → scalar
 reduced = slider.integrate(dims=[0])              # → 1-D ChebyshevSlider
@@ -272,10 +267,9 @@ from pychebyshev import ChebyshevTT
 import math
 
 tt = ChebyshevTT(
-    lambda x, _: math.sin(x[0]) + math.cos(x[1]),
-    2, [[-1.0, 1.0], [-1.0, 1.0]], [12, 12],
-)
-tt.build()
+    lambda x: math.sin(x[0]) + math.cos(x[1]),
+    [[-1.0, 1.0], [-1.0, 1.0]], [12, 12],
+).build()
 
 total = tt.integrate()                            # → scalar
 reduced = tt.integrate(dims=[0])                  # → 1-D ChebyshevTT
@@ -290,19 +284,18 @@ dimensions and their bounds in the same order.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `dims` | `int`, `list[int]`, or `None` | Dimensions to integrate out. `None` = all. |
-| `bounds` | `tuple`, `list[tuple/None]`, or `None` | Sub-interval bounds. `None` = full domain. Single `(lo, hi)` for one dim, or list in the order of the distinct entries of `dims`. |
+| `dims` | `int`, `list[int]`, or `None` | Dimensions to integrate out, but not all of them. Leave it out to integrate over every dimension. |
+| `bounds` | `tuple`, `list[tuple/None]`, or `None` | Sub-interval bounds. `None` = full domain. Single `(lo, hi)` for one dim, or list in the order of the distinct entries of `dims`, or of all dimensions without `dims`. |
 
-**Returns**: `float` if all dimensions are integrated; otherwise a
+**Returns**: a `float` without `dims`. With `dims`, a
 lower-dimensional interpolant of the **same type** (`ChebyshevApproximation`,
 `ChebyshevSpline`, `ChebyshevSlider`, or `ChebyshevTT`).
 
 **Errors**:
 
 - `RuntimeError` if `build()` has not been called
-- `ValueError` if any dimension index is out of range or bounds are outside the domain
-
-A repeated dimension index is counted once.
+- `ValueError` if any dimension index is out of range or repeated, if `dims` holds every dimension,
+  or if bounds are outside the domain
 
 ## Rootfinding
 
@@ -335,16 +328,14 @@ import math
 from pychebyshev import ChebyshevApproximation
 
 # 1D roots
-cheb = ChebyshevApproximation(lambda x, _: math.sin(x[0]), 1, [[-4, 4]], [25])
-cheb.build()
+cheb = ChebyshevApproximation(lambda x: math.sin(x[0]), [[-4, 4]], [25]).build()
 roots = cheb.roots()  # array([-pi, 0, pi])
 
 # Multi-D: fix other dims, find roots along dim 0
 cheb_2d = ChebyshevApproximation(
-    lambda x, _: math.sin(x[0]) * math.cos(x[1]),
-    2, [[-4, 4], [-2, 2]], [25, 15],
-)
-cheb_2d.build()
+    lambda x: math.sin(x[0]) * math.cos(x[1]),
+    [[-4, 4], [-2, 2]], [25, 15],
+).build()
 roots = cheb_2d.roots(dim=0, fixed={1: 0.5})
 ```
 
@@ -386,18 +377,16 @@ For multi-dimensional interpolants, the interpolant is first sliced to 1-D
 import math
 from pychebyshev import ChebyshevApproximation
 
-cheb = ChebyshevApproximation(lambda x, _: math.sin(x[0]), 1, [[-4, 4]], [25])
-cheb.build()
+cheb = ChebyshevApproximation(lambda x: math.sin(x[0]), [[-4, 4]], [25]).build()
 
 val, loc = cheb.minimize()   # (-1.0, -pi/2)
 val, loc = cheb.maximize()   # (1.0, pi/2)
 
 # Multi-D: fix other dims
 cheb_2d = ChebyshevApproximation(
-    lambda x, _: x[0] ** 2 + x[1],
-    2, [[-1, 1], [-1, 1]], [11, 11],
-)
-cheb_2d.build()
+    lambda x: x[0] ** 2 + x[1],
+    [[-1, 1], [-1, 1]], [11, 11],
+).build()
 val, loc = cheb_2d.minimize(dim=0, fixed={1: 0.5})  # (0.5, 0.0)
 ```
 
@@ -434,10 +423,9 @@ All three calculus operations are supported on `ChebyshevSpline`:
 from pychebyshev import ChebyshevSpline
 
 spline = ChebyshevSpline(
-    lambda x, _: abs(x[0]) - 0.3,
-    1, [[-1, 1]], [15], [[0.0]],
-)
-spline.build()
+    lambda x: abs(x[0]) - 0.3,
+    [[-1, 1]], [15], [[0.0]],
+).build()
 
 integral = spline.integrate()
 roots = spline.roots()          # array([-0.3, 0.3])
@@ -454,7 +442,7 @@ type (`ChebyshevApproximation`, `ChebyshevSpline`, `ChebyshevSlider`, or
 `ChebyshevTT`).  For `ChebyshevApproximation` and `ChebyshevSpline`, all
 existing features work on the result:
 
-- **Derivatives**: `vectorized_eval(point, [1])` computes derivatives in
+- **Derivatives**: `eval(point, [1])` computes derivatives in
   the surviving dimensions via the spectral differentiation matrices.
 - **Error estimation**: `error_estimate()` recomputes from the DCT
   coefficients of the reduced tensor.
@@ -464,11 +452,10 @@ existing features work on the result:
 
 ```python
 # Partial integrate, then take derivatives and estimate error
-cheb_2d = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [15, 15])
-cheb_2d.build()
+cheb_2d = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [15, 15]).build()
 
 cheb_1d = cheb_2d.integrate(dims=[0])
-deriv = cheb_1d.vectorized_eval([0.5], [1])
+deriv = cheb_1d.eval([0.5], [1])
 err = cheb_1d.error_estimate()
 cheb_1d.save("partial_integral.pkl")
 ```
@@ -527,9 +514,8 @@ identical.
 ```python
 from pychebyshev import ChebyshevTT
 
-def f(x, _): return x[0] ** 2 - 0.25
-tt = ChebyshevTT(f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10])
-tt.build()
+def f(x): return x[0] ** 2 - 0.25
+tt = ChebyshevTT(f, domain=[(-1, 1)], n_nodes=[10]).build()
 
 print(tt.roots())          # [-0.5, 0.5]
 ```
@@ -537,9 +523,8 @@ print(tt.roots())          # [-0.5, 0.5]
 For multi-D TT/Slider, fix all but one dimension:
 
 ```python
-def g(x, _): return x[0] - x[1]
-tt = ChebyshevTT(g, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[5, 5])
-tt.build()
+def g(x): return x[0] - x[1]
+tt = ChebyshevTT(g, domain=[(-1, 1), (-1, 1)], n_nodes=[5, 5]).build()
 
 print(tt.roots(dim=0, fixed={1: 0.3}))   # [0.3]
 ```
@@ -547,9 +532,8 @@ print(tt.roots(dim=0, fixed={1: 0.3}))   # [0.3]
 ### Minimize / maximize
 
 ```python
-def f(x, _): return (x[0] - 0.3) ** 2 + 1.0
-tt = ChebyshevTT(f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10])
-tt.build()
+def f(x): return (x[0] - 0.3) ** 2 + 1.0
+tt = ChebyshevTT(f, domain=[(-1, 1)], n_nodes=[10]).build()
 
 val, loc = tt.minimize()    # (1.0, 0.3)
 val, loc = tt.maximize()    # endpoint maximum
@@ -566,12 +550,11 @@ unchanged — same call, same answer:
 import numpy as np
 from pychebyshev import ChebyshevTT
 
-def f(x, _): return (x[0] - 0.4) * (1.0 + 0.1*x[1] + 0.2*x[2])
+def f(x): return (x[0] - 0.4) * (1.0 + 0.1*x[1] + 0.2*x[2])
 
-tt = ChebyshevTT(f, num_dimensions=3, domain=[(-1, 1)]*3, n_nodes=[10, 10, 10])
-tt.build()
+tt = ChebyshevTT(f, domain=[(-1, 1)]*3, n_nodes=[10, 10, 10]).build()
 tt_optimized = ChebyshevTT.with_auto_order(
-    f, num_dimensions=3, domain=[(-1, 1)]*3, n_nodes=[10, 10, 10],
+    f, domain=[(-1, 1)]*3, n_nodes=[10, 10, 10],
 )
 # Same user-frame call, same result regardless of internal _dim_order
 roots_a = tt.roots(dim=0, fixed={1: 0.0, 2: 0.0})
@@ -586,12 +569,11 @@ np.testing.assert_array_almost_equal(roots_a, roots_b)
 ```python
 from pychebyshev import ChebyshevSlider
 
-def f(x, _): return x[0] ** 2 - 0.25
+def f(x): return x[0] ** 2 - 0.25
 slider = ChebyshevSlider(
-    f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[10],
+    f, domain=[(-1, 1)], n_nodes=[10],
     partition=[[0]], pivot_point=[0.0],
-)
-slider.build()
+).build()
 print(slider.roots())            # [-0.5, 0.5]
 val, loc = slider.minimize()     # (-0.25, 0.0)
 val, loc = slider.maximize()     # (0.75, ±1)

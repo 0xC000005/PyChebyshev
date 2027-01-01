@@ -19,7 +19,6 @@ import math
 import os
 import pickle
 import time
-import warnings
 from collections.abc import Callable, Sequence
 from functools import partial
 
@@ -37,9 +36,7 @@ from pychebyshev._types import (
 )
 from pychebyshev.barycentric import (
     ChebyshevApproximation,
-    _check_orders,
-    _check_point,
-    _check_points,
+    _Interpolant,
     _own_grid,
     _resample,
     _validate_counts,
@@ -51,6 +48,11 @@ from pychebyshev.barycentric import (
 def _is_nested_n_nodes(n_nodes: list) -> bool:
     """Return True if n_nodes is in nested (per-sub-interval) form."""
     return any(isinstance(x, (list, tuple)) for x in n_nodes)
+
+
+def _piece_counts(n_nodes, index):
+    """Node counts of the piece at ``index``."""
+    return [n[i] if isinstance(n, list) else n for n, i in zip(n_nodes, index, strict=True)]
 
 
 def _own_knots(domain, knots):
@@ -80,9 +82,9 @@ def _has_auto(n_nodes) -> bool:
 _SPREAD = 1.32471795724474602596  # Plastic number, for an even spread of scan lines.
 
 
-def _sample_line(function, data, at, dim, xs):
+def _sample_line(function, at, dim, xs):
     """Evaluate ``function`` at ``at`` with coordinate ``dim`` replaced by each of ``xs``."""
-    ys = np.array([float(function([*at[:dim], float(x), *at[dim + 1:]], data)) for x in xs])
+    ys = np.array([float(function([*at[:dim], float(x), *at[dim + 1:]])) for x in xs])
     if not np.isfinite(ys).all():
         raise ValueError(
             f"function returned non-finite values during scan on dim {dim}; "
@@ -125,14 +127,14 @@ def _sum_pieces(pieces):
         for axis, n in enumerate(counts):
             if n != piece.n_nodes[axis]:
                 xs = _make_nodes_for_dim(*piece.domain[axis], n)
-                values = _resample(values, axis, xs, piece.nodes[axis], piece.weights[axis])
+                values = _resample(values, axis, xs, piece.node_arrays[axis], piece.weights[axis])
         total = total + values
     return ChebyshevApproximation.from_values(
-        total, len(counts), pieces[0].domain, counts, pieces[0].max_derivative_order
+        total, pieces[0].domain, max_derivative_order=pieces[0].max_derivative_order
     )
 
 
-class ChebyshevSpline:
+class ChebyshevSpline(_Interpolant):
     """Piecewise Chebyshev interpolation with user-specified knots.
 
     Partitions the domain into sub-intervals at interior knots and builds
@@ -147,11 +149,8 @@ class ChebyshevSpline:
     Parameters
     ----------
     function : callable
-        Function to approximate.  Signature: ``f(point, data) -> float``
-        where ``point`` is a list of floats and ``data`` is arbitrary
-        additional data (can be None).
-    num_dimensions : int
-        Number of input dimensions.
+        Function to approximate.  Signature: ``f(point) -> float``
+        where ``point`` is a list of floats.
     domain : list of (float, float)
         Bounds [lo, hi] for each dimension.
     n_nodes : list, optional
@@ -176,7 +175,7 @@ class ChebyshevSpline:
         and every knot must lie strictly inside the corresponding domain
         interval.  Use an empty list ``[]`` for dimensions with no knots.
         If omitted or ``None``, defaults to
-        ``[[] for _ in range(num_dimensions)]`` (single piece per dim,
+        one empty list per dimension (single piece per dim,
         no knots).  Useful in combination with ``error_threshold`` for
         a flat spline with auto-N.
     max_derivative_order : int, optional
@@ -193,13 +192,12 @@ class ChebyshevSpline:
     Examples
     --------
     >>> import math
-    >>> def f(x, _):
+    >>> def f(x):
     ...     return abs(x[0])
-    >>> sp = ChebyshevSpline(f, 1, [[-1, 1]], [15], [[0.0]])
-    >>> sp.build(verbose=False)
-    >>> round(sp.eval([0.5], [0]), 10)
+    >>> sp = ChebyshevSpline(f, [[-1, 1]], [15], [[0.0]]).build()
+    >>> round(sp.eval([0.5]), 10)
     0.5
-    >>> round(sp.eval([-0.3], [0]), 10)
+    >>> round(sp.eval([-0.3]), 10)
     0.3
     """
 
@@ -210,21 +208,18 @@ class ChebyshevSpline:
     def __init__(
         self,
         function: Callable,
-        num_dimensions: int,
         domain: DomainLike,
         n_nodes: AutoNodesLike | None = None,
         knots: KnotsLike | None = None,
+        *,
         max_derivative_order: int = 2,
         error_threshold: float | None = None,
         max_n: int = 64,
-        additional_data: object = None,
-        *,
         defer_build: bool = False,
         n_workers: int | None = None,
     ):
         self.function = function
-        self.num_dimensions = num_dimensions
-        self.domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        self.domain, n_nodes = _own_grid(domain, n_nodes)
         _validate_refinement(error_threshold, max_n)
         self.error_threshold = error_threshold
         self.max_n = max_n
@@ -239,7 +234,7 @@ class ChebyshevSpline:
                     "Must provide either n_nodes (explicit) or error_threshold "
                     "(auto-N). Got neither."
                 )
-            n_nodes = [None] * num_dimensions
+            n_nodes = [None] * self.num_dimensions
         elif any(n is None for n in n_nodes) and error_threshold is None:
             raise ValueError(
                 "None entries in n_nodes require error_threshold to be set "
@@ -262,21 +257,17 @@ class ChebyshevSpline:
 
         self.n_nodes = n_nodes
         if knots is None:
-            knots = [[] for _ in range(num_dimensions)]
+            knots = [[] for _ in self.domain]
         # _intervals[d] = [(lo, k1), (k1, k2), ..., (kn, hi)]
         self.knots, self._intervals = _own_knots(self.domain, knots)
         self.max_derivative_order = max_derivative_order
-        self.additional_data = additional_data
-        self._derivative_id_registry: dict[tuple[int, ...], int] = {}
-        self._derivative_id_to_orders: list[tuple[int, ...]] = []
-        self.descriptor: str = ""
 
         # Shape: per-dimension piece counts
         self._shape = tuple(len(intervals) for intervals in self._intervals)
 
         # Nested-form length validation
         if self._n_nodes_nested:
-            for d in range(num_dimensions):
+            for d in range(self.num_dimensions):
                 expected = self._shape[d]
                 got = len(n_nodes[d])
                 if got != expected:
@@ -294,7 +285,6 @@ class ChebyshevSpline:
         self._pieces: list[ChebyshevApproximation | None] = (
             [None] * math.prod(map(int, self._shape))
         )
-        self._built = False
         self._build_time = 0.0
         self._cached_error_estimate: float | None = None
 
@@ -316,20 +306,11 @@ class ChebyshevSpline:
                     list(self._intervals[d][multi_idx[d]])
                     for d in range(self.num_dimensions)
                 ]
-                if self._n_nodes_nested:
-                    piece_n_nodes = [
-                        self.n_nodes[d][multi_idx[d]]
-                        for d in range(self.num_dimensions)
-                    ]
-                else:
-                    piece_n_nodes = list(self.n_nodes)
                 piece = ChebyshevApproximation(
                     None,
-                    self.num_dimensions,
                     sub_domain,
-                    piece_n_nodes,
+                    _piece_counts(self.n_nodes, multi_idx),
                     max_derivative_order=self.max_derivative_order,
-                    additional_data=self.additional_data,
                     defer_build=True,
                     n_workers=self.n_workers,
                 )
@@ -388,10 +369,10 @@ class ChebyshevSpline:
         for piece, arr in zip(self._pieces, validated):
             piece.tensor_values = arr
             piece.function = None
-        self._built = True
+        self.built = True
         self.function = None
 
-    def build(self, verbose: bool | int = True) -> None:
+    def build(self, *, verbose: bool | int = False) -> ChebyshevSpline:
         """Build all pieces by evaluating the function on each sub-domain.
 
         Each piece is an independent ``ChebyshevApproximation`` built
@@ -401,13 +382,14 @@ class ChebyshevSpline:
         ----------
         verbose : bool or int, optional
             If True or 1, print build progress. If 2, also show a tqdm
-            progress bar (requires ``pychebyshev[viz]``). Default is True.
+            progress bar (requires ``pychebyshev[viz]``). Default is False.
+
+        Returns
+        -------
+        ChebyshevSpline
+            This model, so that you can write ``model = ChebyshevSpline(...).build()``.
         """
-        if self.function is None:
-            raise RuntimeError(
-                "Cannot build: no function assigned. "
-                "This object was created via from_values() or load()."
-            )
+        self._check_function()
         start = time.time()
         total_pieces = math.prod(map(int, self._shape))
 
@@ -439,26 +421,16 @@ class ChebyshevSpline:
                 for d in range(self.num_dimensions)
             ]
 
-            if self._n_nodes_nested:
-                piece_n_nodes = [
-                    self.n_nodes[d][multi_idx[d]]
-                    for d in range(self.num_dimensions)
-                ]
-            else:
-                piece_n_nodes = self.n_nodes
-
             piece = ChebyshevApproximation(
                 self.function,
-                self.num_dimensions,
                 sub_domain,
-                piece_n_nodes,
+                _piece_counts(self.n_nodes, multi_idx),
                 max_derivative_order=self.max_derivative_order,
                 error_threshold=self.error_threshold,
                 max_n=self.max_n,
-                additional_data=self.additional_data,
                 n_workers=self.n_workers,
             )
-            piece.build(verbose=False)
+            piece.build()
             pieces.append(piece)
 
             if verbose:
@@ -470,10 +442,11 @@ class ChebyshevSpline:
         self._pieces = pieces
         self._build_time = time.time() - start
         self._cached_error_estimate = None
-        self._built = True
+        self.built = True
 
         if verbose:
             print(f"Build complete in {self._build_time:.3f}s")
+        return self
 
     def _find_piece(
         self, point: PointLike
@@ -508,63 +481,6 @@ class ChebyshevSpline:
         flat = int(np.ravel_multi_index(multi_idx, self._shape))
         return flat, self._pieces[flat]
 
-    def get_derivative_id(self, derivative_order: Sequence[int]) -> int:
-        """Register a derivative-orders tuple and return a stable session-local int.
-
-        Calling with the same ``derivative_order`` returns the same int. IDs
-        are sequential, starting at 0, and are persisted across pickle save/load
-        but reset on binary `.pcb` save/load.
-
-        Parameters
-        ----------
-        derivative_order : list of int
-            Derivative order per dimension.
-
-        Returns
-        -------
-        int
-            Stable session-local identifier for this derivative order.
-        """
-        key = tuple(_check_orders(derivative_order, self))
-        if key in self._derivative_id_registry:
-            return self._derivative_id_registry[key]
-        new_id = len(self._derivative_id_to_orders)
-        self._derivative_id_registry[key] = new_id
-        self._derivative_id_to_orders.append(key)
-        return new_id
-
-    def _resolve_derivative_args(
-        self,
-        derivative_order: Sequence[int] | None,
-        derivative_id: int | None,
-    ) -> list[int]:
-        """Resolve the derivative spec from kwargs (orders xor id).
-
-        Parameters
-        ----------
-        derivative_order : list of int or None
-        derivative_id : int or None
-
-        Returns
-        -------
-        list of int
-            Resolved derivative orders.
-        """
-        if derivative_order is not None and derivative_id is not None:
-            raise ValueError(
-                "provide exactly one of derivative_order or derivative_id, not both"
-            )
-        if derivative_order is None and derivative_id is None:
-            raise ValueError("must provide derivative_order or derivative_id")
-        if derivative_id is not None:
-            if derivative_id < 0 or derivative_id >= len(self._derivative_id_to_orders):
-                raise KeyError(
-                    f"unknown derivative_id {derivative_id}; "
-                    f"register via get_derivative_id() first"
-                )
-            return list(self._derivative_id_to_orders[derivative_id])
-        return _check_orders(derivative_order, self)
-
     def _check_knot_boundary(self, coordinates, derivative_order) -> None:
         """Raise ``ValueError`` for a derivative along an axis that sits on a knot.
 
@@ -583,134 +499,16 @@ class ChebyshevSpline:
                             f"derivatives may differ at this point."
                         )
 
-    def eval(
-        self,
-        point: PointLike,
-        derivative_order: Sequence[int] | None = None,
-        *,
-        derivative_id: int | None = None,
-    ) -> float:
-        """Evaluate the spline approximation at a point.
-
-        Routes the query to the piece whose sub-domain contains ``point``.
-
-        Parameters
-        ----------
-        point : list of float
-            Evaluation point in the full domain.
-        derivative_order : list of int or None
-            Derivative order for each dimension (0 = function value).
-            Provide either this or ``derivative_id``, not both.
-        derivative_id : int or None
-            Session-local identifier registered via ``get_derivative_id()``.
-            Provide either this or ``derivative_order``, not both.
-
-        Returns
-        -------
-        float
-            Approximated function value or derivative.
-
-        Raises
-        ------
-        RuntimeError
-            If ``build()`` has not been called.
-        ValueError
-            If a derivative is requested along a dimension that sits on a knot,
-            if an order is not an integer from 0 to ``max_derivative_order``,
-            or if the point is outside the domain.
-        KeyError
-            If ``derivative_id`` is not registered.
-        """
-        if not self._built:
-            raise RuntimeError("Call build() before eval().")
-        derivative_order = self._resolve_derivative_args(derivative_order, derivative_id)
-        point = _check_point(point, self.domain)
-        self._check_knot_boundary(point, derivative_order)
+    def _evaluate(self, point, orders):
+        """Evaluate several derivatives at a point that has already been checked."""
+        for order in orders:
+            self._check_knot_boundary(point, order)
         _, piece = self._find_piece(point)
-        return piece._evaluate(point, [derivative_order])[0]
+        return piece._evaluate(point, orders)
 
-    def eval_multi(
-        self, point: PointLike, derivative_orders: Sequence[Sequence[int]]
-    ) -> list[float]:
-        """Evaluate multiple derivative orders at one point, sharing weights.
-
-        Routes to a single piece, so barycentric weight computation is
-        shared across all requested derivative orders.
-
-        Parameters
-        ----------
-        point : list of float
-            Evaluation point in the full domain.
-        derivative_orders : list of list of int
-            Each inner list specifies derivative order per dimension.
-
-        Returns
-        -------
-        list of float
-            One result per derivative order.
-
-        Raises
-        ------
-        RuntimeError
-            If ``build()`` has not been called.
-        ValueError
-            If a derivative is requested along a dimension that sits on a knot,
-            if an order is not an integer from 0 to ``max_derivative_order``,
-            or if the point is outside the domain.
-        """
-        if not self._built:
-            raise RuntimeError("Call build() before eval_multi().")
-        derivative_orders = [_check_orders(order, self) for order in derivative_orders]
-        point = _check_point(point, self.domain)
-        for do in derivative_orders:
-            self._check_knot_boundary(point, do)
-        _, piece = self._find_piece(point)
-        return piece._evaluate(point, derivative_orders)
-
-    def eval_batch(
-        self,
-        points: ArrayLike,
-        derivative_order: Sequence[int] | None = None,
-        *,
-        derivative_id: int | None = None,
-    ) -> np.ndarray:
-        """Evaluate at multiple points, grouping by piece for efficiency.
-
-        Vectorises the piece-routing step using ``np.searchsorted`` and
-        evaluates the points of each piece together.
-
-        Parameters
-        ----------
-        points : ndarray of shape (N, num_dimensions)
-            Evaluation points.
-        derivative_order : list of int or None
-            Derivative order for each dimension.
-            Provide either this or ``derivative_id``, not both.
-        derivative_id : int or None
-            Session-local identifier registered via ``get_derivative_id()``.
-            Provide either this or ``derivative_order``, not both.
-
-        Returns
-        -------
-        ndarray of shape (N,)
-            Approximated values or derivatives at each point.
-
-        Raises
-        ------
-        RuntimeError
-            If ``build()`` has not been called.
-        ValueError
-            If a derivative is requested along a dimension in which a point sits on
-            a knot, if an order is not an integer from 0 to ``max_derivative_order``,
-            or if any point is outside the domain.
-        KeyError
-            If ``derivative_id`` is not registered.
-        """
-        if not self._built:
-            raise RuntimeError("Call build() before eval_batch().")
-        derivative_order = self._resolve_derivative_args(derivative_order, derivative_id)
-        points = _check_points(points, self.domain)
-        self._check_knot_boundary(points.T, derivative_order)
+    def _evaluate_batch(self, points, order):
+        """Evaluate at points that have already been checked, piece by piece."""
+        self._check_knot_boundary(points.T, order)
         N = points.shape[0]
         results = np.empty(N)
 
@@ -733,10 +531,7 @@ class ChebyshevSpline:
         # Group by piece and batch-eval
         for piece_idx in np.unique(flat_indices):
             mask = flat_indices == piece_idx
-            piece = self._pieces[piece_idx]
-            results[mask] = piece._evaluate_batch(
-                points[mask], derivative_order
-            )
+            results[mask] = self._pieces[piece_idx]._evaluate_batch(points[mask], order)
 
         return results
 
@@ -764,8 +559,7 @@ class ChebyshevSpline:
         RuntimeError
             If ``build()`` has not been called.
         """
-        if not self._built:
-            raise RuntimeError("Call build() before error_estimate().")
+        self._check_built()
         if self._cached_error_estimate is not None:
             return self._cached_error_estimate
         self._cached_error_estimate = max(
@@ -794,8 +588,7 @@ class ChebyshevSpline:
         """
         from pychebyshev._sensitivity import _piecewise_sobol
 
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         return _piecewise_sobol(self._pieces, self._shape)
 
@@ -819,7 +612,7 @@ class ChebyshevSpline:
         flat and nested forms); auto-N pieces with ``None`` entries
         return 0 because the total cannot be known up-front.
         """
-        if self._built:
+        if self.built:
             return sum(int(p.n_evaluations) for p in self._pieces)
         if self._n_nodes_nested:
             total = 0
@@ -847,37 +640,6 @@ class ChebyshevSpline:
     # Serialization
     # ------------------------------------------------------------------
 
-    def __getstate__(self) -> dict:
-        """Return picklable state, excluding the original function."""
-        from pychebyshev._version import __version__
-
-        state = self.__dict__.copy()
-        state["function"] = None
-        state["_pychebyshev_version"] = __version__
-        return state
-
-    def __setstate__(self, state: dict) -> None:
-        """Restore state from a pickled dict."""
-        from pychebyshev._version import __version__
-
-        saved_version = state.pop("_pychebyshev_version", None)
-        if saved_version is not None and saved_version != __version__:
-            warnings.warn(
-                f"This object was saved with pychebyshev {saved_version}, "
-                f"but you are loading it with {__version__}. "
-                f"Evaluation results may differ if internal data layout "
-                f"changed.",
-                UserWarning,
-                stacklevel=2,
-            )
-
-        self.__dict__.update(state)
-        self.function = None
-
-    def is_construction_finished(self) -> bool:
-        """Return True iff this spline is built and usable."""
-        return self._built
-
     def get_constructor_type(self) -> str:
         """Return the class name."""
         return type(self).__name__
@@ -890,41 +652,12 @@ class ChebyshevSpline:
         instead, in the order of ``get_evaluation_points()``, with the counts of
         that piece in every dimension.
         """
-        if self._built and _has_auto(self.n_nodes):
+        if self.built and _has_auto(self.n_nodes):
             return [list(piece.n_nodes) for piece in self._pieces]
         return [
             list(piece) if isinstance(piece, list) else piece
             for piece in self.n_nodes
         ]
-
-    def set_descriptor(self, descriptor: str) -> None:
-        """Set a free-form text label on this spline.
-
-        Parameters
-        ----------
-        descriptor : str
-            Label to attach to this spline.
-
-        Raises
-        ------
-        TypeError
-            If ``descriptor`` is not a string.
-        """
-        if not isinstance(descriptor, str):
-            raise TypeError(
-                f"descriptor must be str, got {type(descriptor).__name__}"
-            )
-        self.descriptor = descriptor
-
-    def get_descriptor(self) -> str:
-        """Return the descriptor label (default ``""``)."""
-        return self.descriptor
-
-    def get_max_derivative_order(self) -> int:
-        """Return the maximum derivative order this interpolant was constructed
-        with. Derivative orders up to and including this value are queryable
-        via ``eval(point, derivative_order=...)``."""
-        return self.max_derivative_order
 
     @staticmethod
     def is_dimensionality_allowed(num_dimensions: int) -> bool:
@@ -932,11 +665,6 @@ class ChebyshevSpline:
         dimensions. Returns True for any ``num_dimensions >= 1``. Provided as
         a hook for future per-class capability caps."""
         return isinstance(num_dimensions, int) and num_dimensions >= 1
-
-    def get_error_threshold(self) -> float | None:
-        """Return the error threshold this interpolant was constructed with,
-        or ``None`` if no threshold was specified (fixed-N construction)."""
-        return self.error_threshold
 
     def get_num_evaluation_points(self) -> int:
         """Return the number of points in the evaluation grid, summed across
@@ -951,7 +679,14 @@ class ChebyshevSpline:
         -------
         int
             Total number of grid points across all pieces.
+
+        Raises
+        ------
+        RuntimeError
+            If the spline is neither built nor made with ``defer_build=True``.
         """
+        if None in self._pieces:
+            self._check_built()
         return int(
             sum(math.prod(map(int, piece.n_nodes)) for piece in self._pieces)
         )
@@ -967,15 +702,22 @@ class ChebyshevSpline:
         np.ndarray
             Shape ``(N, num_dimensions)`` where ``N`` equals
             ``get_num_evaluation_points()``.
+
+        Raises
+        ------
+        RuntimeError
+            If the spline is neither built nor made with ``defer_build=True``.
         """
+        if None in self._pieces:
+            self._check_built()
         parts = [piece.get_evaluation_points() for piece in self._pieces]
         return np.concatenate(parts, axis=0)
 
     def clone(self) -> ChebyshevSpline:
         """Return an independent deep copy of this interpolant.
 
-        All mutable state (piece tensors, descriptor, additional_data,
-        derivative-id registry) is duplicated. Mutating the clone does not
+        All mutable state (piece tensors, descriptor, derivative-id
+        registry) is duplicated. Mutating the clone does not
         affect the original.
 
         Note
@@ -1027,7 +769,7 @@ class ChebyshevSpline:
         NotImplementedError
             If ``format='binary'`` is requested for a nested-``n_nodes`` spline.
         """
-        if not self._built:
+        if not self.built:
             raise RuntimeError(
                 "Cannot save an unbuilt ChebyshevSpline. Call build() first."
             )
@@ -1060,6 +802,11 @@ class ChebyshevSpline:
         ChebyshevSpline
             The loaded spline. ``function`` is always ``None``.
 
+        Raises
+        ------
+        ValueError
+            If the file is a pickle from version 0.21.1 or older.
+
         Notes
         -----
         Pickle deserialization runs arbitrary code from the file. Only
@@ -1086,7 +833,6 @@ class ChebyshevSpline:
 
     @staticmethod
     def nodes(
-        num_dimensions: int,
         domain: DomainLike,
         n_nodes: NodesLike,
         knots: KnotsLike,
@@ -1098,12 +844,11 @@ class ChebyshevSpline:
 
         Parameters
         ----------
-        num_dimensions : int
-            Number of dimensions.
         domain : list of (float, float)
             Lower and upper bounds for each dimension.
-        n_nodes : list of int
-            Number of Chebyshev nodes per dimension *per piece*.
+        n_nodes : list of int, or list of list of int
+            Number of Chebyshev nodes per dimension *per piece*, or nested
+            counts with one entry per sub-interval.
         knots : list of list of float
             Knot positions for each dimension (may be empty).
 
@@ -1125,35 +870,18 @@ class ChebyshevSpline:
 
         Examples
         --------
-        >>> info = ChebyshevSpline.nodes(1, [[-1, 1]], [10], [[0.0]])
+        >>> info = ChebyshevSpline.nodes([[-1, 1]], [10], [[0.0]])
         >>> info['num_pieces']
         2
         >>> info['pieces'][0]['sub_domain']
         [(-1, 0.0)]
         """
-        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
-        if _is_nested_n_nodes(n_nodes):
-            raise NotImplementedError(
-                "ChebyshevSpline.nodes() accepts only flat n_nodes "
-                "(one int per dim, shared across pieces). Nested "
-                "per-sub-interval n_nodes is supported via __init__ "
-                "but not yet via the nodes()/from_values() workflow. "
-                "See docs/user-guide/special-points.md."
-            )
-        knots, intervals = _own_knots(domain, knots)
-
-        piece_shape = tuple(len(ivs) for ivs in intervals)
+        grid = ChebyshevSpline(None, domain, n_nodes, knots)
         pieces_info = []
-
-        for multi_idx in np.ndindex(*piece_shape):
-            sub_domain = [
-                intervals[d][multi_idx[d]]
-                for d in range(num_dimensions)
-            ]
+        for multi_idx in np.ndindex(grid._shape):
+            sub_domain = [intervals[i] for intervals, i in zip(grid._intervals, multi_idx, strict=True)]
             piece_nodes = ChebyshevApproximation.nodes(
-                num_dimensions,
-                [list(sd) for sd in sub_domain],
-                n_nodes,
+                sub_domain, _piece_counts(grid.n_nodes, multi_idx)
             )
             pieces_info.append({
                 "piece_index": multi_idx,
@@ -1165,18 +893,17 @@ class ChebyshevSpline:
 
         return {
             "pieces": pieces_info,
-            "num_pieces": math.prod(map(int, piece_shape)),
-            "piece_shape": piece_shape,
+            "num_pieces": len(pieces_info),
+            "piece_shape": grid._shape,
         }
 
     @classmethod
     def from_values(
         cls,
-        piece_values: Sequence[ArrayLike],
-        num_dimensions: int,
+        values: Sequence[ArrayLike],
         domain: DomainLike,
-        n_nodes: NodesLike,
         knots: KnotsLike,
+        *,
         max_derivative_order: int = 2,
     ) -> ChebyshevSpline:
         """Create a spline from pre-computed function values on each piece.
@@ -1187,18 +914,15 @@ class ChebyshevSpline:
 
         Parameters
         ----------
-        piece_values : list of numpy.ndarray
+        values : list of array_like
             Function values for each piece.  Length must equal the total
             number of pieces (``prod`` of per-dimension piece counts).
             Order follows ``np.ndindex(*piece_shape)`` (C-order), matching
-            the ``'pieces'`` list returned by ``nodes()``.  Each array
-            must have shape ``tuple(n_nodes)``.
-        num_dimensions : int
-            Number of dimensions.
+            the ``'pieces'`` list returned by ``nodes()``.  The shapes give
+            the node counts, which may differ between the intervals of a
+            dimension.
         domain : list of (float, float)
             Lower and upper bounds for each dimension.
-        n_nodes : list of int
-            Number of Chebyshev nodes per dimension *per piece*.
         knots : list of list of float
             Knot positions for each dimension (may be empty).
         max_derivative_order : int, optional
@@ -1212,74 +936,49 @@ class ChebyshevSpline:
         Raises
         ------
         ValueError
-            If the number of pieces does not match, or any piece has
-            the wrong shape or contains NaN/Inf.
+            If the number of pieces does not match, if pieces on the same
+            interval of a dimension have different node counts there, or if a
+            piece has the wrong number of axes or contains NaN/Inf.
         """
-        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
-        if _is_nested_n_nodes(n_nodes):
-            raise NotImplementedError(
-                "ChebyshevSpline.from_values() accepts only flat n_nodes "
-                "(one int per dim, shared across pieces). Nested "
-                "per-sub-interval n_nodes is supported via __init__ "
-                "but not yet via the nodes()/from_values() workflow. "
-                "See docs/user-guide/special-points.md."
-            )
+        domain, _ = _own_grid(domain, None)
         knots, intervals = _own_knots(domain, knots)
+        piece_shape = tuple(map(len, intervals))
+        total_pieces = math.prod(piece_shape)
+        if len(values) != total_pieces:
+            raise ValueError(f"Expected {total_pieces} pieces, got {len(values)}")
 
-        piece_shape = tuple(len(ivs) for ivs in intervals)
-        total_pieces = math.prod(map(int, piece_shape))
-
-        if len(piece_values) != total_pieces:
-            raise ValueError(
-                f"Expected {total_pieces} piece_values, got {len(piece_values)}"
-            )
-
-        # Validate per-piece shapes before building
-        expected_shape = tuple(n_nodes)
-        for flat_idx, pv in enumerate(piece_values):
-            pv_arr = np.asarray(pv)
-            if pv_arr.shape != expected_shape:
-                raise ValueError(
-                    f"piece_values[{flat_idx}] has shape {pv_arr.shape}, "
-                    f"expected {expected_shape}"
-                )
-
-        # Build each piece via ChebyshevApproximation.from_values()
         pieces = []
-        for flat_idx, multi_idx in enumerate(np.ndindex(*piece_shape)):
-            sub_domain = [
-                list(intervals[d][multi_idx[d]])
-                for d in range(num_dimensions)
-            ]
+        n_nodes = [[0] * size for size in piece_shape]
+        for index, piece_values in zip(np.ndindex(piece_shape), values, strict=True):
+            sub_domain = [ivs[i] for ivs, i in zip(intervals, index, strict=True)]
             piece = ChebyshevApproximation.from_values(
-                piece_values[flat_idx],
-                num_dimensions,
-                sub_domain,
-                n_nodes,
-                max_derivative_order=max_derivative_order,
+                piece_values, sub_domain, max_derivative_order=max_derivative_order
             )
+            for d, (i, n) in enumerate(zip(index, piece.n_nodes, strict=True)):
+                n_nodes[d][i] = n_nodes[d][i] or n
+                if n != n_nodes[d][i]:
+                    raise ValueError(
+                        f"values[{len(pieces)}] has {n} nodes in dimension {d}, but an earlier "
+                        f"piece on the same interval has {n_nodes[d][i]}"
+                    )
             pieces.append(piece)
+        nested = any(len(set(counts)) > 1 for counts in n_nodes)
 
         # Assemble via object.__new__()
         obj = object.__new__(cls)
         obj.function = None
-        obj.num_dimensions = num_dimensions
         obj.domain = domain
-        obj.n_nodes = n_nodes
-        obj._n_nodes_nested = False
+        obj.n_nodes = n_nodes if nested else [counts[0] for counts in n_nodes]
+        obj._n_nodes_nested = nested
         obj.max_derivative_order = max_derivative_order
         obj.knots = knots
         obj._intervals = intervals
         obj._shape = piece_shape
         obj._pieces = pieces
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._cached_error_estimate = None
-        obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
 
         return obj
 
@@ -1292,7 +991,6 @@ class ChebyshevSpline:
         """Create a new spline sharing grid metadata from *source* with new *pieces*."""
         obj = object.__new__(cls)
         obj.function = None
-        obj.num_dimensions = source.num_dimensions
         obj.domain = [list(bounds) for bounds in source.domain]
         obj.n_nodes = list(source.n_nodes)
         obj._n_nodes_nested = source._n_nodes_nested
@@ -1301,14 +999,10 @@ class ChebyshevSpline:
         obj._intervals = source._intervals
         obj._shape = source._shape
         obj._pieces = pieces
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
         obj._cached_error_estimate = None
-        obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
         return obj
 
     # ------------------------------------------------------------------
@@ -1348,8 +1042,7 @@ class ChebyshevSpline:
             If ``dim_index`` is out of range, duplicated, ``lo >= hi``,
             or ``n_nodes < 2``.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._extrude_slice import _normalize_extrusion_params
 
@@ -1377,10 +1070,8 @@ class ChebyshevSpline:
                 p = p.extrude((dim_idx, bounds, n))
             pieces.append(p)
 
-        new_ndim = self.num_dimensions + len(sorted_params)
         obj = object.__new__(ChebyshevSpline)
         obj.function = None
-        obj.num_dimensions = new_ndim
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj._n_nodes_nested = self._n_nodes_nested
@@ -1389,17 +1080,13 @@ class ChebyshevSpline:
         obj._intervals = intervals
         obj._shape = tuple(shape)
         obj._pieces = pieces
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
-        obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
         obj._cached_error_estimate = None
         return obj
 
-    def slice(self, params):
+    def slice(self, *params):
         """Fix one or more dimensions at given values, reducing dimensionality.
 
         For each sliced dimension, only the pieces whose interval contains
@@ -1411,9 +1098,9 @@ class ChebyshevSpline:
 
         Parameters
         ----------
-        params : tuple or list of tuples
-            Single ``(dim_index, value)`` or a list of such tuples.
-            ``value`` must lie within the domain for that dimension.
+        *params
+            A dimension and a value, ``slice(0, 0.5)``, one such pair, or a list
+            of pairs. Each value must lie within the domain of its dimension.
 
         Returns
         -------
@@ -1431,8 +1118,7 @@ class ChebyshevSpline:
             If a slice value is outside the domain, if slicing all
             dimensions, or if ``dim_index`` is out of range or duplicated.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._extrude_slice import _normalize_slicing_params
 
@@ -1482,10 +1168,8 @@ class ChebyshevSpline:
             del domain[dim_idx]
             del n_nodes[dim_idx]
 
-        new_ndim = self.num_dimensions - len(sorted_params)
         obj = object.__new__(ChebyshevSpline)
         obj.function = None
-        obj.num_dimensions = new_ndim
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj._n_nodes_nested = self._n_nodes_nested
@@ -1494,13 +1178,9 @@ class ChebyshevSpline:
         obj._intervals = intervals
         obj._shape = tuple(shape)
         obj._pieces = list(pieces_arr.ravel())
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
-        obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
         obj._cached_error_estimate = None
         return obj
 
@@ -1519,32 +1199,30 @@ class ChebyshevSpline:
         Parameters
         ----------
         dims : int, list of int, or None
-            Dimensions to integrate out.  If ``None``, integrates over
-            **all** dimensions and returns a scalar.  A repeated
-            dimension counts once.
+            Dimensions to integrate out, each once and not all of them.
+            Without them, the result is the integral over all dimensions, a number.
         bounds : tuple, list of tuple/None, or None
             Sub-interval bounds for integration.  ``None`` (default)
             integrates over the full domain of each dimension.  A single
             tuple ``(lo, hi)`` applies to a single *dims* entry.  A list
             of tuples/``None`` provides per-dimension bounds with
-            positional correspondence to *dims*.
+            positional correspondence to *dims*, or to every dimension
+            without *dims*.
 
         Returns
         -------
         float or ChebyshevSpline
-            Scalar for full integration; lower-dimensional spline for
-            partial integration.
+            A number without *dims*; otherwise a lower-dimensional spline.
 
         Raises
         ------
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If any dimension index is out of range, or if bounds are
-            outside the domain.
+            If any dimension index is out of range or repeated, if *dims* holds every
+            dimension, or if bounds are outside the domain.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import _integration_dims, _normalize_bounds
 
@@ -1620,10 +1298,8 @@ class ChebyshevSpline:
             del domain[d]
             del n_nodes[d]
 
-        new_ndim = self.num_dimensions - len(dims)
         obj = object.__new__(ChebyshevSpline)
         obj.function = None
-        obj.num_dimensions = new_ndim
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj._n_nodes_nested = self._n_nodes_nested
@@ -1632,13 +1308,9 @@ class ChebyshevSpline:
         obj._intervals = intervals
         obj._shape = tuple(shape)
         obj._pieces = list(pieces_arr.ravel())
-        obj._built = True
+        obj.built = True
         obj._build_time = 0.0
-        obj.descriptor = ""
-        obj.additional_data = None
         obj.n_workers = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
         obj._cached_error_estimate = None
         return obj
 
@@ -1670,8 +1342,7 @@ class ChebyshevSpline:
         ValueError
             If *dim* / *fixed* validation fails.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import _roots_1d, _validate_calculus_args
 
@@ -1727,8 +1398,7 @@ class ChebyshevSpline:
         ValueError
             If *dim* / *fixed* validation fails.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import _optimize_1d, _validate_calculus_args
 
@@ -1744,7 +1414,7 @@ class ChebyshevSpline:
         best_val, best_loc = float("inf"), 0.0
         for piece in sliced._pieces:
             val, loc = _optimize_1d(
-                piece.tensor_values, piece.nodes[0], piece.weights[0],
+                piece.tensor_values, piece.node_arrays[0], piece.weights[0],
                 piece.diff_matrices[0], piece.domain[0], mode="min",
             )
             if val < best_val:
@@ -1772,8 +1442,7 @@ class ChebyshevSpline:
         ValueError
             If *dim* / *fixed* validation fails.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import _optimize_1d, _validate_calculus_args
 
@@ -1789,7 +1458,7 @@ class ChebyshevSpline:
         best_val, best_loc = float("-inf"), 0.0
         for piece in sliced._pieces:
             val, loc = _optimize_1d(
-                piece.tensor_values, piece.nodes[0], piece.weights[0],
+                piece.tensor_values, piece.node_arrays[0], piece.weights[0],
                 piece.diff_matrices[0], piece.domain[0], mode="max",
             )
             if val > best_val:
@@ -1834,8 +1503,7 @@ class ChebyshevSpline:
         from pychebyshev._algebra import _is_scalar
         if not _is_scalar(scalar):
             return NotImplemented
-        if not self._built:
-            raise RuntimeError("Call build() before scaling a spline.")
+        self._check_built()
         s = float(scalar)
         pieces = [
             ChebyshevApproximation._from_grid(p, p.tensor_values * s)
@@ -1875,8 +1543,7 @@ class ChebyshevSpline:
         from pychebyshev._algebra import _is_scalar
         if not _is_scalar(scalar):
             return NotImplemented
-        if not self._built:
-            raise RuntimeError("Call build() before scaling a spline.")
+        self._check_built()
         s = float(scalar)
         for p in self._pieces:
             p.tensor_values = p.tensor_values * s
@@ -1895,7 +1562,7 @@ class ChebyshevSpline:
     # ------------------------------------------------------------------
 
     def __repr__(self) -> str:
-        built = self._built
+        built = self.built
         return (
             f"ChebyshevSpline("
             f"dims={self.num_dimensions}, "
@@ -1905,7 +1572,7 @@ class ChebyshevSpline:
         )
 
     def __str__(self) -> str:
-        built = self._built
+        built = self.built
         status = "built" if built else "not built"
         total_evals = self.total_build_evals
 
@@ -1949,7 +1616,7 @@ class ChebyshevSpline:
             )
 
         lines = [
-            f"ChebyshevSpline ({self.num_dimensions}D, {status})",
+            self._heading(f"{self.num_dimensions}D, {status}"),
             f"  Nodes:       {nodes_str} per piece",
             f"  Knots:       {knots_str}",
             f"  Pieces:      {self.num_pieces} ({shape_str})",
@@ -2005,14 +1672,12 @@ class ChebyshevSpline:
     def auto_knots(
         cls,
         function: Callable,
-        num_dimensions: int,
         domain: DomainLike,
         *,
         max_knots_per_dim: int = 5,
         n_scan_points: int = 200,
         threshold_factor: float = 5.0,
         n_nodes_per_piece: int = 10,
-        additional_data=None,
     ) -> ChebyshevSpline:
         """Build a ChebyshevSpline with knots placed at the function's kinks.
 
@@ -2028,9 +1693,7 @@ class ChebyshevSpline:
         Parameters
         ----------
         function : callable
-            Function signature: ``f(point, additional_data) → float``.
-        num_dimensions : int
-            Number of input dimensions.
+            Function signature: ``f(point) -> float``.
         domain : list of [float, float]
             Bounds ``[lo, hi]`` for each dimension.
         max_knots_per_dim : int, optional
@@ -2043,15 +1706,14 @@ class ChebyshevSpline:
             this to suppress knot placement for smooth functions (default 5.0).
         n_nodes_per_piece : int, optional
             Chebyshev node count per piece per dimension (default 10).
-        additional_data : object, optional
-            Passed through to ``function`` unchanged.
 
         Returns
         -------
         ChebyshevSpline
             A built spline with auto-detected knots.
         """
-        domain, _ = _own_grid(num_dimensions, domain, None)
+        domain, _ = _own_grid(domain, None)
+        num_dimensions = len(domain)
         knots = []
         for dim, (lo, hi) in enumerate(domain):
             found = []  # (height, position, line) for every spike
@@ -2061,7 +1723,7 @@ class ChebyshevSpline:
                     a + (b - a) * ((0.5 + line * _SPREAD ** -(d + 1)) % 1)
                     for d, (a, b) in enumerate(domain)
                 ]
-                along = partial(_sample_line, function, additional_data, at, dim)
+                along = partial(_sample_line, function, at, dim)
                 xs = np.linspace(lo, hi, n_scan_points)
                 bend = _second_difference(xs, along(xs))
                 limit = threshold_factor * bend.mean() if len(bend) else 0.0
@@ -2087,11 +1749,9 @@ class ChebyshevSpline:
 
         spl = cls(
             function,
-            num_dimensions,
             domain,
             n_nodes=n_nodes,
             knots=knots,
-            additional_data=additional_data,
         )
-        spl.build(verbose=False)
+        spl.build()
         return spl

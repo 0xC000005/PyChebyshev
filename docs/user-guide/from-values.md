@@ -29,7 +29,6 @@ from pychebyshev import ChebyshevApproximation
 
 # Step 1: Get nodes (no function needed)
 info = ChebyshevApproximation.nodes(
-    num_dimensions=2,
     domain=[[-1, 1], [0, 2]],
     n_nodes=[15, 11],
 )
@@ -45,13 +44,12 @@ values = my_pricing_engine(info['full_grid'])
 # Step 3: Reshape and build
 tensor = values.reshape(info['shape'])
 cheb = ChebyshevApproximation.from_values(
-    tensor, num_dimensions=2,
-    domain=[[-1, 1], [0, 2]], n_nodes=[15, 11],
+    tensor, domain=[[-1, 1], [0, 2]],
 )
 
 # Now use it like any other interpolant
-price     = cheb.vectorized_eval([0.5, 1.0], [0, 0])
-delta     = cheb.vectorized_eval([0.5, 1.0], [1, 0])
+price     = cheb.eval([0.5, 1.0])
+delta     = cheb.eval([0.5, 1.0], [1, 0])
 integral  = cheb.integrate()
 ```
 
@@ -64,7 +62,6 @@ from pychebyshev import ChebyshevSpline
 
 # Step 1: Get per-piece nodes
 info = ChebyshevSpline.nodes(
-    num_dimensions=1,
     domain=[[-1, 1]],
     n_nodes=[15],
     knots=[[0.0]],
@@ -81,17 +78,20 @@ for piece in info['pieces']:
 
 # Step 3: Build
 spline = ChebyshevSpline.from_values(
-    piece_values, num_dimensions=1,
-    domain=[[-1, 1]], n_nodes=[15], knots=[[0.0]],
+    piece_values, domain=[[-1, 1]], knots=[[0.0]],
 )
 ```
+
+The node counts come from the shape of the values. With knots, `n_nodes` can also hold
+one count per sub-interval, such as `[[15, 9]]` here. Pieces that share an interval need the
+same count on it.
 
 ## Indexing Convention
 
 The tensor entries must satisfy:
 
 $$
-\texttt{tensor\_values}[i_0, i_1, \ldots] = f\!\bigl(\texttt{nodes\_per\_dim}[0][i_0],\; \texttt{nodes\_per\_dim}[1][i_1],\; \ldots\bigr)
+\texttt{values}[i_0, i_1, \ldots] = f\!\bigl(\texttt{nodes\_per\_dim}[0][i_0],\; \texttt{nodes\_per\_dim}[1][i_1],\; \ldots\bigr)
 $$
 
 The rows of `full_grid` follow `np.ndindex(*n_nodes)` order (C-order,
@@ -126,7 +126,7 @@ depends only on the node positions:
 | Differentiation matrices   | nodes, weights      |
 | Fejér quadrature weights   | nodes               |
 
-The function values appear only in `tensor_values`.  The Chebyshev nodes are
+The function values appear only in `values`.  The Chebyshev nodes are
 the zeros of $T_n(x)$, mapped to each dimension's domain (Trefethen 2013,
 Ch. 3).  Since `from_values()` computes all of the above from the same node
 formula as `build()`, the resulting interpolant is **bit-identical** to one
@@ -140,9 +140,9 @@ built the traditional way.
 import numpy as np
 from pychebyshev import ChebyshevApproximation
 
-info = ChebyshevApproximation.nodes(1, [[0, 3.14159]], [20])
+info = ChebyshevApproximation.nodes([[0, 3.14159]], [20])
 values = np.sin(info['full_grid'][:, 0]).reshape(info['shape'])
-cheb = ChebyshevApproximation.from_values(values, 1, [[0, 3.14159]], [20])
+cheb = ChebyshevApproximation.from_values(values, [[0, 3.14159]])
 
 # Integral of sin(x) on [0, pi] ~ 2.0
 print(cheb.integrate())  # 1.9999999...
@@ -152,8 +152,8 @@ print(cheb.integrate())  # 1.9999999...
 
 ```python
 # Two proxies built externally
-cheb_a = ChebyshevApproximation.from_values(vals_a, 2, domain, n_nodes)
-cheb_b = ChebyshevApproximation.from_values(vals_b, 2, domain, n_nodes)
+cheb_a = ChebyshevApproximation.from_values(vals_a, domain)
+cheb_b = ChebyshevApproximation.from_values(vals_b, domain)
 
 # Portfolio-level proxy
 portfolio = 0.6 * cheb_a + 0.4 * cheb_b
@@ -170,9 +170,9 @@ loaded = ChebyshevApproximation.load("my_proxy.pkl")
 
 | Error                        | Raised when                                     |
 |------------------------------|--------------------------------------------------|
-| `ValueError` (shape)        | `tensor_values.shape != tuple(n_nodes)`          |
-| `ValueError` (NaN/Inf)      | `tensor_values` contains non-finite values       |
-| `ValueError` (dimensions)   | `len(domain) != num_dimensions` or `len(n_nodes) != num_dimensions` |
+| `ValueError` (shape)        | `values` does not have one axis per dimension    |
+| `ValueError` (NaN/Inf)      | `values` contains non-finite values              |
+| `ValueError` (pieces)       | The number of pieces is wrong, or two pieces on the same interval have different node counts |
 | `ValueError` (domain)       | `lo >= hi` for any dimension                     |
 | `RuntimeError` (build)      | Calling `build()` on a `from_values` object (no function) |
 
@@ -186,7 +186,7 @@ loaded = ChebyshevApproximation.load("my_proxy.pkl")
 
 Objects created via `from_values()` support **all** PyChebyshev operations:
 
-- **Evaluation & derivatives** -- `vectorized_eval()`, `vectorized_eval_multi()`
+- **Evaluation & derivatives** -- `eval()`, `eval_batch()`, `eval_multi()`
 - **Calculus** -- `integrate()`, `roots()`, `minimize()`, `maximize()`
 - **Algebra** -- `+`, `-`, `*`, `/` (including with `build()`-based objects)
 - **Extrusion & slicing** -- `extrude()`, `slice()`
@@ -199,7 +199,6 @@ Objects created via `from_values()` support **all** PyChebyshev operations:
 
 | Parameter         | Type                     | Description                    |
 |-------------------|--------------------------|--------------------------------|
-| `num_dimensions`  | int                      | Number of dimensions           |
 | `domain`          | list of (float, float)   | Bounds per dimension           |
 | `n_nodes`         | list of int              | Nodes per dimension            |
 
@@ -209,10 +208,8 @@ Objects created via `from_values()` support **all** PyChebyshev operations:
 
 | Parameter               | Type              | Description                        |
 |-------------------------|-------------------|------------------------------------|
-| `tensor_values`         | numpy.ndarray     | Function values, shape `tuple(n_nodes)` |
-| `num_dimensions`        | int               | Number of dimensions               |
+| `values`                | array             | Function values, one axis per dimension. The shape gives the node counts |
 | `domain`                | list of (float, float) | Bounds per dimension          |
-| `n_nodes`               | list of int       | Nodes per dimension                |
 | `max_derivative_order`  | int (default 2)   | Maximum derivative order           |
 
 **Returns** `ChebyshevApproximation` with `function=None`.
@@ -221,9 +218,8 @@ Objects created via `from_values()` support **all** PyChebyshev operations:
 
 | Parameter         | Type                     | Description                    |
 |-------------------|--------------------------|--------------------------------|
-| `num_dimensions`  | int                      | Number of dimensions           |
 | `domain`          | list of (float, float)   | Bounds per dimension           |
-| `n_nodes`         | list of int              | Nodes per dimension per piece  |
+| `n_nodes`         | list of int, or list of list of int | Nodes per dimension for every piece, or per sub-interval |
 | `knots`           | list of list of float    | Knot positions per dimension   |
 
 **Returns** `dict` with keys `'pieces'`, `'num_pieces'`, `'piece_shape'`.
@@ -232,10 +228,8 @@ Objects created via `from_values()` support **all** PyChebyshev operations:
 
 | Parameter               | Type                  | Description                        |
 |-------------------------|-----------------------|------------------------------------|
-| `piece_values`          | list of numpy.ndarray | Per-piece values in C-order        |
-| `num_dimensions`        | int                   | Number of dimensions               |
+| `values`                | list of arrays        | One array per piece, in C-order    |
 | `domain`                | list of (float, float)| Bounds per dimension               |
-| `n_nodes`               | list of int           | Nodes per dimension per piece      |
 | `knots`                 | list of list of float | Knot positions per dimension       |
 | `max_derivative_order`  | int (default 2)       | Maximum derivative order           |
 

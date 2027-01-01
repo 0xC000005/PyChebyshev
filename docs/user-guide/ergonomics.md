@@ -1,131 +1,97 @@
 # Ergonomics
 
-Small conveniences for labelling models, passing data to your function and reusing derivative
+Small conveniences for passing data to your function, labelling models and reusing derivative
 orders. None of them changes a numerical result.
 
-## `additional_data=` constructor kwarg
+## Passing data to your function
 
-Thread context into the user function during build without writing a closure:
+The model calls your function with the point only. Bind everything else first, with
+`functools.partial` or a closure:
 
 ```python
 import math
+from functools import partial
+
 from pychebyshev import ChebyshevApproximation
 
 def normal_cdf(x):
     return 0.5 * math.erfc(-x / math.sqrt(2))
 
-def black_scholes(point, data):
+def black_scholes(point, rate, sigma):
     S, K, T = point
-    r, sigma = data["rate"], data["sigma"]
-    d1 = (math.log(S / K) + (r + 0.5 * sigma**2) * T) / (sigma * math.sqrt(T))
+    d1 = (math.log(S / K) + (rate + 0.5 * sigma**2) * T) / (sigma * math.sqrt(T))
     d2 = d1 - sigma * math.sqrt(T)
-    return S * normal_cdf(d1) - K * math.exp(-r * T) * normal_cdf(d2)
+    return S * normal_cdf(d1) - K * math.exp(-rate * T) * normal_cdf(d2)
 
 cheb = ChebyshevApproximation(
-    black_scholes, 3, [[80, 120], [90, 110], [0.25, 1.0]], [11, 11, 11],
-    additional_data={"rate": 0.05, "sigma": 0.2},
-)
-cheb.build()
+    partial(black_scholes, rate=0.05, sigma=0.2),
+    [[80, 120], [90, 110], [0.25, 1.0]], [11, 11, 11],
+).build()
 ```
 
-The value is stored on `self.additional_data` (public attribute, mutable).
-The function receives it as the second positional arg at every callsite during
-`build()`. After build, mutating `additional_data` has no effect on the
-already-baked tensor values.
+A lambda works too: `lambda point: black_scholes(point, 0.05, 0.2)`. Use `partial` with
+[`n_workers`](build-diagnostics.md#parallel-build-approximation-spline), because lambdas cannot be
+sent to other processes.
 
-### Persistence
+The function and its data are not saved with the model.
 
-| Path | Behavior |
-|---|---|
-| Pickle save/load | Preserved (free). |
-| Binary `.pcb` save | Raises `NotImplementedError` if `additional_data is not None`. Pass `format='pickle'` for full persistence. |
-| Binary `.pcb` load | `self.additional_data = None`. |
-
-## `set_descriptor` / `get_descriptor`
+## `descriptor`
 
 Label your interpolants:
 
 ```python
-cheb.set_descriptor("vega-rates-curve-A")
-print(cheb.get_descriptor())  # "vega-rates-curve-A"
+cheb.descriptor = "vega-rates-curve-A"
+print(cheb)  # the summary shows the descriptor
 ```
 
-Default is `""`. Mutable any time. Pickle preserves; binary `.pcb` resets to
-`""` on load.
+The default is `""`. Pickle keeps it. A model loaded from a binary `.pcb` file starts with `""`.
 
-## `get_derivative_id` registry
+## Derivative IDs
 
-Stable session-local integer IDs for repeated partials:
+`get_derivative_id()` returns a number for a derivative order, to use in place of the order:
 
 ```python
 point = [100, 100, 0.5]
 maturity_id = cheb.get_derivative_id([0, 0, 1])  # 0
 gamma_id = cheb.get_derivative_id([2, 0, 0])   # 1
-cheb.get_derivative_id([0, 0, 1])              # 0 again — same orders → same id
+cheb.get_derivative_id([0, 0, 1])              # 0 again: same order, same id
 
-price = cheb.eval(point, derivative_order=[0, 0, 0])
+price = cheb.eval(point)
 maturity_slope = cheb.eval(point, derivative_id=maturity_id)
 ```
 
-Available on `ChebyshevApproximation`, `ChebyshevSpline`, and `ChebyshevSlider`
-(not on `ChebyshevTT`, whose `eval` has no `derivative_order` argument; use
-`eval_multi`).
+Available on all four classes, in `eval()` and `eval_batch()`. Passing both `derivative_order` and
+`derivative_id` raises `ValueError`. An unknown id raises `KeyError`.
 
-`eval(..., derivative_order=..., derivative_id=...)` requires exactly one of
-the two; both → `ValueError`, neither → `ValueError`, unknown id → `KeyError`.
+IDs belong to one model. Pickle and in-place arithmetic such as `model *= 2` keep them. Binary `.pcb`
+files and new models such as `2 * model` do not.
 
-IDs are session-local. Pickle preserves the registry; binary `.pcb` does not.
-
-## Introspection trio
+## Introspection
 
 ```python
-cheb.is_construction_finished()    # bool — True after build / from_values / load / algebra
-cheb.get_constructor_type()        # "ChebyshevApproximation" (class name string)
-cheb.get_used_ns()                 # [11, 11, 11]  (post-build resolved n_nodes)
+cheb.built                   # True: the model is ready to evaluate
+cheb.n_nodes                 # [11, 11, 11], also after automatic sizing
+cheb.get_constructor_type()  # "ChebyshevApproximation", the class name
 ```
 
-Available on all four classes.
+`built` and `get_constructor_type()` are available on all four classes. `built` is False
+before the first `build()`. Loaded models and results of `from_values()`, algebra, `extrude()`,
+`slice()` and `integrate()` are already built.
 
-- `is_construction_finished()` is False after bare `__init__` only; True after
-  any successful `build()`, `from_values()`, `load()`, algebra, `extrude()`,
-  `slice()`, or `integrate()` along a dim.
-- `get_constructor_type()` returns the class name.
-- `get_used_ns()` returns the per-dim node count list. For
-  `ChebyshevSpline`, the nested vs flat shape per dim is preserved. An automatic
-  spline returns one list of counts per piece after `build()`, such as
-  `[[12, 3], [48, 3]]` for two pieces.
+`ChebyshevSpline` also has `get_used_ns()`, because its pieces can have different node counts.
+It returns fixed counts per dimension, flat or nested as you gave them. An automatic spline
+returns one list of counts per piece after `build()`, such as `[[12, 3], [48, 3]]` for two pieces.
 
-## Factory-derived interpolants
+## Derived models
 
-`extrude()`, `slice()`, partial `integrate()` and algebra return a new object. Whether it keeps
-`descriptor` and `additional_data` depends on the class:
-
-- Dense and spline results start empty.
-- Tensor train results keep both.
-- A slider's partial integral keeps both. Its other results start empty.
-
-The derivative-id registry always starts empty. A model loaded from `.pcb` has no metadata.
+`extrude()`, `slice()`, partial `integrate()` and algebra return a new model without a descriptor or
+derivative IDs. `clone()` keeps both, and `reorder()` keeps the descriptor.
 
 ```python
 extruded = cheb.extrude((3, (-1.0, 1.0), 5))
-assert extruded.get_descriptor() == ""           # dense models start empty
-extruded.set_descriptor("derivative-of-source")  # re-attach if useful
+assert extruded.descriptor == ""
+extruded.descriptor = "derivative-of-source"  # label it again if useful
 ```
-
-Pickle `load()` is the exception — it preserves the saved object's metadata
-(descriptor, additional_data, registry) faithfully.
-
-## MoCaX correspondence
-
-| MoCaX C++ | PyChebyshev |
-|---|---|
-| `setAdditionalData(payload)` | `additional_data=` ctor kwarg |
-| `getDescriptor()` / `setDescriptor(s)` | `get_descriptor()` / `set_descriptor(s)` |
-| `getDerivativeId(orders)` | `get_derivative_id(orders)` |
-| `eval(point, derivativeId)` | `eval(point, derivative_id=...)` |
-| `getConstructorType()` | `get_constructor_type()` |
-| `getUsedNs()` | `get_used_ns()` |
-| `isConstructionFinished()` | `is_construction_finished()` |
 
 ## `clone()`
 
@@ -133,7 +99,7 @@ Return an independent deep copy of any interpolant:
 
 ```python
 cheb2 = cheb.clone()
-cheb2.set_descriptor("variant")
+cheb2.descriptor = "variant"
 # cheb is untouched
 ```
 
@@ -141,23 +107,22 @@ Available on `ChebyshevApproximation`, `ChebyshevSpline`, `ChebyshevSlider`,
 `ChebyshevTT`. Like `save()`/`load()`, the source `function` callable is not
 duplicated — the clone has `function = None`.
 
-## Instance getters
+## Settings and grid
 
-| Method | Available on | Returns |
+| Member | Available on | Returns |
 |---|---|---|
-| `get_max_derivative_order()` | all four | `int` |
-| `get_error_threshold()` | Approximation, Spline | `float \| None` |
+| `max_derivative_order` | all four | `int` |
+| `error_threshold` | Approximation, Spline | `float \| None` |
 | `get_special_points()` | Approximation, Spline | `list[list[float]] \| None` |
 | `get_evaluation_points()` | all four | `np.ndarray` shape `(N, num_dim)` |
 | `get_num_evaluation_points()` | all four | `int` |
 
-`get_evaluation_points()` returns the flat `(N, num_dim)` grid (MoCaX style,
-matches `len(get_evaluation_points()) == get_num_evaluation_points()`).
+`get_evaluation_points()` returns the flat `(N, num_dim)` grid, one row per point. Before `build()`
+it works on tensor trains, dense models with fixed node counts and models made with `defer_build=True`.
 
 ## Static helpers
 
 ```python
-cheb.additional_data = None  # a .pcb file cannot store it
 cheb.save("model.pcb", format="binary")
 ChebyshevApproximation.peek_format_version("model.pcb")  # → 1
 
@@ -170,8 +135,7 @@ ChebyshevTT.is_dimensionality_allowed(5)  # → True
 Construct a grid-only interpolant, then fill its tensor in place:
 
 ```python
-cheb = ChebyshevApproximation(None, 2, [[-1,1],[-1,1]], [10,10],
-                               defer_build=True)
+cheb = ChebyshevApproximation(None, [[-1, 1], [-1, 1]], [10, 10], defer_build=True)
 
 # Compute values externally — e.g. on a distributed cluster
 points = cheb.get_evaluation_points()  # (100, 2)
@@ -179,7 +143,7 @@ values = compute_function_on_cluster(points).reshape(10, 10)
 
 cheb.set_original_function_values(values)
 # now evaluable
-result = cheb.eval([0.3, -0.4], [0, 0])
+result = cheb.eval([0.3, -0.4])
 ```
 
 This is the in-place form of `from_values()`.
@@ -190,7 +154,7 @@ This is the in-place form of `from_values()`.
 from pychebyshev import Domain, Ns, SpecialPoints, ChebyshevApproximation
 
 cheb = ChebyshevApproximation(
-    f, 2,
+    f,
     Domain([(0.0, 1.0), (0.0, 1.0)]),  # equivalent to [[0,1],[0,1]]
     Ns([15, 15]),                       # equivalent to [15, 15]
 )
