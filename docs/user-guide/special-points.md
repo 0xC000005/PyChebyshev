@@ -70,12 +70,12 @@ cheb.build()
 
 ## Worked example 1: `abs(x)`
 
-Without special points, the error plateaus:
+Without special points, the error falls slowly, as \(O(1/n)\):
 
 ```python
 cheb = ChebyshevApproximation(lambda x, _: abs(x[0]), 1, [[-1, 1]], [31])
 cheb.build()
-# max |cheb.eval(x) - |x||  ~  0.03 across [-1, 1]
+# max |cheb.eval(x) - |x||  ~  0.02 across [-1, 1]
 ```
 
 With special points, each linear piece is interpolated exactly:
@@ -92,45 +92,34 @@ cheb.build()
 
 ## Worked example 2: Barrier option payoff
 
-A down-and-out call has a payoff with kinks at the barrier $B$ and
-strike $K$:
-
-$$
-\text{payoff}(S) = \begin{cases}
-0 & S \le B \\
-\max(S - K,\, 0) & S > B
-\end{cases}
-$$
-
-Two kinks ($B$ and $K$ assuming $B < K$), one smooth piece on each
-side:
+A down-and-out call pays $\max(S - K, 0)$ only if $S$ is above the barrier $B$. With $B = 110$ and
+$K = 100$, the payoff jumps from 0 to 10 at the barrier:
 
 ```python
-def barrier_call(x, params):
-    S, K, B = x[0], params['K'], params['B']
-    if S <= B:
-        return 0.0
-    return max(S - K, 0.0)
+def barrier_call(x, _):
+    S, K, B = x[0], 100.0, 110.0
+    return max(S - K, 0.0) if S > B else 0.0
 
 cheb = ChebyshevApproximation(
-    lambda x, _: barrier_call(x, {'K': 100.0, 'B': 95.0}),
-    1, [[90.0, 150.0]],
-    n_nodes=[[7, 7, 15]],
-    special_points=[[95.0, 100.0]],  # kinks at barrier and strike
+    barrier_call, 1, [[90.0, 150.0]],
+    n_nodes=[[7, 7]],
+    special_points=[[110.0]],
 )
 cheb.build()
 ```
 
-Piece 1 is identically zero, piece 2 is zero, piece 3 is linear in $S$
--- all three recover exactly.
+The payoff is zero below the barrier and a straight line above it, so both pieces are exact.
+If $B < K$, the payoff is zero on both sides of the barrier. Then the only kink is at $K$.
 
 ## Per-piece auto-N with `error_threshold`
 
-Combine kink declaration with v0.11 error-driven construction:
+Combine special points with error-driven construction:
 
 ```python
+import math
+
 cheb = ChebyshevApproximation(
-    lambda x, _: abs(x[0]) ** 1.5, 1, [[-1, 1]],
+    lambda x, _: math.exp(abs(x[0])), 1, [[-1, 1]],
     special_points=[[0.0]],
     error_threshold=1e-8,
 )
@@ -140,7 +129,10 @@ cheb.build()
 Each piece runs its own doubling loop until its DCT last-coefficient
 drops below `error_threshold`. Pieces with sharper curvature land at
 larger $N$; smooth pieces terminate early. `error_estimate()` returns
-the $\max$ across pieces -- the global bound.
+the $\max$ across pieces.
+
+This works only if each piece is smooth right up to the knot. `abs(x) ** 1.5` is not: its second
+derivative is infinite at 0, so both pieces stop at 64 nodes with a warning.
 
 ## Relationship to `ChebyshevSpline`
 
@@ -196,6 +188,6 @@ release.
 
 - Trefethen, L. N. (2013). *Approximation Theory and Approximation
   Practice.* SIAM. Chapters 6 and 8.
-- Ruiz, G. & Zeron, M. (2021). *Machine Learning for Risk
+- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk
   Calculations.* Wiley Finance. Section 3.8.
 - MoCaX Intelligence 4.3.1 manual, `MocaxSpecialPoints` class reference.

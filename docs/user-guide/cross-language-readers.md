@@ -1,8 +1,6 @@
-# Cross-Language `.pcb` Readers (v0.20)
+# Cross-Language `.pcb` Readers
 
-PyChebyshev's `.pcb` portable binary format (v0.14) is now joined by
-**reference reader implementations** in Rust and Julia. These let you
-consume PyChebyshev models from non-Python production systems.
+The repository has **reference readers** for PyChebyshev's `.pcb` format in Rust and Julia.
 
 ## Available readers
 
@@ -21,10 +19,7 @@ See [Binary Format](binary-format.md). The format is stable; pre-v0.20
 
 ## Use cases
 
-- **Latency-critical pricing** — embed a PyChebyshev pricer in a Rust
-  trading system without Python startup overhead
-- **Embedded inference** — deploy on edge devices where Python isn't
-  an option
+- **Pricing without Python** — load a model in a Rust system and evaluate it with your own code
 - **Scientific computing** — consume PyChebyshev models in Julia
   ecosystems (DifferentialEquations.jl, etc.)
 - **Model versioning** — `.pcb` decouples model storage from runtime language,
@@ -62,13 +57,8 @@ end
 
 Evaluate using your own BLAS.jl backend or spectral methods in the Julia
 ecosystem. The `.pcb` format stores only `tensor_values` (not pre-computed
-barycentric weights), so you reconstruct weights from the node positions:
+barycentric weights), so you compute the weights from the node positions.
 
-```julia
-# Barycentric weights are derived from n_nodes and domain — not stored in .pcb
-# Use the tensor_values with your own evaluation kernel
-f_eval(x) = barycentric_eval(x, interp.tensor_values, interp.n_nodes, interp.domain)
-```
 
 ## Building & testing readers
 
@@ -114,57 +104,39 @@ Then each reader's test suite validates deserialization against the same fixture
 
 - **Parsing** — stdlib `std::io::Read` + `byteorder`
 - **Validation** — header magic, version, dimension bounds, tensor shape
-- **Output** — typed `struct Interpolant { tag, num_dimensions, tensor_values, ... }`
-- **Errors** — `anyhow::Result` with context
+- **Output** — `PcbInterpolant`, either an `Approximation` or a `Spline`
+- **Errors** — `Result<_, PcbError>`
 - **Deps** — `byteorder` only (no numpy, scipy, or heavy deps)
 
 ### Julia `PCBReader.jl`
 
 - **Parsing** — stdlib `read()` and `Base.open()`
 - **Validation** — magic number, version, shape consistency
-- **Output** — named tuple or `struct Interpolant`
-- **Errors** — `ErrorException` with clear messages
+- **Output** — an `Approximation` or a `Spline`
+- **Errors** — `PcbError`
 - **Deps** — stdlib only
 
 ## Comparison with Python
 
 The Python reader (`pychebyshev._binary`) does validation + full `.pcb` round-trip
-(save/load). Rust and Julia readers are **deserialization-only** and do not require
-matching pychebyshev versions, making them forward-compatible with future formats
-(as long as the header is stable).
-
-!!! tip "Version alignment"
-    Readers track the `.pcb` format version in their `README.md` documentation.
-    v0.20 uses format major version 1 (stable since v0.14).
+(save/load). The Rust and Julia readers only load files. They accept format major version 1.
 
 ## Typical integration pattern
 
-1. **In Python:** Train and save model
-   ```python
-   from pychebyshev import ChebyshevApproximation
-   cheb = ChebyshevApproximation(f, 3, domain, n_nodes=10).build()
-   cheb.save("model.pcb")
-   ```
+Save the model in the binary format. The default is pickle, which the readers reject:
 
-2. **In Rust:** Load and evaluate
-   ```rust
-   use pcb_reader::read_pcb;
-   let interp = read_pcb("model.pcb")?;
-   let value = evaluate(&interp, &[s, k, t])?;
-   ```
+```python
+from pychebyshev import ChebyshevApproximation
 
-3. **In Julia:** Load and differentiate
-   ```julia
-   using PCBReader, ForwardDiff
-   interp = read_pcb("model.pcb")
-   grad = ForwardDiff.gradient(x -> evaluate(x, interp), [s, k, t])
-   ```
+def f(x, _):
+    return x[0] * x[1]
 
-## Future directions
+cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [10, 10])
+cheb.build()
+cheb.save("model.pcb", format="binary")
+```
 
-- **C header** — C `struct` definition and `read_pcb.h` for C/C++ consumers
-- **WebAssembly** — `.pcb` reader compiled to WASM for browser-based inference
-- **Format v3** — planned enhancements (lossless compression, metadata versioning)
+Then load it as shown in the Rust and Julia examples above, and evaluate it with your own code.
 
 ## See Also
 

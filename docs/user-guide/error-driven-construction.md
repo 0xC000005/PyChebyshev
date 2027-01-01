@@ -242,7 +242,7 @@ final iteration.
 
 - Berrut, J.-P. & Trefethen, L. N. (2004). "Barycentric Lagrange
   Interpolation." *SIAM Review* 46(3):501--517.
-- Ruiz, G. & Zeron, M. (2021). *Machine Learning for Risk
+- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk
   Calculations.* Wiley Finance. Section 3.4.
 - Trefethen, L. N. (2013). *Approximation Theory and Approximation
   Practice.* SIAM. Chapters 7--8.

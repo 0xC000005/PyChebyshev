@@ -159,7 +159,7 @@ non-calculus surface.
   (skip TT-Cross)
 - TT `nodes()` static — generate the Chebyshev grid without function eval
 - TT algebra `+`, `-`, `*` (scalar) — core stacking + rounding
-- `to_dense()` / `from_dense()` — convert between TT and Approximation
+- `to_dense()` — the full tensor, usable with `ChebyshevApproximation.from_values()`
 
 **Beyond MoCaX:** richer TT primitives than MoCaXExtend exposes.
 

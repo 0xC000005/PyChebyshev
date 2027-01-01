@@ -698,7 +698,7 @@ def _tt_svd_from_tensor(
 ) -> list[np.ndarray]:
     """TT-SVD decomposition of a precomputed dense tensor.
 
-    Same sequential SVD algorithm as :func:`_tt_svd` but accepts a
+    Same sequential SVD algorithm as ``_tt_svd()`` but accepts a
     pre-built tensor directly instead of evaluating a function on a grid.
 
     Parameters
@@ -811,7 +811,7 @@ def _value_core_to_coeff_core(value_core: np.ndarray) -> np.ndarray:
 
 
 def _coeff_core_to_value_core(coeff_core: np.ndarray) -> np.ndarray:
-    """Inverse of :func:`_value_core_to_coeff_core`.
+    """Inverse of ``_value_core_to_coeff_core()``.
 
     Given a coefficient core, reconstruct values at the Chebyshev Type I
     nodes along ``axis=1``.
@@ -873,9 +873,9 @@ class ChebyshevTT:
     >>> def f(x, _):
     ...     return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
     >>> tt = ChebyshevTT(f, 3, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11])
-    >>> tt.build(verbose=False)  # doctest: +SKIP
-    >>> tt.eval([0.5, 0.3, 0.1])  # doctest: +SKIP
-    0.8764...
+    >>> tt.build(verbose=False, seed=0)
+    >>> round(float(tt.eval([0.5, 0.3, 0.1])), 4)
+    0.8748
     """
 
     cross_diagnostics: CrossDiagnostics | None = None
@@ -1102,7 +1102,7 @@ class ChebyshevTT:
     def orth_right(self, position: int) -> None:
         """Right-orthogonalize cores ``[position+1..d-1]`` in place.
 
-        Mirror of :meth:`orth_left`. Each core ``C_k`` for ``k > position``,
+        Mirror of ``orth_left()``. Each core ``C_k`` for ``k > position``,
         reshaped as an ``(r_k, n_k * r_{k+1})`` matrix, satisfies
         ``C C^T = I``. L factors are absorbed leftward; the tensor is
         unchanged.
@@ -1585,9 +1585,9 @@ class ChebyshevTT:
         -----
         Use sparingly: storage is ``prod(n_nodes)`` floats. Useful for
         inspection, conversion, or piping through
-        :meth:`ChebyshevApproximation.from_values` to convert TT → barycentric.
+        ``ChebyshevApproximation.from_values()`` to convert TT → barycentric.
         For TTs built with a non-identity ``_dim_order`` (e.g. via
-        :meth:`with_auto_order`), the returned tensor is transposed into
+        ``with_auto_order()``), the returned tensor is transposed into
         original-dim axis order so ``dense[i_0, ..., i_{d-1}]`` always
         indexes axes by user-frame dim numbering.
         """
@@ -1877,8 +1877,8 @@ class ChebyshevTT:
     ) -> float:
         """Evaluate at a single point assuming storage-frame inputs.
 
-        This is the structural workhorse used by both :meth:`eval` (after
-        a single user→storage permutation) and :meth:`eval_multi` (which
+        This is the structural workhorse used by both ``eval()`` (after
+        a single user→storage permutation) and ``eval_multi()`` (which
         permutes once then calls this helper N times).  Eliminates the
         need for any temporary mutation of ``self._dim_order``.
 
@@ -1929,7 +1929,7 @@ class ChebyshevTT:
         dimension, all N polynomial vectors are contracted with the
         coefficient core in a single einsum call, then all N chain
         multiplications proceed in parallel. Typical speedup is
-        15--20x over calling :meth:`eval` in a loop.
+        15--20x over calling ``eval()`` in a loop.
 
         Parameters
         ----------
@@ -2013,7 +2013,7 @@ class ChebyshevTT:
                 )
 
         # Structural fix (issue #19): permute user-frame coords ONCE into
-        # storage frame, then call :meth:`_eval_storage_frame` for each
+        # storage frame, then call ``_eval_storage_frame()`` for each
         # derivative.  The previous implementation temporarily mutated
         # ``self._dim_order`` via try/finally to neutralize re-permutation
         # inside the inner ``self.eval`` calls, which raced under
@@ -2092,7 +2092,7 @@ class ChebyshevTT:
         Returns
         -------
         list of int
-            The TT rank vector. Only available after :meth:`build`.
+            The TT rank vector. Only available after ``build()``.
 
         Raises
         ------
@@ -2129,7 +2129,7 @@ class ChebyshevTT:
         -------
         int
             Number of function evaluations. Only meaningful after
-            :meth:`build`.
+            ``build()``.
         """
         return self._total_build_evals
 
@@ -2139,8 +2139,8 @@ class ChebyshevTT:
 
         ``dim_order[k]`` is the original dimension index stored at TT position
         ``k``.  For a default (non-permuted) TT this is ``[0, 1, ..., d-1]``.
-        For a TT built by :meth:`with_auto_order` it reflects the chosen
-        ordering.  :meth:`eval` uses this to transparently remap user-supplied
+        For a TT built by ``with_auto_order()`` it reflects the chosen
+        ordering.  ``eval()`` uses this to transparently remap user-supplied
         coordinates into the internal storage order.
 
         Returns
@@ -2332,7 +2332,7 @@ class ChebyshevTT:
 
         Note: TT-Cross actually queries a sparse subset of size
         ``O(d·n·r²)``; this method returns the full Cartesian grid size to
-        match :meth:`get_evaluation_points` and MoCaX semantics. The actual
+        match ``get_evaluation_points()`` and MoCaX semantics. The actual
         TT-Cross f-evaluation count is exposed separately as
         ``self.total_build_evals``.
 
@@ -2347,7 +2347,7 @@ class ChebyshevTT:
         """Return the full Cartesian grid of node positions across all
         dimensions. Note: TT-Cross only queries a sparse subset; this method
         returns the underlying full grid the cross algorithm samples from
-        (matching :meth:`get_num_evaluation_points`).
+        (matching ``get_num_evaluation_points()``).
 
         Returns
         -------
@@ -2379,10 +2379,10 @@ class ChebyshevTT:
 
         Note
         ----
-        Like :meth:`save` / :meth:`load`, the source ``function`` callable is
+        Like ``save()`` / ``load()``, the source ``function`` callable is
         not duplicated -- the clone has ``function = None``. All evaluation,
         algebra, serialization, and v0.16 surface methods continue to work;
-        only :meth:`build` (which requires a function) does not.
+        only ``build()`` (which requires a function) does not.
 
         Returns
         -------
@@ -2461,7 +2461,7 @@ class ChebyshevTT:
         ----------
         tensor_values : array-like
             Shape ``tuple(n_nodes)``. Values at the Chebyshev grid returned
-            by :meth:`nodes`.
+            by ``nodes()``.
         num_dimensions : int
         domain : list[tuple[float, float]] | Domain
         n_nodes : list[int] | Ns
@@ -2477,7 +2477,7 @@ class ChebyshevTT:
         -------
         ChebyshevTT
             Function-less interpolant (``function=None``).  Equivalent to a
-            :meth:`build` (``method='svd'``) round-trip up to TT-SVD
+            ``build()`` (``method='svd'``) round-trip up to TT-SVD
             precision.
 
         Raises
@@ -2561,7 +2561,7 @@ class ChebyshevTT:
         neither met it, the one with the smaller residual is returned. Check
         ``cross_diagnostics.stop_reason``, which is ``"tolerance"`` on success.
 
-        The result takes points in the caller's order. :attr:`dim_order` holds
+        The result takes points in the caller's order. ``dim_order`` holds
         the order that was chosen.
 
         Parameters
@@ -2587,7 +2587,7 @@ class ChebyshevTT:
             Maximum number of passes over the dimensions. The search stops earlier
             when a pass finds nothing better. 0 keeps the given order. Default is 5.
         seed : int or None, optional
-            Random seed for the builds. See :meth:`build`.
+            Random seed for the builds. See ``build()``.
 
         Returns
         -------
@@ -2645,7 +2645,7 @@ class ChebyshevTT:
         -------
         dict
             ``{"nodes_per_dim": [np.ndarray of shape (n_d,) for each dim d]}``.
-            Identical layout to :meth:`ChebyshevApproximation.nodes`.
+            Unlike ``ChebyshevApproximation.nodes()``, there is no ``full_grid`` or ``shape``.
         """
         from pychebyshev import Domain, Ns
         from pychebyshev._extrude_slice import _make_nodes_for_dim
@@ -2678,7 +2678,7 @@ class ChebyshevTT:
 
         The original function is **not** saved -- only the numerical
         data needed for evaluation. The saved file can be loaded with
-        :meth:`load` without access to the original function.
+        ``load()`` without access to the original function.
 
         Parameters
         ----------
@@ -2718,11 +2718,8 @@ class ChebyshevTT:
         UserWarning
             If the file was saved with a different PyChebyshev version.
 
-        .. warning::
-
-            This method uses :mod:`pickle` internally. Pickle can execute
-            arbitrary code during deserialization. **Only load files you
-            trust.**
+        **Only load files you trust.** This method uses ``pickle``, which can run
+        arbitrary code while loading.
         """
         with open(os.fspath(path), "rb") as f:
             obj = pickle.load(f)

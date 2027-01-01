@@ -308,9 +308,9 @@ capture. Higher rank means more accurate, but more expensive to build and store.
 | 20--30 | Functions with strong nonlinear coupling |
 
 !!! tip "Start low, increase if needed"
-    Begin with `max_rank=10` and check `error_estimate()`. If the error is too
-    large, increase to 15 or 20. Smooth functions like Black-Scholes options
-    typically converge well with ranks of 5--15.
+    Begin with `max_rank=10` and compare with the true function at points you hold out.
+    If the error is too large, increase to 15 or 20. Do not use `error_estimate()` for
+    this: it cannot see rank error, and it can rise while the true error falls.
 
 The quick start uses 11 nodes per dimension and build seed 42. The
 table gives the largest absolute price error against `black_scholes_5d`
@@ -323,8 +323,8 @@ on 50 held-out points generated with
 | 10 | 6,738 | 0.0032940 | [1, 10, 10, 10, 7, 1] |
 | 15 | 18,777 | 0.0001372 | [1, 11, 15, 15, 8, 1] |
 
-The trailing-core diagnostic in the printed summary measures a different
-quantity from the observed price error. Check held-out prices directly.
+The `Error est` line in the printed summary does not include rank error. Check held-out
+prices directly.
 
 ### `tolerance`
 
@@ -363,8 +363,7 @@ tt.build(method="svd")
 
 ### Error estimation
 
-Like `ChebyshevApproximation`, the TT class supports ex ante error estimation from
-its coefficient cores:
+`error_estimate()` tells you whether the node counts are high enough:
 
 ```python
 tt.build()
@@ -372,10 +371,8 @@ print(f"Estimated error: {tt.error_estimate():.2e}")
 ```
 
 !!! warning "Approximate for TT"
-    The TT error estimate is based on the trailing Chebyshev coefficients within
-    each core. It captures **per-core truncation error** but does not account for
-    rank truncation error. The true error may be somewhat larger than the estimate,
-    especially at low ranks.
+    The estimate uses the last Chebyshev coefficients in each dimension. It does not
+    account for rank error, so the true error can be far larger at low ranks.
 
 ## Derivatives
 
@@ -473,7 +470,7 @@ repository root.
 |---|---|---|---|
 | **Dimensions** | $\leq 5$ (practical) | $5+$ | Any (with caveats) |
 | **Build cost** | $O(n^d)$ evaluations | $O(d \cdot n \cdot r^2)$ evaluations | $\sum_i O(n_{g_i}^{|G_i|})$ evaluations |
-| **Eval cost** | $O(d \cdot n)$ via BLAS GEMV | $O(d \cdot n \cdot r^2)$ via einsum | $O(k \cdot d_g \cdot n)$ per slide |
+| **Eval cost** | $O(n^d)$ via BLAS | $O(d \cdot n \cdot r^2)$ via einsum | $O(k \cdot d_g \cdot n)$ per slide |
 | **Derivatives** | Analytical (spectral) | Analytical, up to order 2 per dimension | Analytical (per-slide) |
 | **Accuracy** | Spectral convergence | Rank-dependent | Depends on separability |
 | **Best for** | Low-$d$, high-accuracy Greeks | Moderate-$d$, general functions | High-$d$, separable functions |
@@ -503,8 +500,7 @@ price = tt_loaded.eval([100, 100, 1.0, 0.25, 0.05])
 
 - **Derivatives stop at order 2.** Each dimension supports orders 0, 1 and 2.
 - **Error estimates are approximate.** The `error_estimate()` method captures
-  per-core coefficient truncation but not rank truncation error. Always validate
-  against known solutions when possible.
+  error from too few nodes but not rank error. Check held-out points.
 - **Convergence depends on function structure.** TT-Cross works best for functions
   with low-rank structure (smooth, with moderate coupling between variables). Not
   all functions have good low-rank TT approximations -- highly oscillatory or
@@ -513,9 +509,7 @@ price = tt_loaded.eval([100, 100, 1.0, 0.25, 0.05])
   than $O(n^d)$, a large `max_rank` (say, 50+) can still be expensive for costly
   functions.
 
-## v0.18 Surface (TT Feature Parity)
-
-After v0.18, `ChebyshevTT` has full surface parity with `ChebyshevApproximation` for non-calculus features.
+## Other Operations
 
 ### Static `nodes()` and classmethod `from_values()`
 
@@ -539,13 +533,12 @@ cluster) and you want to skip TT-Cross.
 extruded = tt.extrude((1, (0.0, 1.0), 5))  # insert at position 1, domain [0,1], 5 nodes
 
 # Fix a dim:
-sliced = tt.slice((0, 0.5))  # fix dim 0 at 0.5
+sliced = tt.slice((0, 100.0))  # fix dim 0 at 100
 ```
 
 `extrude()` inserts a rank-preserving constant core (Kronecker delta on rank, c_0=1
 in coefficient space). `slice()` contracts the targeted dim's core via barycentric
-weights and absorbs the contracted matrix into a neighbor -- same pattern as v0.17
-TT integrate.
+weights and absorbs the contracted matrix into a neighbor.
 
 ### Algebra (`+`, `-`, `*` scalar)
 
@@ -585,7 +578,7 @@ Use sparingly: storage is `prod(n_nodes)` floats.
   Scientific Computing* 33(5):2295--2317.
 - Oseledets, I. V. & Tyrtyshnikov, E. E. (2010). "TT-cross approximation for
   multidimensional arrays." *Linear Algebra and its Applications* 432(1):70--88.
-- Ruiz, G. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
+- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
   Wiley Finance. Chapter 6.
 - Savostyanov, D. V. & Oseledets, I. V. (2011). "Fast adaptive interpolation
   of multi-dimensional arrays in tensor train format." *Proceedings of the 7th

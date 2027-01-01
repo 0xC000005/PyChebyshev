@@ -106,7 +106,7 @@ class ChebyshevSpline:
     """Piecewise Chebyshev interpolation with user-specified knots.
 
     Partitions the domain into sub-intervals at interior knots and builds
-    an independent :class:`ChebyshevApproximation` on each piece.  Query
+    an independent ``ChebyshevApproximation`` on each piece.  Query
     points are routed to the appropriate piece for evaluation.
 
     This is the correct approach when the target function has known
@@ -401,7 +401,7 @@ class ChebyshevSpline:
     def build(self, verbose: bool | int = True) -> None:
         """Build all pieces by evaluating the function on each sub-domain.
 
-        Each piece is an independent :class:`ChebyshevApproximation` built
+        Each piece is an independent ``ChebyshevApproximation`` built
         on the Cartesian product of per-dimension sub-intervals.
 
         Parameters
@@ -638,7 +638,7 @@ class ChebyshevSpline:
 
         Routes the query to the piece whose sub-domain contains ``point``
         and delegates to its
-        :meth:`~ChebyshevApproximation.vectorized_eval`.
+        ``ChebyshevApproximation.vectorized_eval()``.
 
         Parameters
         ----------
@@ -648,7 +648,7 @@ class ChebyshevSpline:
             Derivative order for each dimension (0 = function value).
             Provide either this or ``derivative_id``, not both.
         derivative_id : int or None
-            Session-local identifier registered via :meth:`get_derivative_id`.
+            Session-local identifier registered via ``get_derivative_id()``.
             Provide either this or ``derivative_order``, not both.
 
         Returns
@@ -678,7 +678,7 @@ class ChebyshevSpline:
         """Evaluate multiple derivative orders at one point, sharing weights.
 
         Routes to a single piece and delegates to its
-        :meth:`~ChebyshevApproximation.vectorized_eval_multi` so that
+        ``ChebyshevApproximation.vectorized_eval_multi()`` so that
         barycentric weight computation is shared across all requested
         derivative orders.
 
@@ -720,7 +720,7 @@ class ChebyshevSpline:
 
         Vectorises the piece-routing step using ``np.searchsorted`` and
         evaluates each piece's batch via
-        :meth:`~ChebyshevApproximation.vectorized_eval_batch`.
+        ``ChebyshevApproximation.vectorized_eval_batch()``.
 
         Parameters
         ----------
@@ -730,7 +730,7 @@ class ChebyshevSpline:
             Derivative order for each dimension.
             Provide either this or ``derivative_id``, not both.
         derivative_id : int or None
-            Session-local identifier registered via :meth:`get_derivative_id`.
+            Session-local identifier registered via ``get_derivative_id()``.
             Provide either this or ``derivative_order``, not both.
 
         Returns
@@ -789,7 +789,7 @@ class ChebyshevSpline:
         pieces cover disjoint sub-domains, the interpolation error at any
         point is bounded by the error of the piece containing that point.
         The worst-case error is therefore the maximum over all pieces
-        (not the sum, unlike :class:`ChebyshevSlider` where all slides
+        (not the sum, unlike ``ChebyshevSlider`` where all slides
         contribute to every point).
 
         Returns
@@ -973,7 +973,7 @@ class ChebyshevSpline:
         pieces.
 
         Equals ``sum(prod(piece.n_nodes))``. Under auto-N construction this
-        differs from :attr:`total_build_evals`, which counts cumulative
+        differs from ``total_build_evals``, which counts cumulative
         function-evaluation work across the doubling iterations rather than
         the final grid size.
 
@@ -990,13 +990,13 @@ class ChebyshevSpline:
         """Return the concatenated grid of evaluation points across all pieces.
 
         Pieces are visited in C-order. Within each piece, points are listed
-        in C-order as for :meth:`ChebyshevApproximation.get_evaluation_points`.
+        in C-order as for ``ChebyshevApproximation.get_evaluation_points()``.
 
         Returns
         -------
         np.ndarray
             Shape ``(N, num_dimensions)`` where ``N`` equals
-            :meth:`get_num_evaluation_points`.
+            ``get_num_evaluation_points()``.
         """
         parts = [piece.get_evaluation_points() for piece in self._pieces]
         return np.concatenate(parts, axis=0)
@@ -1010,10 +1010,10 @@ class ChebyshevSpline:
 
         Note
         ----
-        Like :meth:`save` / :meth:`load`, the source ``function`` callable is
+        Like ``save()`` / ``load()``, the source ``function`` callable is
         not duplicated -- the clone has ``function = None``. All evaluation,
         algebra, serialization, and v0.16 surface methods continue to work;
-        only :meth:`build` (which requires a function) does not.
+        only ``build()`` (which requires a function) does not.
 
         Returns
         -------
@@ -1125,7 +1125,7 @@ class ChebyshevSpline:
         """Generate Chebyshev nodes for every piece without evaluating any function.
 
         Use this to obtain the per-piece grid points, evaluate your function
-        externally, then pass the results to :meth:`from_values`.
+        externally, then pass the results to ``from_values()``.
 
         Parameters
         ----------
@@ -1250,7 +1250,7 @@ class ChebyshevSpline:
             Function values for each piece.  Length must equal the total
             number of pieces (``prod`` of per-dimension piece counts).
             Order follows ``np.ndindex(*piece_shape)`` (C-order), matching
-            the ``'pieces'`` list returned by :meth:`nodes`.  Each array
+            the ``'pieces'`` list returned by ``nodes()``.  Each array
             must have shape ``tuple(n_nodes)``.
         num_dimensions : int
             Number of dimensions.
@@ -1406,7 +1406,7 @@ class ChebyshevSpline:
         """Add new dimensions where the function is constant.
 
         Each piece is extruded independently via
-        :meth:`ChebyshevApproximation.extrude`.  The extruded spline
+        ``ChebyshevApproximation.extrude()``.  The extruded spline
         evaluates identically to the original regardless of the new
         coordinate(s), because Chebyshev basis functions form a partition
         of unity.  The new dimension gets ``knots=[]`` and a single
@@ -1491,7 +1491,7 @@ class ChebyshevSpline:
 
         For each sliced dimension, only the pieces whose interval contains
         the slice value survive.  Each surviving piece is then sliced via
-        :meth:`ChebyshevApproximation.slice`, which contracts the tensor
+        ``ChebyshevApproximation.slice()``, which contracts the tensor
         along that axis using the barycentric interpolation formula.  When
         the slice value coincides with a Chebyshev node,
         the contraction reduces to an exact ``np.take`` (fast path).

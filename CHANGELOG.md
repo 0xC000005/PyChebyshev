@@ -33,6 +33,8 @@ with the original function and re-save before relying on those results.
   now higher for many smooth functions. Automatic node counts do not change. An
   automatic model keeps the estimate that was checked against its threshold until
   it is saved as binary or combined with another.
+- `plot_convergence()` now doubles the node count, as documented, instead of adding two each
+  time. A default sweep of a 3-D function makes about 300,000 calls instead of 2.2 million.
 - `ChebyshevTT.build()` uses seed 0 by default, so results repeat. Pass
   `seed=None` for a random start.
 - Automatic sizing now checks interior points off the grid, including two
@@ -75,6 +77,9 @@ with the original function and re-save before relying on those results.
 
 ### Fixed
 
+- Corrected claims in the guides: dense evaluation cost, convergence at kinks, tuning
+  `max_rank`, choosing inputs by total-order Sobol index, and which operations
+  `ChebyshevTT` supports. The `.pcb` example now saves the binary format.
 - `ChebyshevTT.with_auto_order()` could return a smaller model that had missed the
   tolerance instead of an accurate one.
 - `ChebyshevSpline.auto_knots()` puts knots on the kinks. They were on the nearest scan

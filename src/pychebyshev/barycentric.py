@@ -285,7 +285,7 @@ class ChebyshevApproximation:
     """Multi-dimensional Chebyshev approximation using barycentric interpolation.
 
     Pre-computes barycentric weights for all dimensions at build time,
-    enabling uniform O(N) evaluation complexity for every dimension.
+    so a query needs only tensor contractions.
     Supports analytical derivatives via spectral differentiation matrices.
 
     Parameters
@@ -317,8 +317,8 @@ class ChebyshevApproximation:
     special_points : list of list of float, optional
         Per-dimension kinks or discontinuities.  When any dimension has at
         least one point, construction transparently returns a
-        :class:`ChebyshevSpline` via ``__new__`` dispatch (precedent:
-        :class:`pathlib.Path`).  Each inner list must be strictly inside
+        ``ChebyshevSpline`` via ``__new__`` dispatch (precedent:
+        ``pathlib.Path``).  Each inner list must be strictly inside
         its domain interval, sorted, and free of duplicates.  When set,
         ``n_nodes`` must be nested as ``List[List[int | None]]`` with
         ``len(n_nodes[d]) == len(special_points[d]) + 1``.  Default is
@@ -330,14 +330,14 @@ class ChebyshevApproximation:
     >>> def f(x, _):
     ...     return math.sin(x[0]) + math.sin(x[1])
     >>> cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
-    >>> cheb.build()  # doctest: +SKIP
-    >>> cheb.vectorized_eval([0.5, 0.3], [0, 0])  # doctest: +SKIP
-    0.7764...
+    >>> cheb.build(verbose=False)
+    >>> round(float(cheb.vectorized_eval([0.5, 0.3], [0, 0])), 4)
+    0.7749
 
     Notes
     -----
     When ``special_points`` is provided with any kink, the return value is
-    a :class:`ChebyshevSpline` instance — not a :class:`ChebyshevApproximation`.
+    a ``ChebyshevSpline`` instance — not a ``ChebyshevApproximation``.
     Use ``type(obj)`` or ``isinstance(obj, ChebyshevSpline)`` to distinguish
     if needed.  All downstream features (eval, integrate, algebra,
     extrude/slice, save/load) work identically on either type.
@@ -533,7 +533,7 @@ class ChebyshevApproximation:
         """Populate nodes, weights, and diff_matrices without evaluating
         the function.  Called by ``__init__`` when ``defer_build=True``.
 
-        Uses the same code path as :meth:`from_values` to guarantee bit-identical
+        Uses the same code path as ``from_values()`` to guarantee bit-identical
         grid metadata.
         """
         from pychebyshev._extrude_slice import _make_nodes_for_dim
@@ -551,14 +551,14 @@ class ChebyshevApproximation:
 
         Pairs with ``defer_build=True`` ctor: construct an empty grid-metadata
         object, then fill its tensor here — an in-place alternative to the
-        :meth:`from_values` classmethod factory.
+        ``from_values()`` classmethod factory.
 
         Parameters
         ----------
         values : array_like
             Tensor of shape ``tuple(self.n_nodes)`` containing the function
-            values at the points returned by :meth:`get_evaluation_points`,
-            laid out in C-order (matching :meth:`nodes` output).
+            values at the points returned by ``get_evaluation_points()``,
+            laid out in C-order (matching ``nodes()`` output).
 
         Raises
         ------
@@ -873,7 +873,7 @@ class ChebyshevApproximation:
             derivative, 2 = second derivative). Provide exactly one of
             ``derivative_order`` or ``derivative_id``.
         derivative_id : int, optional
-            Stable session-local id returned by :meth:`get_derivative_id`.
+            Stable session-local id returned by ``get_derivative_id()``.
             Provide exactly one of ``derivative_order`` or ``derivative_id``.
 
         Returns
@@ -961,7 +961,7 @@ class ChebyshevApproximation:
             Derivative order per dimension. Provide exactly one of
             ``derivative_order`` or ``derivative_id``.
         derivative_id : int, optional
-            Stable session-local id returned by :meth:`get_derivative_id`.
+            Stable session-local id returned by ``get_derivative_id()``.
             Provide exactly one of ``derivative_order`` or ``derivative_id``.
 
         Returns
@@ -1013,9 +1013,9 @@ class ChebyshevApproximation:
         using ``np.moveaxis`` to expose the target axis as the last axis for
         efficient matmul.
 
-        This helper is designed for use in :meth:`vectorized_eval_batch`, where
+        This helper is designed for use in ``vectorized_eval_batch()``, where
         the derivative passes are hoisted outside the per-point loop.
-        :meth:`vectorized_eval` inlines the same logic per-dimension as it
+        ``vectorized_eval()`` inlines the same logic per-dimension as it
         reduces axes incrementally and does not call this helper.
 
         Parameters
@@ -1060,7 +1060,7 @@ class ChebyshevApproximation:
             Derivative order per dimension. Provide exactly one of
             ``derivative_order`` or ``derivative_id``.
         derivative_id : int, optional
-            Stable session-local id returned by :meth:`get_derivative_id`.
+            Stable session-local id returned by ``get_derivative_id()``.
             Provide exactly one of ``derivative_order`` or ``derivative_id``.
 
         Returns
@@ -1104,10 +1104,7 @@ class ChebyshevApproximation:
         reuses them across all derivative orders. Computing price + 5 Greeks
         costs ~0.29 ms instead of 6 x 0.065 ms = 0.39 ms.
 
-        .. note::
-            ``derivative_id`` is not supported here because this method takes
-            a list of orders. For derivative_id-based access, look up orders
-            via ``self._derivative_id_to_orders[id]``.
+        This method takes a list of orders, so it does not accept a ``derivative_id``.
 
         Parameters
         ----------
@@ -1205,8 +1202,8 @@ class ChebyshevApproximation:
 
         Returns ``None`` if no ``special_points`` was passed. If
         ``special_points`` declared any non-empty list, ``__new__``
-        dispatched to :class:`ChebyshevSpline`; this getter on a
-        :class:`ChebyshevApproximation` therefore returns either ``None``
+        dispatched to ``ChebyshevSpline``; this getter on a
+        ``ChebyshevApproximation`` therefore returns either ``None``
         or a list-of-empty-lists.
         """
         return self.special_points
@@ -1363,10 +1360,8 @@ class ChebyshevApproximation:
         maximum magnitudes of the last two coefficients. One of the two is
         zero for an even or odd function. The constant term is not counted:
 
-        .. math::
-
-            \\hat{E} = \\sum_{d=1}^{D}
-                \\max_{\\text{slices along } d} \\max(|c_{n_d - 2}|, |c_{n_d - 1}|)
+        $$\\hat{E} = \\sum_{d=1}^{D}
+        \\max_{\\text{slices along } d} \\max(|c_{n_d - 2}|, |c_{n_d - 1}|)$$
 
         This adapts the ex ante error estimation from Ruiz & Zeron (2021),
         Section 3.4, which uses only the last coefficient.
@@ -1422,7 +1417,7 @@ class ChebyshevApproximation:
 
         This is the *target* precision specified at construction time, not
         the achieved error after build. For the post-build achieved error
-        estimate, use :meth:`error_estimate`.
+        estimate, use ``error_estimate()``.
 
         Returns
         -------
@@ -1435,7 +1430,7 @@ class ChebyshevApproximation:
     def get_num_evaluation_points(self) -> int:
         """Return the number of points where ``f`` was (or will be) evaluated.
 
-        For a fixed-grid construction this is ``prod(n_nodes)``.
+        This is ``prod(n_nodes)``. Automatic node counts are known only after ``build()``.
 
         Returns
         -------
@@ -1446,6 +1441,8 @@ class ChebyshevApproximation:
 
     def get_evaluation_points(self) -> np.ndarray:
         """Return the grid of points where ``f`` was (or will be) evaluated.
+
+        Automatic node counts are known only after ``build()``.
 
         Returns
         -------
@@ -1465,10 +1462,10 @@ class ChebyshevApproximation:
 
         Note
         ----
-        Like :meth:`save` / :meth:`load`, the source ``function`` callable is
+        Like ``save()`` / ``load()``, the source ``function`` callable is
         not duplicated -- the clone has ``function = None``. All evaluation,
         algebra, serialization, and v0.16 surface methods continue to work;
-        only :meth:`build` (which requires a function) does not.
+        only ``build()`` (which requires a function) does not.
 
         Returns
         -------
@@ -1488,7 +1485,8 @@ class ChebyshevApproximation:
         target_error : float | None
             If provided, draws a horizontal dashed line at this level.
         max_n : int
-            Largest N to try in the doubling sweep.
+            Largest N to try. N starts at 4 and doubles. Each step builds a full
+            grid of ``N ** num_dimensions`` points, so this suits one or two inputs.
         ax : matplotlib.axes.Axes | None
             Pre-existing axes to plot into. Creates a new figure if None.
 
@@ -1510,7 +1508,9 @@ class ChebyshevApproximation:
                 "(this object has function=None — built via from_values, algebra, or load)"
             )
 
-        ns = list(range(4, max_n + 1, 2))
+        ns = [4]
+        while 2 * ns[-1] <= max_n:
+            ns.append(2 * ns[-1])
         errors = []
         for n in ns:
             cheb = ChebyshevApproximation(
@@ -1612,7 +1612,7 @@ class ChebyshevApproximation:
 
         The original function is **not** saved — only the numerical data
         needed for evaluation. The saved file can be loaded with
-        :meth:`load` without access to the original function.
+        ``load()`` without access to the original function.
 
         Parameters
         ----------
@@ -1735,7 +1735,7 @@ class ChebyshevApproximation:
         """Generate Chebyshev nodes without evaluating any function.
 
         Use this to obtain the grid points, evaluate your function externally
-        (e.g. on an HPC cluster), then pass the results to :meth:`from_values`.
+        (e.g. on an HPC cluster), then pass the results to ``from_values()``.
 
         Parameters
         ----------
@@ -1861,7 +1861,7 @@ class ChebyshevApproximation:
             ``tuple(n_nodes)``.  Entry ``tensor_values[i0, i1, ...]``
             corresponds to the function evaluated at
             ``(nodes[0][i0], nodes[1][i1], ...)``, where ``nodes`` are the
-            arrays returned by :meth:`nodes`.
+            arrays returned by ``nodes()``.
         num_dimensions : int
             Number of dimensions.
         domain : list of (float, float)

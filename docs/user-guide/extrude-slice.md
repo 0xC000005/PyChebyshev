@@ -136,8 +136,8 @@ $\sum_j v \cdot \ell_j(x^*) = v \cdot 1 = v$.
 import math
 from pychebyshev import ChebyshevApproximation
 
-def f(x, _): return math.sin(x[0]) + x[1]
-def g(x, _): return math.cos(x[0]) * x[1]
+def f(x, _): return math.sin(x[0] / 20) + x[1]
+def g(x, _): return math.cos(x[0] / 20) * x[1]
 
 # Trade A depends on (spot, rate)
 trade_a = ChebyshevApproximation(f, 2, [[80, 120], [0.01, 0.08]], [11, 11])
@@ -163,7 +163,7 @@ price = portfolio.vectorized_eval([100.0, 0.05, 0.25], [0, 0, 0])
 | `ChebyshevApproximation` | Yes | Yes |
 | `ChebyshevSpline` | Yes | Yes |
 | `ChebyshevSlider` | Yes | Yes |
-| `ChebyshevTT` | No | No |
+| `ChebyshevTT` | Yes | Yes |
 
 ## Extrude API
 
@@ -191,7 +191,7 @@ result = cheb.extrude(params)
 
 !!! example "Multi-extrude: 1D to 3D"
     ```python
-    cheb_1d = ChebyshevApproximation(f, 1, [[-1, 1]], [15])
+    cheb_1d = ChebyshevApproximation(lambda x, _: math.sin(x[0]), 1, [[-1, 1]], [15])
     cheb_1d.build()
 
     # Add two dimensions at once
@@ -326,8 +326,6 @@ When slicing a slider, two cases arise:
 
 ## Limitations
 
-- **No `ChebyshevTT` support** -- extrusion and slicing for Tensor Train
-  interpolants are not currently implemented.
 - **Operand must be built** -- `build()` must have been called before
   calling `extrude()` or `slice()`.
 - **No cross-type operations** -- you cannot extrude a `ChebyshevSpline`
@@ -339,7 +337,7 @@ When slicing a slider, two cases arise:
 
 - Berrut, J.-P. & Trefethen, L. N. (2004). "Barycentric Lagrange Interpolation."
   *SIAM Review* 46(3):501--517.
-- Ruiz, G. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
+- Ruiz, I. & Zeron, M. (2021). *Machine Learning for Risk Calculations.*
   Wiley Finance. Section 24.2.1.
 - Trefethen, L. N. (2013). *Approximation Theory and Approximation Practice.*
   SIAM. Chapter 8.

@@ -58,7 +58,9 @@ For a $d$-dimensional function, PyChebyshev uses **dimensional decomposition**:
 2. Contract one dimension at a time using barycentric interpolation
 3. Each contraction reduces dimensionality by 1 (5D → 4D → ... → scalar)
 
-This avoids the curse of dimensionality in the evaluation step — query cost scales linearly with the number of dimensions.
+The first step reads the whole tensor, so the cost of a query grows as $n^d$, like the grid.
+BLAS keeps it fast up to about five dimensions. Beyond that, see
+[Tensor Train](tensor-train.md) or the [Sliding Technique](sliding.md).
 
 ## Analytical Derivatives
 

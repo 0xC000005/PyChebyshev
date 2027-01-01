@@ -9,22 +9,37 @@ Every PyChebyshev workflow follows three steps:
 3. **Query** at arbitrary points
 
 ```python
+import math
 from pychebyshev import ChebyshevApproximation
 
-cheb = ChebyshevApproximation(func, num_dimensions, domain, n_nodes)
+def normal_cdf(x):
+    return 0.5 * math.erfc(-x / math.sqrt(2))
+
+def black_scholes_call(x, _):
+    S, K, T, sigma, r = x
+    d1 = (math.log(S / K) + (r + 0.5 * sigma**2) * T) / (sigma * math.sqrt(T))
+    d2 = d1 - sigma * math.sqrt(T)
+    return S * normal_cdf(d1) - K * math.exp(-r * T) * normal_cdf(d2)
+
+cheb = ChebyshevApproximation(
+    black_scholes_call, 5,
+    domain=[[80, 120], [90, 110], [0.25, 1.0], [0.15, 0.35], [0.01, 0.08]],
+    n_nodes=[11, 11, 11, 11, 11],
+)
 cheb.build()
-result = cheb.vectorized_eval(point, derivative_order)
+result = cheb.vectorized_eval([100, 100, 1.0, 0.25, 0.05], [0, 0, 0, 0, 0])
 ```
 
 ## Evaluation Methods
 
-PyChebyshev provides several evaluation methods with different speed/safety tradeoffs:
+| Method | Speed | Use when |
+|--------|-------|----------|
+| `eval()` | Slowest | Testing and debugging |
+| `vectorized_eval()` | Fastest | **Default choice** |
+| `vectorized_eval_multi()` | Fastest for several outputs | Price and Greeks at the same point |
 
-| Method | Speed | Safety | Use When |
-|--------|-------|--------|----------|
-| `eval()` | Slowest | Full validation | Testing and debugging |
-| `vectorized_eval()` | Fastest | Full validation | **Default choice** |
-| `vectorized_eval_multi()` | Fastest (multi) | Full validation | Price + Greeks at same point |
+No method checks that a point lies inside the domain. A point outside is extrapolated, and the
+result can be far off.
 
 Simultaneous evaluations of a built fit are safe: each call uses its own temporary arrays.
 

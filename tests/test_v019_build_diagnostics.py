@@ -240,6 +240,7 @@ class TestPlotConvergence:
         cheb = ChebyshevApproximation(_t6_f_sin, 1, [[-1, 1]], [8])
         cheb.build(verbose=False)
         ax = cheb.plot_convergence(target_error=1e-6, max_n=20)
+        assert list(ax.lines[0].get_xdata()) == [4, 8, 16]
         assert ax is not None
 
     def test_requires_function(self, matplotlib_or_skip):

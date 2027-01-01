@@ -103,7 +103,7 @@ def _write_u32_array(f: BinaryIO, arr) -> None:
 
     Raises TypeError if the array's dtype is not uint32 — silent dtype
     coercion would mask call-site bugs (e.g. an int64 array of node
-    counts being truncated). Same policy as :func:`_write_f64_array`.
+    counts being truncated). Same policy as ``_write_f64_array()``.
     """
     a = np.asarray(arr)
     if a.dtype != np.uint32:
