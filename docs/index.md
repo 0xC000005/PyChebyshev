@@ -1,66 +1,73 @@
+---
+title: Fast copies of slow pricing functions
+description: PyChebyshev replaces a slow, smooth Python function of several inputs with a polynomial, and gives you its values and Greeks in microseconds.
+---
+
 # PyChebyshev
 
-These pages describe the development version. The
-[changelog](https://github.com/0xC000005/PyChebyshev/blob/main/CHANGELOG.md) lists what the latest release
-does not have yet.
+**Replace a slow pricing function with a fast copy, and get its Greeks too.**
 
-**Fast multi-dimensional Chebyshev tensor interpolation with analytical derivatives.**
-
-PyChebyshev builds a Chebyshev interpolant of any smooth function in up to N dimensions, then evaluates it and its derivatives in microseconds using vectorized NumPy operations. Four classes cover different use cases:
-
-- **[`ChebyshevApproximation`](user-guide/usage.md)** — full tensor interpolation with analytical derivatives (up to ~5 dimensions)
-- **[`ChebyshevSpline`](user-guide/spline.md)** — piecewise Chebyshev interpolation with knots at known singularities (kinks, discontinuities)
-- **[`ChebyshevTT`](user-guide/tensor-train.md)** — Tensor Train format via TT-Cross for 5+ dimensions
-- **[`ChebyshevSlider`](user-guide/sliding.md)** — additive decomposition for separable high-dimensional functions
-
-## Key Features
-
-- **Spectral accuracy** — exponential error decay as node count increases
-- **Chebyshev Splines** — piecewise interpolation at kinks restores spectral convergence for non-smooth functions
-- **Arithmetic operators** — combine interpolants via `+`, `-`, `*`, `/` for portfolio-level proxies
-- **Extrusion & slicing** — add or fix dimensions to combine interpolants across different risk-factor sets
-- **Pre-computed values** — generate nodes first, evaluate externally, load values later (`nodes()` + `from_values()`)
-- **Integration, rootfinding & optimization** — spectral calculus directly on interpolants, no re-evaluation needed
-- **Analytical derivatives** — via spectral differentiation matrices (no finite differences)
-- **Tensor Train** — TT-Cross builds from O(d·n·r²) evaluations instead of O(n^d)
-- **Fast evaluation** — ~0.065 ms per query (price), ~0.29 ms for price + 5 Greeks
-- **Save & load** — persist built interpolants to disk; rebuild-free deployment
-- **Pure Python** — NumPy + SciPy only, no compiled extensions needed
-
-## Quick Example
-
-```python
-import math
-from pychebyshev import ChebyshevApproximation
-
-# Define any smooth function
-def my_func(x):
-    return math.sin(x[0]) * math.exp(-x[1])
-
-# Build interpolant
-cheb = ChebyshevApproximation(
-    my_func,
-    domain=[[-1, 1], [0, 2]],
-    n_nodes=[15, 15],
-).build()
-
-# Evaluate
-value = cheb.eval([0.5, 1.0])
-
-# First derivative with respect to x[0]
-dfdx = cheb.eval([0.5, 1.0], [1, 0])
-```
-
-## Installation
-
-PyChebyshev requires **Python 3.11 or newer**.
+PyChebyshev calls your function at a few hundred chosen points and fits a polynomial through them.
+After that, values, derivatives, integrals and roots come from the polynomial, and your function is
+not called again. It needs only NumPy and SciPy.
 
 ```bash
 pip install pychebyshev
 ```
 
-<!-- No optional dependencies needed — all evaluation uses BLAS via NumPy -->
+## What you gain
 
-## Performance
+Take a one-year knock-out call that is checked against its barrier every day. It has no closed-form
+price. The direct method below steps back through 252 days.
 
-For 200 points in the 5D Black-Scholes benchmark, the dense PyChebyshev interpolant had a maximum relative price error of 0.0467%. See [Benchmarks](benchmarks.md) for the sampling procedure, timings, Greek errors and separate Tensor Train results.
+| | Direct | PyChebyshev |
+|---|---:|---:|
+| One price | 7 ms | 0.011 ms |
+| Each price in a large batch | 7 ms | 0.0007 ms |
+| Cost up front | none | 495 prices, about 3 s |
+| Largest price error | | 0.00002 |
+| Largest Delta error | | 0.0002 |
+| Largest Gamma error | | 0.0005 |
+
+```python
+--8<-- "examples/quick_start.py"
+```
+
+```text
+10.3053  0.6889  0.0077
+```
+
+The second argument of `eval_multi` says how many times to differentiate in each input.
+
+The errors are the largest over 200 random points and a grid that includes the edges of the domain,
+against the direct price and its finite differences. Delta and Gamma are worst at the edges, so build
+on a slightly wider domain than you will query. The times are from one thread of an Intel Core i7-12700K.
+
+## Is it right for your problem?
+
+It pays off when **all three** are true:
+
+- **The function is slow,** even when it is written well. If a formula gives the answer, use the formula.
+- **You need more values than the build costs.** The example breaks even after about 500 prices.
+- **The function is smooth,** or you know where its kinks are. Monte Carlo prices are noisy, so use the
+  same random numbers at every grid point.
+
+## Choose a model
+
+| Your function | Use |
+|---|---|
+| Smooth, and the full grid is affordable (7 inputs with 11 nodes each is already 19 million values) | [`ChebyshevApproximation`](getting-started.md) |
+| Has a kink or jump at a known place, such as a strike | [`ChebyshevSpline`](user-guide/spline.md) |
+| Many inputs, in groups that barely affect each other | [`ChebyshevSlider`](user-guide/sliding.md) |
+| Many inputs that do affect each other | [`ChebyshevTT`](user-guide/tensor-train.md) |
+
+## Next
+
+- [Get started](getting-started.md): build, evaluate and save a model.
+- [Check the accuracy](user-guide/error-estimation.md) before you use the numbers.
+- [Compute Greeks](user-guide/greeks.md), [add trades into one model](user-guide/algebra.md) or
+  [load prices computed in another system](user-guide/from-values.md).
+
+These pages describe the development version. The
+[changelog](https://github.com/0xC000005/PyChebyshev/blob/main/CHANGELOG.md) lists what the latest release
+does not have yet.

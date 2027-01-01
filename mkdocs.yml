@@ -1,5 +1,5 @@
 site_name: PyChebyshev
-site_description: Fast multi-dimensional Chebyshev tensor interpolation with analytical derivatives
+site_description: Replace slow Python functions with fast Chebyshev polynomials, and get their derivatives too
 site_url: https://0xc000005.github.io/PyChebyshev/
 repo_url: https://github.com/0xC000005/PyChebyshev
 repo_name: PyChebyshev
@@ -24,6 +24,8 @@ markdown_extensions:
       generic: true
   - pymdownx.highlight:
       anchor_linenums: true
+  - pymdownx.snippets:
+      check_paths: true
   - pymdownx.superfences
   - admonition
   - pymdownx.details

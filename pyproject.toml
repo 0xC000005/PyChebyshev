@@ -5,20 +5,24 @@ build-backend = "hatchling.build"
 [project]
 name = "pychebyshev"
 dynamic = ["version"]
-description = "Fast multi-dimensional Chebyshev tensor interpolation with analytical derivatives"
+description = "Replace slow functions of several inputs with fast Chebyshev polynomials, and get their derivatives, integrals and roots"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.11"
 authors = [{name = "Max Zhang"}]
 keywords = [
     "chebyshev",
+    "greeks",
     "interpolation",
     "numerical-methods",
     "option-pricing",
-    "spectral-methods",
+    "quantitative-finance",
+    "surrogate-model",
+    "tensor-train",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
+    "Intended Audience :: Financial and Insurance Industry",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
@@ -41,6 +45,8 @@ viz = ["matplotlib>=3.5", "tqdm>=4.60"]
 Homepage = "https://github.com/0xC000005/PyChebyshev"
 Documentation = "https://0xC000005.github.io/PyChebyshev"
 Repository = "https://github.com/0xC000005/PyChebyshev"
+Changelog = "https://github.com/0xC000005/PyChebyshev/blob/main/CHANGELOG.md"
+Issues = "https://github.com/0xC000005/PyChebyshev/issues"
 
 [tool.hatch.version]
 path = "src/pychebyshev/_version.py"
