@@ -2126,7 +2126,8 @@ class ChebyshevApproximation:
         ----------
         dims : int, list of int, or None
             Dimensions to integrate out.  If ``None``, integrates over
-            **all** dimensions and returns a scalar.
+            **all** dimensions and returns a scalar.  A repeated
+            dimension counts once.
         bounds : tuple, list of tuple/None, or None
             Sub-interval bounds for integration.  ``None`` (default)
             integrates over the full domain of each dimension.  A single
@@ -2145,8 +2146,8 @@ class ChebyshevApproximation:
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If any dimension index is out of range or duplicated, or if
-            bounds are outside the domain.
+            If any dimension index is out of range, or if bounds are
+            outside the domain.
 
         References
         ----------
