@@ -263,15 +263,13 @@ class ChebyshevSpline:
         self.n_nodes = n_nodes
         if knots is None:
             knots = [[] for _ in range(num_dimensions)]
-        self.knots, intervals = _own_knots(self.domain, knots)
+        # _intervals[d] = [(lo, k1), (k1, k2), ..., (kn, hi)]
+        self.knots, self._intervals = _own_knots(self.domain, knots)
         self.max_derivative_order = max_derivative_order
         self.additional_data = additional_data
         self._derivative_id_registry: dict[tuple[int, ...], int] = {}
         self._derivative_id_to_orders: list[tuple[int, ...]] = []
         self.descriptor: str = ""
-
-        # _intervals[d] = [(lo, k1), (k1, k2), ..., (kn, hi)]
-        self._intervals = intervals
 
         # Shape: per-dimension piece counts
         self._shape = tuple(len(intervals) for intervals in self._intervals)
