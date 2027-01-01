@@ -632,6 +632,7 @@ class ChebyshevSpline:
         """
         if not self._built:
             raise RuntimeError("Call build() before eval_multi().")
+        derivative_orders = list(derivative_orders)
         for do in derivative_orders:
             self._check_knot_boundary(point, do)
         _, piece = self._find_piece(point)

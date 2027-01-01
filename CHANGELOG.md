@@ -46,6 +46,8 @@ with the original function and re-save before relying on those results.
   using finite differences. Rounding error could previously swamp high-order
   mixed derivatives, and points near the domain edge were shifted inward.
   Negative orders and entries of the wrong length now raise `ValueError`.
+- `ChebyshevSpline.eval_multi()` returned an empty list when derivative orders
+  came from a generator. It now returns every requested result.
 - Saves serialize the model once in memory before opening the destination.
   Serialization errors leave existing files intact. A failed or interrupted
   write can leave a partial file.
