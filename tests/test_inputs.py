@@ -273,3 +273,10 @@ def test_slider_survives_a_function_that_changes_its_point():
     slider = make("slider", [[-1, 1]] * 2, [6, 6], f, pivot_point=[0.3, 0.2])
     assert slider.pivot_point == [0.3, 0.2]
     assert slider.eval([0.5, 0.5], [0, 0]) == pytest.approx(1.5, abs=1e-14)
+
+
+def test_an_unbuilt_slider_cannot_be_scaled():
+    slider = ChebyshevSlider(bilinear, 2, [[0, 1], [0, 1]], [3, 3], [[0], [1]], [0, 0])
+    for scale in (lambda s: 2 * s, lambda s: s / 2, lambda s: -s):
+        with pytest.raises(RuntimeError, match="build"):
+            scale(slider)

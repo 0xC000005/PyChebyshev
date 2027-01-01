@@ -1286,6 +1286,8 @@ class ChebyshevSlider:
         from pychebyshev._algebra import _is_scalar
         if not _is_scalar(scalar):
             return NotImplemented
+        if not self._built:
+            raise RuntimeError("Call build() before scaling a slider.")
         s = float(scalar)
         slides = [
             ChebyshevApproximation._from_grid(sl, sl.tensor_values * s)

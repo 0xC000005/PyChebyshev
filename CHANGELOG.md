@@ -87,6 +87,8 @@ with the original function and re-save before relying on those results.
 
 ### Fixed
 
+- Scaling or negating a `ChebyshevSlider` that is not built raises `RuntimeError`. The result
+  claimed to be built but could not be evaluated.
 - `ChebyshevSlider` no longer gives wrong values when the function changes the point it is
   given. The pivot itself could move.
 - `ChebyshevTT.get_evaluation_points()` lists points in the same order as `to_dense()` after
