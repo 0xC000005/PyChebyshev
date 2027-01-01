@@ -32,7 +32,13 @@ from scipy.fft import dct, idct
 
 from pychebyshev._algebra import _same_domain
 from pychebyshev._progress import _maybe_progress
-from pychebyshev.barycentric import _own_grid, _tail_start
+from pychebyshev.barycentric import (
+    _check_orders,
+    _check_point,
+    _check_points,
+    _own_grid,
+    _tail_start,
+)
 
 # ======================================================================
 # Module-level helpers
@@ -1836,8 +1842,11 @@ class ChebyshevTT:
         ------
         RuntimeError
             If ``build()`` has not been called.
+        ValueError
+            If the point is outside the domain.
         """
         self._check_built()
+        point = _check_point(point, self._user_frame_domain())
 
         # Remap user coordinates to internal TT storage order when a non-identity
         # dim_order was set by with_auto_order().  Identity order is a no-op.
@@ -1870,7 +1879,7 @@ class ChebyshevTT:
             Query coordinates in **storage frame** — i.e., already
             permuted by ``self._dim_order`` if non-canonical.
         derivative_order_storage : list of int
-            Derivative orders in **storage frame**, each 0, 1 or 2.
+            Derivative orders in **storage frame**.
 
         Returns
         -------
@@ -1880,8 +1889,6 @@ class ChebyshevTT:
         result = np.ones((1, 1))
         for d in range(self.num_dimensions):
             order = derivative_order_storage[d]
-            if order > 2:
-                raise ValueError(f"Derivative order {order} not supported (use 1 or 2)")
             # Map point_storage[d] from [a, b] to [-1, 1]
             a, b = self.domain[d]
             scaled = 2.0 * (point_storage[d] - a) / (b - a) - 1.0
@@ -1927,10 +1934,12 @@ class ChebyshevTT:
         ------
         RuntimeError
             If ``build()`` has not been called.
+        ValueError
+            If any point is outside the domain.
         """
         self._check_built()
 
-        points = np.asarray(points)
+        points = _check_points(points, self._user_frame_domain())
         # Remap columns from user's original dim order to internal storage order.
         canonical = list(range(self.num_dimensions))
         if self._dim_order != canonical:
@@ -1969,8 +1978,7 @@ class ChebyshevTT:
             Evaluation point in the full n-dimensional space.
         derivative_orders : list of list of int
             Each inner list specifies derivative order per dimension.
-            Supports 0 (value), 1 (first derivative), and 2 (second
-            derivative).
+            Orders run from 0 (value) to ``max_derivative_order``.
 
         Returns
         -------
@@ -1982,17 +1990,12 @@ class ChebyshevTT:
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If a derivative-order entry has the wrong length, or an order is
-            negative or greater than 2.
+            If an order is not an integer from 0 to ``max_derivative_order``,
+            or if the point is outside the domain.
         """
         self._check_built()
-        derivative_orders = [list(orders) for orders in derivative_orders]
-        for orders in derivative_orders:
-            if len(orders) != self.num_dimensions:
-                raise ValueError(
-                    f"derivative_orders entry length {len(orders)} does not "
-                    f"match num_dimensions={self.num_dimensions}"
-                )
+        derivative_orders = [_check_orders(order, self) for order in derivative_orders]
+        point = _check_point(point, self._user_frame_domain())
 
         # Structural fix (issue #19): permute user-frame coords ONCE into
         # storage frame, then call ``_eval_storage_frame()`` for each

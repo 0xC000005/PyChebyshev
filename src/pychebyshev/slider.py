@@ -23,7 +23,13 @@ from collections.abc import Callable
 import numpy as np
 
 from pychebyshev._progress import _maybe_progress
-from pychebyshev.barycentric import ChebyshevApproximation, _own_grid, _validate_length
+from pychebyshev.barycentric import (
+    ChebyshevApproximation,
+    _check_orders,
+    _check_point,
+    _own_grid,
+    _validate_length,
+)
 
 
 class ChebyshevSlider:
@@ -195,22 +201,7 @@ class ChebyshevSlider:
 
     def get_derivative_id(self, derivative_order: list[int]) -> int:
         """Register a derivative-orders tuple and return a stable session-local int."""
-        if len(derivative_order) != self.num_dimensions:
-            raise ValueError(
-                f"derivative_order length {len(derivative_order)} does not "
-                f"match num_dimensions {self.num_dimensions}"
-            )
-        for d, o in enumerate(derivative_order):
-            if not isinstance(o, (int, np.integer)):
-                raise ValueError(
-                    f"derivative_order[{d}] must be int, got {type(o).__name__}"
-                )
-            if o < 0 or o > self.max_derivative_order:
-                raise ValueError(
-                    f"derivative_order[{d}]={o} out of range "
-                    f"[0, {self.max_derivative_order}]"
-                )
-        key = tuple(int(o) for o in derivative_order)
+        key = tuple(_check_orders(derivative_order, self))
         if key in self._derivative_id_registry:
             return self._derivative_id_registry[key]
         new_id = len(self._derivative_id_to_orders)
@@ -237,7 +228,7 @@ class ChebyshevSlider:
                     f"register via get_derivative_id() first"
                 )
             return list(self._derivative_id_to_orders[derivative_id])
-        return derivative_order
+        return _check_orders(derivative_order, self)
 
     def eval(
         self,
@@ -268,6 +259,14 @@ class ChebyshevSlider:
         -------
         float
             Approximated function value or derivative.
+
+        Raises
+        ------
+        RuntimeError
+            If ``build()`` has not been called.
+        ValueError
+            If an order is not an integer from 0 to ``max_derivative_order``,
+            or if the point is outside the domain.
         """
         if not self._built:
             raise RuntimeError("Call build() before eval().")
@@ -275,7 +274,10 @@ class ChebyshevSlider:
         derivative_order = self._resolve_derivative_args(
             derivative_order, derivative_id
         )
+        return self._evaluate(_check_point(point, self.domain), derivative_order)
 
+    def _evaluate(self, point, derivative_order):
+        """Evaluate at a point that has already been checked."""
         is_derivative = any(d > 0 for d in derivative_order)
 
         if is_derivative:
@@ -297,18 +299,14 @@ class ChebyshevSlider:
             group = self.partition[slide_idx]
             sub_point = [point[d] for d in group]
             sub_deriv = [derivative_order[d] for d in group]
-            return self.slides[slide_idx].vectorized_eval(
-                sub_point, sub_deriv
-            )
+            return self.slides[slide_idx]._evaluate(sub_point, [sub_deriv])[0]
         else:
             # Eq 7.5: f(x) ≈ v + Σ [s_i(x_i) - v]
             result = self.pivot_value
             for slide_idx, group in enumerate(self.partition):
                 sub_point = [point[d] for d in group]
                 sub_deriv = [derivative_order[d] for d in group]
-                slide_val = self.slides[slide_idx].vectorized_eval(
-                    sub_point, sub_deriv
-                )
+                slide_val = self.slides[slide_idx]._evaluate(sub_point, [sub_deriv])[0]
                 result += slide_val - self.pivot_value
             return result
 
@@ -328,8 +326,20 @@ class ChebyshevSlider:
         -------
         list of float
             Results for each derivative order.
+
+        Raises
+        ------
+        RuntimeError
+            If ``build()`` has not been called.
+        ValueError
+            If an order is not an integer from 0 to ``max_derivative_order``,
+            or if the point is outside the domain.
         """
-        return [self.eval(point, do) for do in derivative_orders]
+        if not self._built:
+            raise RuntimeError("Call build() before eval_multi().")
+        orders = [_check_orders(order, self) for order in derivative_orders]
+        point = _check_point(point, self.domain)
+        return [self._evaluate(point, order) for order in orders]
 
     # ------------------------------------------------------------------
     # Error estimation

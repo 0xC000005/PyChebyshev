@@ -867,7 +867,7 @@ class TestCrossFeature:
             from pychebyshev import ChebyshevApproximation
             loaded = ChebyshevApproximation.load(path)
             assert np.array_equal(loaded.tensor_values, cheb_bs_5d.tensor_values)
-            pt = [100.0, 0.05, 1.0, 0.2, 100.0]
+            pt = [100.0, 100.0, 1.0, 0.2, 0.05]
             assert abs(cheb_bs_5d.eval(pt, [0]*5) - loaded.eval(pt, [0]*5)) < 1e-10
 
     def test_n_nodes_minimum_round_trips(self, tmp_path):

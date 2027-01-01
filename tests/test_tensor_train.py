@@ -356,7 +356,7 @@ class TestCoverageGaps:
     def test_derivative_order_3_raises(self, tt_sin_3d):
         """Derivative order > 2 should raise ValueError."""
         pt = [0.5, 0.3, 0.1]
-        with pytest.raises(ValueError, match="not supported"):
+        with pytest.raises(ValueError, match="out of range"):
             tt_sin_3d.eval_multi(pt, [[3, 0, 0]])
 
     def test_load_wrong_type_raises(self, tmp_path):

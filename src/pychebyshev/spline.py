@@ -29,6 +29,9 @@ from pychebyshev._extrude_slice import _make_nodes_for_dim
 from pychebyshev._progress import _maybe_progress
 from pychebyshev.barycentric import (
     ChebyshevApproximation,
+    _check_orders,
+    _check_point,
+    _check_points,
     _interpolation_basis,
     _own_grid,
     _validate_counts,
@@ -522,22 +525,7 @@ class ChebyshevSpline:
         int
             Stable session-local identifier for this derivative order.
         """
-        if len(derivative_order) != self.num_dimensions:
-            raise ValueError(
-                f"derivative_order length {len(derivative_order)} does not "
-                f"match num_dimensions {self.num_dimensions}"
-            )
-        for d, o in enumerate(derivative_order):
-            if not isinstance(o, (int, np.integer)):
-                raise ValueError(
-                    f"derivative_order[{d}] must be int, got {type(o).__name__}"
-                )
-            if o < 0 or o > self.max_derivative_order:
-                raise ValueError(
-                    f"derivative_order[{d}]={o} out of range "
-                    f"[0, {self.max_derivative_order}]"
-                )
-        key = tuple(int(o) for o in derivative_order)
+        key = tuple(_check_orders(derivative_order, self))
         if key in self._derivative_id_registry:
             return self._derivative_id_registry[key]
         new_id = len(self._derivative_id_to_orders)
@@ -575,7 +563,7 @@ class ChebyshevSpline:
                     f"register via get_derivative_id() first"
                 )
             return list(self._derivative_id_to_orders[derivative_id])
-        return derivative_order
+        return _check_orders(derivative_order, self)
 
     def _check_knot_boundary(
         self, point: list[float], derivative_order: list[int]
@@ -619,9 +607,7 @@ class ChebyshevSpline:
     ) -> float:
         """Evaluate the spline approximation at a point.
 
-        Routes the query to the piece whose sub-domain contains ``point``
-        and delegates to its
-        ``ChebyshevApproximation.vectorized_eval()``.
+        Routes the query to the piece whose sub-domain contains ``point``.
 
         Parameters
         ----------
@@ -644,26 +630,27 @@ class ChebyshevSpline:
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If the point is at a knot and a non-zero derivative is requested.
+            If the point is at a knot and a non-zero derivative is requested,
+            if an order is not an integer from 0 to ``max_derivative_order``,
+            or if the point is outside the domain.
         KeyError
             If ``derivative_id`` is not registered.
         """
         if not self._built:
             raise RuntimeError("Call build() before eval().")
         derivative_order = self._resolve_derivative_args(derivative_order, derivative_id)
+        point = _check_point(point, self.domain)
         self._check_knot_boundary(point, derivative_order)
         _, piece = self._find_piece(point)
-        return piece.vectorized_eval(point, derivative_order)
+        return piece._evaluate(point, [derivative_order])[0]
 
     def eval_multi(
         self, point: list[float], derivative_orders: list[list[int]]
     ) -> list[float]:
         """Evaluate multiple derivative orders at one point, sharing weights.
 
-        Routes to a single piece and delegates to its
-        ``ChebyshevApproximation.vectorized_eval_multi()`` so that
-        barycentric weight computation is shared across all requested
-        derivative orders.
+        Routes to a single piece, so barycentric weight computation is
+        shared across all requested derivative orders.
 
         Parameters
         ----------
@@ -682,15 +669,18 @@ class ChebyshevSpline:
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If the point is at a knot and a non-zero derivative is requested.
+            If the point is at a knot and a non-zero derivative is requested,
+            if an order is not an integer from 0 to ``max_derivative_order``,
+            or if the point is outside the domain.
         """
         if not self._built:
             raise RuntimeError("Call build() before eval_multi().")
-        derivative_orders = list(derivative_orders)
+        derivative_orders = [_check_orders(order, self) for order in derivative_orders]
+        point = _check_point(point, self.domain)
         for do in derivative_orders:
             self._check_knot_boundary(point, do)
         _, piece = self._find_piece(point)
-        return piece.vectorized_eval_multi(point, derivative_orders)
+        return piece._evaluate(point, derivative_orders)
 
     def eval_batch(
         self,
@@ -702,8 +692,7 @@ class ChebyshevSpline:
         """Evaluate at multiple points, grouping by piece for efficiency.
 
         Vectorises the piece-routing step using ``np.searchsorted`` and
-        evaluates each piece's batch via
-        ``ChebyshevApproximation.vectorized_eval_batch()``.
+        evaluates the points of each piece together.
 
         Parameters
         ----------
@@ -725,13 +714,16 @@ class ChebyshevSpline:
         ------
         RuntimeError
             If ``build()`` has not been called.
+        ValueError
+            If an order is not an integer from 0 to ``max_derivative_order``,
+            or if any point is outside the domain.
         KeyError
             If ``derivative_id`` is not registered.
         """
         if not self._built:
             raise RuntimeError("Call build() before eval_batch().")
         derivative_order = self._resolve_derivative_args(derivative_order, derivative_id)
-        points = np.asarray(points, dtype=float)
+        points = _check_points(points, self.domain)
         N = points.shape[0]
         results = np.empty(N)
 
@@ -755,7 +747,7 @@ class ChebyshevSpline:
         for piece_idx in np.unique(flat_indices):
             mask = flat_indices == piece_idx
             piece = self._pieces[piece_idx]
-            results[mask] = piece.vectorized_eval_batch(
+            results[mask] = piece._evaluate_batch(
                 points[mask], derivative_order
             )
 

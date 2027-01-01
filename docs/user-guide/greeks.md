@@ -71,8 +71,8 @@ spectral differentiation, see Trefethen (2013), *Approximation Theory and Approx
 Practice*, SIAM, Chapter 11.
 
 !!! note "Tensor Train derivatives"
-    `ChebyshevTT` differentiates the Chebyshev basis analytically, up to order 2
-    per dimension, without forming the full tensor. Accuracy depends on the node
+    `ChebyshevTT` differentiates the Chebyshev basis analytically, up to
+    `max_derivative_order` per dimension, without forming the full tensor. Accuracy depends on the node
     counts and rank error. See
     [Tensor Train: Derivatives](tensor-train.md#derivatives).
 

@@ -594,7 +594,7 @@ class TestDerivativeIdValidation:
     ])
     def test_get_derivative_id_wrong_length_raises(self, builder, wrong_length):
         obj = builder()
-        with pytest.raises(ValueError, match="does not match num_dimensions"):
+        with pytest.raises(ValueError, match="num_dimensions="):
             obj.get_derivative_id(wrong_length)
 
     @pytest.mark.parametrize("builder,bad_orders", [

@@ -240,7 +240,7 @@ def _roots_1d(values: np.ndarray, domain: tuple) -> np.ndarray:
 
     # Map from [-1, 1] to [a, b]
     a, b = domain
-    physical = 0.5 * (a + b) + 0.5 * (b - a) * np.array(real_roots)
+    physical = np.clip(0.5 * (a + b) + 0.5 * (b - a) * np.array(real_roots), a, b)
 
     # Sort and deduplicate (tolerance for near-identical roots)
     physical = np.sort(physical)

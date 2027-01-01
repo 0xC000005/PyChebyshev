@@ -143,3 +143,90 @@ def test_values_can_be_set_without_deferring_the_build():
     model.set_original_function_values((points[:, 0] * points[:, 1]).reshape(3, 4))
     assert model.vectorized_eval([0.5, 1.5], [0, 0]) == pytest.approx(0.75, abs=1e-14)
     assert model.vectorized_eval([0.5, 1.5], [1, 0]) == pytest.approx(1.5, abs=1e-14)
+
+
+def evaluators(model):
+    """Every evaluation method as ``call(point, order) -> float``."""
+    if isinstance(model, ChebyshevTT):
+        return [lambda p, o: model.eval_multi(p, [o])[0]]
+    single = [lambda p, o: model.eval(p, o)]
+    if isinstance(model, ChebyshevApproximation):
+        return [
+            *single,
+            lambda p, o: model.vectorized_eval(p, o),
+            lambda p, o: model.vectorized_eval_multi(p, [o])[0],
+            lambda p, o: model.vectorized_eval_batch([p], o)[0],
+        ]
+    single.append(lambda p, o: model.eval_multi(p, [o])[0])
+    if isinstance(model, ChebyshevSpline):
+        single.append(lambda p, o: model.eval_batch([p], o)[0])
+    return single
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_evaluation_rejects_invalid_orders(kind):
+    model = make(kind, [[0, 1], [0, 1]], [3, 3])
+    for call in evaluators(model):
+        for order in ([-1, 0], [3, 0], [1.0, 0], [0], [0, 0, 1]):
+            with pytest.raises(ValueError, match="derivative_order"):
+                call([0.2, 0.5], order)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_evaluation_rejects_points_outside_the_domain(kind):
+    model = make(kind, [[0, 1], [0, 2]], [3, 3])
+    calls = [lambda p, call=call: call(p, [0, 0]) for call in evaluators(model)]
+    if kind == "tt":
+        calls += [model.eval, lambda p: model.eval_batch([p])[0]]
+    for call in calls:
+        assert call([0, 2]) == pytest.approx(4.0, abs=1e-14)
+        assert call([1, 0]) == pytest.approx(1.0, abs=1e-14)
+        for point in ([1.5, 0], [0, np.nextafter(0, -1)], [np.nan, 0], [0, np.inf], [0], [0, 0, 0]):
+            with pytest.raises(ValueError, match="point"):
+                call(point)
+
+
+def test_batch_evaluation_names_the_first_bad_point_and_accepts_none():
+    model = make("dense", [[0, 1], [0, 2]], [3, 3])
+    with pytest.raises(ValueError, match=r"points\[1, 1\]=3.0 is outside domain \[0.0, 2.0\]"):
+        model.vectorized_eval_batch([[0, 1], [0, 3], [5, 0]], [0, 0])
+    assert model.vectorized_eval_batch(np.empty((0, 2)), [0, 0]).shape == (0,)
+
+
+def test_reordered_tensor_train_checks_the_callers_axes():
+    tt = make("tt", [[0, 1], [5, 9]], [3, 4]).reorder([1, 0])
+    for call in (tt.eval, lambda p: tt.eval_multi(p, [[0, 0]])[0], lambda p: tt.eval_batch([p])[0]):
+        assert call([0.5, 8]) == pytest.approx(16.5, abs=1e-13)
+        with pytest.raises(ValueError, match=r"0.*=8.0 is outside domain \[0"):
+            call([8, 0.5])
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_evaluation_supports_every_order_up_to_the_maximum(kind):
+    def quartic(x, _):
+        return x[0] ** 4 + x[1]
+
+    model = make(kind, [[0, 2], [0, 1]], [5, 3], quartic, max_derivative_order=4)
+    for call in evaluators(model):
+        assert call([1.5, 0.5], [3, 0]) == pytest.approx(36.0, abs=1e-9)
+        assert call([1.5, 0.5], [4, 0]) == pytest.approx(24.0, abs=1e-9)
+
+
+def test_raising_the_maximum_order_of_a_loaded_spline_takes_effect(tmp_path):
+    def cubic(x, _):
+        return x[0] ** 3 + x[1]
+
+    make("spline", [[0, 1], [0, 1]], [4, 3], cubic).save(tmp_path / "s.pcb", format="binary")
+    spline = ChebyshevSpline.load(tmp_path / "s.pcb")
+    spline.max_derivative_order = 3
+    assert spline.eval([0.2, 0.5], [3, 0]) == pytest.approx(6.0, abs=1e-10)
+
+
+def test_roots_and_extrema_at_the_edge_stay_in_the_domain():
+    lo, hi = -0.3, 0.1
+    assert 0.5 * (lo + hi) + 0.5 * (hi - lo) > hi  # The mapping alone rounds past the edge.
+    model = ChebyshevApproximation(lambda x, _: x[0] - hi, 1, [[lo, hi]], [2])
+    model.build(verbose=False)
+    (root,) = model.roots()
+    assert root == hi
+    assert model.eval([root], [0]) == pytest.approx(0.0, abs=1e-15)

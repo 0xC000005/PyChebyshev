@@ -246,15 +246,15 @@ class TestFromValuesApprox:
         def f(x, _): return math.sin(x[0])
         a, b = _build_both_ways_approx(f, 1, [[-1, 1]], [15])
         points = [[0.1], [0.5], [0.9]]
-        ra = a.vectorized_eval_multi(points, [[0]])
-        rb = b.vectorized_eval_multi(points, [[0]])
+        ra = a.vectorized_eval_batch(points, [0])
+        rb = b.vectorized_eval_batch(points, [0])
         np.testing.assert_array_equal(ra, rb)
 
     def test_multi_eval(self):
         def f(x, _): return math.sin(x[0])
         a, b = _build_both_ways_approx(f, 1, [[-1, 1]], [15])
-        ra = a.vectorized_eval_multi([[0.5]], [[0], [1]])
-        rb = b.vectorized_eval_multi([[0.5]], [[0], [1]])
+        ra = a.vectorized_eval_multi([0.5], [[0], [1]])
+        rb = b.vectorized_eval_multi([0.5], [[0], [1]])
         np.testing.assert_array_equal(ra, rb)
 
     def test_end_to_end_workflow(self):

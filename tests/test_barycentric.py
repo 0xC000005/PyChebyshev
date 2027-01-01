@@ -436,17 +436,6 @@ class TestCoverageGaps:
         with pytest.raises(TypeError, match="ChebyshevApproximation"):
             ChebyshevApproximation.load(path)
 
-    def test_derivative_order_3_raises(self):
-        """barycentric_derivative_analytical with order>2 should raise."""
-        from pychebyshev.barycentric import barycentric_derivative_analytical
-
-        nodes = np.array([0.0, 1.0])
-        values = np.array([0.0, 1.0])
-        weights = np.array([1.0, -1.0])
-        diff_matrix = np.array([[0.0, 1.0], [-1.0, 0.0]])
-        with pytest.raises(ValueError, match="not supported"):
-            barycentric_derivative_analytical(0.5, nodes, values, weights, diff_matrix, order=3)
-
     def test_high_dim_str_truncation(self):
         """__str__() for 7D+ should truncate nodes and domain display."""
         def f(x, _):

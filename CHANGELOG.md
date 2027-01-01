@@ -23,6 +23,13 @@ with the original function and re-save before relying on those results.
 
 - **Compatibility change.** All constructors reject reversed, empty, infinite
   or NaN domain bounds with `ValueError`, and so do `from_values()` and `nodes()`.
+- **Breaking change.** Every evaluation method raises `ValueError` for a point that is outside
+  the domain, not finite or of the wrong length. Such points used to be extrapolated.
+- **Breaking change.** Every evaluation method raises `ValueError` for a derivative order that is
+  not an integer from 0 to `max_derivative_order`. Negative orders used to return the function
+  value. To use orders above 2, pass a larger `max_derivative_order` to the constructor.
+- `ChebyshevApproximation.eval()` is now the same as `vectorized_eval()`. It is much faster and
+  supports orders above 2. So does `ChebyshevTT.eval_multi()`.
 - **Breaking change.** All constructors raise `ValueError` when the domain, node counts,
   knots or pivot do not have one entry per dimension, and when a knot is repeated.
 - **Compatibility change.** Arithmetic and TT inner products now use the same
@@ -67,6 +74,7 @@ with the original function and re-save before relying on those results.
 
 ### Removed
 
+- `pychebyshev.barycentric.barycentric_derivative_analytical()`. Use `eval()`.
 - `ChebyshevTT.build(method='als')` and `ChebyshevTT.run_completion()`. Both needed the full
   grid. Use `method='svd'`, which is much faster there and about as accurate, or rebuild with a
   larger `max_rank`.
@@ -83,6 +91,7 @@ with the original function and re-save before relying on those results.
   lists after construction used to change the results.
 - `ChebyshevApproximation.set_original_function_values()` works on a model made without
   `defer_build=True`. It used to leave a model that could not be evaluated or built.
+- `roots()`, `minimize()` and `maximize()` never return a location just outside the domain.
 - A slider built with a tuple partition can be combined with one built with lists.
 - `from_values()` and `nodes()` accept `Domain` and `Ns` on every class that has them.
 - Corrected claims in the guides: dense evaluation cost, convergence at kinks, tuning

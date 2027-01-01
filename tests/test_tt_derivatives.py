@@ -81,5 +81,5 @@ def test_narrow_domain_derivative_stays_finite():
 @pytest.mark.parametrize("order", [[0], [0, 0, 0], [0, 0, 1]])
 def test_wrong_order_length_is_rejected(order):
     tt = fit(lambda p, _: p[0] + p[1], [[-1, 1], [-1, 1]], [3, 3])
-    with pytest.raises(ValueError, match="length"):
+    with pytest.raises(ValueError, match="num_dimensions=2"):
         tt.eval_multi([0.2, 0.5], [order])

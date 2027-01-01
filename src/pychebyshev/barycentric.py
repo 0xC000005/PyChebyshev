@@ -143,46 +143,6 @@ def _interpolation_basis(x, nodes, weights=None):
     return None, _normalized_weights(diff, weights, distance)
 
 
-def barycentric_derivative_analytical(x: float, nodes: np.ndarray, values: np.ndarray,
-                                      weights: np.ndarray, diff_matrix: np.ndarray,
-                                      order: int = 1) -> float:
-    """Compute analytical derivative using the differentiation matrix.
-
-    Parameters
-    ----------
-    x : float
-        Evaluation point.
-    nodes : ndarray
-        Interpolation nodes.
-    values : ndarray
-        Function values at nodes.
-    weights : ndarray
-        Barycentric weights.
-    diff_matrix : ndarray
-        Spectral differentiation matrix.
-    order : int, optional
-        Derivative order (1 or 2). Default is 1.
-
-    Returns
-    -------
-    float
-        Derivative value at x.
-
-    Raises
-    ------
-    ValueError
-        If order is not 1 or 2.
-    """
-    if order == 1:
-        deriv_values = diff_matrix @ values
-        return barycentric_interpolate(x, nodes, deriv_values, weights)
-    elif order == 2:
-        deriv_values = diff_matrix @ (diff_matrix @ values)
-        return barycentric_interpolate(x, nodes, deriv_values, weights)
-    else:
-        raise ValueError(f"Derivative order {order} not supported (use 1 or 2)")
-
-
 # Chebfun's sampleTest points -0.357998918959666 and 0.036785641195074 on [0, 1].
 _PROBES = (0.321000540520167, 0.518392820597537)
 
@@ -234,6 +194,42 @@ def _own_grid(num_dimensions, domain, n_nodes):
 def _validate_length(name, values, num_dimensions):
     if len(values) != num_dimensions:
         raise ValueError(f"{name} has {len(values)} entries but num_dimensions={num_dimensions}")
+
+
+def _check_orders(orders, model):
+    """Return the derivative orders as a list of int, or raise ValueError."""
+    orders, max_order = list(orders), model.max_derivative_order
+    _validate_length("derivative_order", orders, model.num_dimensions)
+    for d, order in enumerate(orders):
+        if not isinstance(order, (int, np.integer)):
+            raise ValueError(f"derivative_order[{d}] must be int, got {type(order).__name__}")
+        if not 0 <= order <= max_order:
+            raise ValueError(f"derivative_order[{d}]={order} out of range [0, {max_order}]")
+        orders[d] = int(order)
+    return orders
+
+
+def _check_point(point, domain):
+    """Return the point as a list of float. Raise ValueError unless it is in the domain."""
+    point = [float(x) for x in point]
+    _validate_length("point", point, len(domain))
+    for d, (x, (lo, hi)) in enumerate(zip(point, domain, strict=True)):
+        if not lo <= x <= hi:
+            raise ValueError(f"point[{d}]={x} is outside domain [{lo}, {hi}]")
+    return point
+
+
+def _check_points(points, domain):
+    """Return the rows as a float array. Raise ValueError unless all are in the domain."""
+    points = np.asarray(points, dtype=float)
+    if points.ndim != 2 or points.shape[1] != len(domain):
+        raise ValueError(f"points must have shape (N, {len(domain)}), got {points.shape}")
+    lo, hi = np.array(domain, dtype=float).T
+    inside = (lo <= points) & (points <= hi)
+    if not inside.all():
+        i, d = np.argwhere(~inside)[0]
+        raise ValueError(f"points[{i}, {d}]={points[i, d]} is outside domain [{lo[d]}, {hi[d]}]")
+    return points
 
 
 def _validate_counts(counts):
@@ -648,11 +644,11 @@ class ChebyshevApproximation:
         from pychebyshev._parallel import _evaluate_in_parallel
 
         errors = [0.0] * self.num_dimensions
-        orders = [0] * self.num_dimensions
+        orders = [[0] * self.num_dimensions]
         worst, sampled, calls = -1.0, None, 0
 
         def residual(point, expected):
-            diff = abs(float(expected) - self.vectorized_eval(point, orders))
+            diff = abs(float(expected) - self._evaluate(point, orders)[0])
             if not np.isfinite(diff):
                 raise ValueError("Non-finite residual during adaptive validation")
             return diff
@@ -871,15 +867,15 @@ class ChebyshevApproximation:
         *,
         derivative_id: int | None = None,
     ) -> float:
-        """Evaluate using dimensional decomposition with barycentric interpolation.
+        """Evaluate at one point. Same as ``vectorized_eval()``.
 
         Parameters
         ----------
         point : list of float
-            Query point, one coordinate per dimension.
+            Query point inside the domain, one coordinate per dimension.
         derivative_order : list of int, optional
-            Derivative order per dimension (0 = function value, 1 = first
-            derivative, 2 = second derivative). Provide exactly one of
+            Derivative order per dimension, from 0 (function value) to
+            ``max_derivative_order``. Provide exactly one of
             ``derivative_order`` or ``derivative_id``.
         derivative_id : int, optional
             Stable session-local id returned by ``get_derivative_id()``.
@@ -896,45 +892,12 @@ class ChebyshevApproximation:
             If ``build()`` has not been called.
         ValueError
             If both or neither of ``derivative_order`` / ``derivative_id``
-            are provided.
+            are provided, if an order is not an integer from 0 to
+            ``max_derivative_order``, or if the point is outside the domain.
         KeyError
             If ``derivative_id`` is unknown (not yet registered).
         """
-        derivative_order = self._resolve_derivative_args(
-            derivative_order, derivative_id
-        )
-        if self.tensor_values is None:
-            raise RuntimeError("Call build() first")
-
-        current = self.tensor_values
-
-        for d in range(self.num_dimensions - 1, -1, -1):
-            x = point[d]
-            deriv = derivative_order[d]
-            nodes = self.nodes[d]
-            weights = self.weights[d]
-            diff_matrix = self.diff_matrices[d]
-
-            if d == 0:
-                if deriv == 0:
-                    return barycentric_interpolate(x, nodes, current, weights)
-                else:
-                    return barycentric_derivative_analytical(
-                        x, nodes, current, weights, diff_matrix, deriv
-                    )
-            else:
-                shape = current.shape[:d]
-                new = np.zeros(shape)
-                for idx in np.ndindex(*shape):
-                    slice_idx = idx + (slice(None),) + (0,) * (len(current.shape) - d - 1)
-                    values_1d = current[slice_idx]
-                    if deriv == 0:
-                        new[idx] = barycentric_interpolate(x, nodes, values_1d, weights)
-                    else:
-                        new[idx] = barycentric_derivative_analytical(
-                            x, nodes, values_1d, weights, diff_matrix, deriv
-                        )
-                current = new
+        return self.vectorized_eval(point, derivative_order, derivative_id=derivative_id)
 
     @staticmethod
     def _matmul_last_axis(current: np.ndarray, rhs: np.ndarray) -> np.ndarray:
@@ -959,8 +922,7 @@ class ChebyshevApproximation:
     ) -> float:
         """Fully vectorized evaluation using NumPy matrix operations.
 
-        Replaces the Python loop with BLAS matrix-vector products.
-        For 5-D with 11 nodes: 5 BLAS calls instead of 16,105 Python iterations.
+        Contracts one dimension at a time with a BLAS matrix-vector product.
 
         Parameters
         ----------
@@ -984,7 +946,8 @@ class ChebyshevApproximation:
             If ``build()`` has not been called.
         ValueError
             If both or neither of ``derivative_order`` / ``derivative_id``
-            are provided.
+            are provided, if an order is not an integer from 0 to
+            ``max_derivative_order``, or if the point is outside the domain.
         KeyError
             If ``derivative_id`` is unknown (not yet registered).
         """
@@ -994,22 +957,7 @@ class ChebyshevApproximation:
         if self.tensor_values is None:
             raise RuntimeError("Call build() first")
 
-        current = self.tensor_values
-        _matmul = self._matmul_last_axis
-
-        for d in range(self.num_dimensions - 1, -1, -1):
-            x = point[d]
-            deriv = derivative_order[d]
-
-            if deriv > 0:
-                D_T = self.diff_matrices[d].T
-                for _ in range(deriv):
-                    current = _matmul(current, D_T)
-
-            idx, basis = _interpolation_basis(x, self.nodes[d], self.weights[d])
-            current = current[..., idx] if idx is not None else _matmul(current, basis)
-
-        return float(current)
+        return self._evaluate(_check_point(point, self.domain), [derivative_order])[0]
 
     def _apply_derivative_passes(
         self, tensor: np.ndarray, derivative_order: list[int] | None
@@ -1024,7 +972,7 @@ class ChebyshevApproximation:
 
         This helper is designed for use in ``vectorized_eval_batch()``, where
         the derivative passes are hoisted outside the per-point loop.
-        ``vectorized_eval()`` inlines the same logic per-dimension as it
+        ``_evaluate()`` inlines the same logic per-dimension as it
         reduces axes incrementally and does not call this helper.
 
         Parameters
@@ -1076,6 +1024,14 @@ class ChebyshevApproximation:
         -------
         ndarray
             Results of shape (N,).
+
+        Raises
+        ------
+        RuntimeError
+            If ``build()`` has not been called.
+        ValueError
+            If an order is not an integer from 0 to ``max_derivative_order``,
+            or if any point is outside the domain.
         """
         derivative_order = self._resolve_derivative_args(
             derivative_order, derivative_id
@@ -1083,6 +1039,10 @@ class ChebyshevApproximation:
         if self.tensor_values is None:
             raise RuntimeError("Call build() first")
 
+        return self._evaluate_batch(_check_points(points, self.domain), derivative_order)
+
+    def _evaluate_batch(self, points, derivative_order):
+        """Evaluate at points that have already been checked."""
         # Hoist: apply all derivative-matrix matmuls once — they are
         # point-independent (depend only on the grid, not on query coords).
         # Delegates to _apply_derivative_passes which operates on the full
@@ -1131,10 +1091,18 @@ class ChebyshevApproximation:
         ------
         RuntimeError
             If ``build()`` has not been called.
+        ValueError
+            If an order is not an integer from 0 to ``max_derivative_order``,
+            or if the point is outside the domain.
         """
         if self.tensor_values is None:
             raise RuntimeError("Call build() first")
 
+        orders = [_check_orders(order, self) for order in derivative_orders]
+        return self._evaluate(_check_point(point, self.domain), orders)
+
+    def _evaluate(self, point, derivative_orders):
+        """Evaluate several derivatives at a point that has already been checked."""
         dim_info = [
             _interpolation_basis(point[d], self.nodes[d], self.weights[d])
             for d in range(self.num_dimensions)
@@ -1240,22 +1208,7 @@ class ChebyshevApproximation:
             If ``derivative_order`` has the wrong length, or any entry is
             negative, or any entry exceeds ``max_derivative_order``.
         """
-        if len(derivative_order) != self.num_dimensions:
-            raise ValueError(
-                f"derivative_order length {len(derivative_order)} does not "
-                f"match num_dimensions {self.num_dimensions}"
-            )
-        for d, o in enumerate(derivative_order):
-            if not isinstance(o, (int, np.integer)):
-                raise ValueError(
-                    f"derivative_order[{d}] must be int, got {type(o).__name__}"
-                )
-            if o < 0 or o > self.max_derivative_order:
-                raise ValueError(
-                    f"derivative_order[{d}]={o} out of range "
-                    f"[0, {self.max_derivative_order}]"
-                )
-        key = tuple(int(o) for o in derivative_order)
+        key = tuple(_check_orders(derivative_order, self))
         if key in self._derivative_id_registry:
             return self._derivative_id_registry[key]
         new_id = len(self._derivative_id_to_orders)
@@ -1287,7 +1240,7 @@ class ChebyshevApproximation:
                     f"register via get_derivative_id() first"
                 )
             return list(self._derivative_id_to_orders[derivative_id])
-        return derivative_order
+        return _check_orders(derivative_order, self)
 
     # ------------------------------------------------------------------
     # Error estimation

@@ -472,7 +472,7 @@ repository root.
 | **Dimensions** | $\leq 5$ (practical) | $5+$ | Any (with caveats) |
 | **Build cost** | $O(n^d)$ evaluations | $O(d \cdot n \cdot r^2)$ evaluations | $\sum_i O(n_{g_i}^{|G_i|})$ evaluations |
 | **Eval cost** | $O(n^d)$ via BLAS | $O(d \cdot n \cdot r^2)$ via einsum | $\sum_i O(n_{g_i}^{|G_i|})$, one small grid per slide |
-| **Derivatives** | Analytical (spectral) | Analytical, up to order 2 per dimension | Analytical (per-slide) |
+| **Derivatives** | Analytical (spectral) | Analytical, up to `max_derivative_order` per dimension | Analytical (per-slide) |
 | **Accuracy** | Spectral convergence | Rank-dependent | Depends on separability |
 | **Best for** | Low-$d$, high-accuracy Greeks | Moderate-$d$, general functions | High-$d$, separable functions |
 
@@ -499,7 +499,6 @@ price = tt_loaded.eval([100, 100, 1.0, 0.25, 0.05])
 
 ## Limitations
 
-- **Derivatives stop at order 2.** Each dimension supports orders 0, 1 and 2.
 - **Error estimates are approximate.** The `error_estimate()` method captures
   error from too few nodes but not rank error. Check held-out points.
 - **Convergence depends on function structure.** TT-Cross works best for functions
