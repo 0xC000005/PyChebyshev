@@ -88,7 +88,7 @@ class TestIntegrateApprox:
         assert isinstance(result, ChebyshevApproximation)
         assert result.num_dimensions == 1
         for y in [-0.7, 0.0, 0.3, 0.9]:
-            val = result.vectorized_eval([y], [0])
+            val = result.eval([y], [0])
             expected = 2.0 * math.cos(y)
             assert abs(val - expected) < 1e-8, f"At y={y}: {val} vs {expected}"
 
@@ -103,7 +103,7 @@ class TestIntegrateApprox:
         assert isinstance(result, ChebyshevApproximation)
         assert result.num_dimensions == 1
         for x in [-0.7, 0.0, 0.3, 0.9]:
-            val = result.vectorized_eval([x], [0])
+            val = result.eval([x], [0])
             expected = 2.0 * math.sin(x) + 2.0 * math.sin(1.0)
             assert abs(val - expected) < 1e-8, f"At x={x}: {val} vs {expected}"
 
@@ -666,7 +666,7 @@ class TestSubIntervalIntegrateApprox:
         assert isinstance(result, ChebyshevApproximation)
         assert result.num_dimensions == 1
         for y in [-0.5, 0.0, 0.7]:
-            val = result.vectorized_eval([y], [0])
+            val = result.eval([y], [0])
             expected = 1.0 / 3.0 + math.cos(y)
             assert abs(val - expected) < 1e-8, f"At y={y}: {val} vs {expected}"
 

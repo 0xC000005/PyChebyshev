@@ -308,7 +308,6 @@ def test_derivative_orders_accept_a_generator(kind):
     }
     fit = kind(lambda p: p[0] ** 2 + p[1], [[-1, 1]] * 2, [4, 4], **opts.get(kind, {}))
     fit.build(verbose=False)
-    evaluate = getattr(fit, "eval_multi", None) or fit.vectorized_eval_multi
     orders = ([0, 0], [1, 0], [2, 0])
-    actual = evaluate([0.5, 0.25], (order for order in orders))
+    actual = fit.eval_multi([0.5, 0.25], (order for order in orders))
     assert actual == pytest.approx([0.5, 1, 2])

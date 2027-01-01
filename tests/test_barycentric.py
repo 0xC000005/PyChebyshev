@@ -34,12 +34,6 @@ class TestSimple3D:
         approx = cheb_sin_3d.eval(p, [0, 1, 0])
         assert abs(approx - exact) < 1e-4
 
-    def test_vectorized_matches_eval(self, cheb_sin_3d):
-        p = [0.1, 0.3, 1.7]
-        v1 = cheb_sin_3d.eval(p, [0, 0, 0])
-        v2 = cheb_sin_3d.vectorized_eval(p, [0, 0, 0])
-        assert abs(v1 - v2) < 1e-12
-
 
 # ---------------------------------------------------------------------------
 # 3D Black-Scholes tests
@@ -114,36 +108,30 @@ class TestBlackScholes5D:
 # ---------------------------------------------------------------------------
 
 class TestEvalMethods:
-    def test_vectorized_matches_eval(self, cheb_bs_5d):
-        p = [100, 100, 1.0, 0.25, 0.05]
-        v1 = cheb_bs_5d.eval(p, [0, 0, 0, 0, 0])
-        v2 = cheb_bs_5d.vectorized_eval(p, [0, 0, 0, 0, 0])
-        assert abs(v1 - v2) < 1e-12
-
     def test_multi_matches_single(self, cheb_bs_5d):
         p = [100, 100, 1.0, 0.25, 0.05]
         derivs = [[0,0,0,0,0], [1,0,0,0,0], [2,0,0,0,0], [0,0,0,1,0], [0,0,0,0,1]]
-        multi = cheb_bs_5d.vectorized_eval_multi(p, derivs)
-        singles = [cheb_bs_5d.vectorized_eval(p, d) for d in derivs]
+        multi = cheb_bs_5d.eval_multi(p, derivs)
+        singles = [cheb_bs_5d.eval(p, d) for d in derivs]
         for m, s in zip(multi, singles):
             assert abs(m - s) < 1e-12
 
-    def test_vectorized_eval_batch(self, cheb_bs_5d):
+    def test_eval_batch(self, cheb_bs_5d):
         points = np.array([
             [100, 100, 1.0, 0.25, 0.05],
             [110, 100, 1.0, 0.25, 0.05],
         ])
-        results = cheb_bs_5d.vectorized_eval_batch(points, [0, 0, 0, 0, 0])
+        results = cheb_bs_5d.eval_batch(points, [0, 0, 0, 0, 0])
         assert results.shape == (2,)
         for i in range(2):
-            single = cheb_bs_5d.vectorized_eval(points[i].tolist(), [0, 0, 0, 0, 0])
+            single = cheb_bs_5d.eval(points[i].tolist(), [0, 0, 0, 0, 0])
             assert abs(results[i] - single) < 1e-12
 
     def test_node_coincidence(self, cheb_bs_5d):
         """Evaluation at exact Chebyshev nodes should not crash."""
         p = [cheb_bs_5d.nodes[d][5] for d in range(5)]
         v1 = cheb_bs_5d.eval(p, [0, 0, 0, 0, 0])
-        v2 = cheb_bs_5d.vectorized_eval(p, [0, 0, 0, 0, 0])
+        v2 = cheb_bs_5d.eval_batch([p], [0, 0, 0, 0, 0])[0]
         assert abs(v1 - v2) < 1e-12
 
     def test_build_required(self):
@@ -151,7 +139,7 @@ class TestEvalMethods:
             return x[0]
         cheb = ChebyshevApproximation(f, [[0, 1]], [5])
         with pytest.raises(RuntimeError, match="build"):
-            cheb.vectorized_eval([0.5], [0])
+            cheb.eval([0.5], [0])
 
 
 # ---------------------------------------------------------------------------
@@ -175,8 +163,8 @@ class TestSerialization:
         loaded = ChebyshevApproximation.load(path)
 
         for pt in self.TEST_POINTS:
-            orig = cheb_sin_3d.vectorized_eval(pt, [0, 0, 0])
-            rest = loaded.vectorized_eval(pt, [0, 0, 0])
+            orig = cheb_sin_3d.eval(pt, [0, 0, 0])
+            rest = loaded.eval(pt, [0, 0, 0])
             np.testing.assert_allclose(rest, orig, atol=0, rtol=0)
 
     def test_function_is_none_after_load(self, cheb_sin_3d, tmp_path):
@@ -226,8 +214,8 @@ class TestSerialization:
         cheb_sin_3d.save(path)
         loaded = ChebyshevApproximation.load(path)
         pt = [0.1, 0.3, 1.7]
-        orig = cheb_sin_3d.vectorized_eval(pt, [0, 0, 0])
-        rest = loaded.vectorized_eval(pt, [0, 0, 0])
+        orig = cheb_sin_3d.eval(pt, [0, 0, 0])
+        rest = loaded.eval(pt, [0, 0, 0])
         np.testing.assert_allclose(rest, orig, atol=0, rtol=0)
 
 
@@ -313,7 +301,7 @@ class TestErrorEstimation:
         max_err = 0.0
         for x in test_x:
             exact = math.sin(x)
-            approx = cheb.vectorized_eval([x], [0])
+            approx = cheb.eval([x], [0])
             max_err = max(max_err, abs(exact - approx))
 
         assert estimate > 0.01 * max_err, (
@@ -407,14 +395,14 @@ class TestCoverageGaps:
         with pytest.raises(RuntimeError, match="build"):
             cheb.eval([0.5], [0])
 
-    def test_vectorized_eval_multi_before_build_raises(self):
-        """vectorized_eval_multi() before build() should raise RuntimeError."""
+    def test_eval_multi_before_build_raises(self):
+        """eval_multi() before build() should raise RuntimeError."""
         def f(x):
             return x[0]
 
         cheb = ChebyshevApproximation(f, [[-1, 1]], [5])
         with pytest.raises(RuntimeError, match="build"):
-            cheb.vectorized_eval_multi([0.5], [[0]])
+            cheb.eval_multi([0.5], [[0]])
 
     def test_get_derivative_id_returns_int(self, cheb_sin_3d):
         """get_derivative_id() returns a stable int per orders tuple."""
@@ -475,7 +463,7 @@ class TestErrorEstimatePerDim:
 
 
 class TestVectorizedEvalBatchDerivativeHoist:
-    """v0.21.1: vectorized_eval_batch should produce identical results
+    """v0.21.1: eval_batch should produce identical results
     before and after the derivative-matrix hoist. Non-regression tests."""
 
     def test_batch_eval_value_only(self):
@@ -484,9 +472,9 @@ class TestVectorizedEvalBatchDerivativeHoist:
         cheb = ChebyshevApproximation(f, [(-1, 1)], [10])
         cheb.build(verbose=False)
         points = np.array([[-0.7], [-0.3], [0.0], [0.4], [0.8]])
-        batch = cheb.vectorized_eval_batch(points, derivative_order=[0])
+        batch = cheb.eval_batch(points, derivative_order=[0])
         per_point = np.array([
-            cheb.vectorized_eval([float(p[0])], derivative_order=[0])
+            cheb.eval([float(p[0])], derivative_order=[0])
             for p in points
         ])
         np.testing.assert_array_almost_equal(batch, per_point, decimal=12)
@@ -497,9 +485,9 @@ class TestVectorizedEvalBatchDerivativeHoist:
         cheb = ChebyshevApproximation(f, [(-1, 1)], [10])
         cheb.build(verbose=False)
         points = np.array([[-0.7], [-0.3], [0.0], [0.4], [0.8]])
-        batch = cheb.vectorized_eval_batch(points, derivative_order=[1])
+        batch = cheb.eval_batch(points, derivative_order=[1])
         per_point = np.array([
-            cheb.vectorized_eval([float(p[0])], derivative_order=[1])
+            cheb.eval([float(p[0])], derivative_order=[1])
             for p in points
         ])
         np.testing.assert_array_almost_equal(batch, per_point, decimal=12)
@@ -515,16 +503,16 @@ class TestVectorizedEvalBatchDerivativeHoist:
         points = rng.uniform([-1, 0, 5], [1, 2, 6], (7000, 3))
         points[::3, 0] = cheb.nodes[0][7]
         points[::5, 2] = cheb.nodes[2][0]
-        batch = cheb.vectorized_eval_batch(points, order)
+        batch = cheb.eval_batch(points, order)
         picked = [*range(15), *range(6900, 7000)]
-        single = np.array([cheb.vectorized_eval(points[i], order) for i in picked])
+        single = np.array([cheb.eval(points[i], order) for i in picked])
         scale = np.abs(batch).max()
         np.testing.assert_allclose(batch[picked], single, rtol=0, atol=1e-14 * scale)
         on_grid = np.array(np.meshgrid(*cheb.nodes, indexing="ij")).reshape(3, -1).T
         assert np.array_equal(
-            cheb.vectorized_eval_batch(on_grid, [0, 0, 0]), cheb.tensor_values.ravel()
+            cheb.eval_batch(on_grid, [0, 0, 0]), cheb.tensor_values.ravel()
         )
-        assert cheb.vectorized_eval_batch(np.empty((0, 3)), order).shape == (0,)
+        assert cheb.eval_batch(np.empty((0, 3)), order).shape == (0,)
 
     def test_batch_eval_2d_with_derivative(self):
         """2D function, mixed derivative — batch matches per-point."""
@@ -532,9 +520,9 @@ class TestVectorizedEvalBatchDerivativeHoist:
         cheb = ChebyshevApproximation(f, [(-1, 1), (-1, 1)], [8, 8])
         cheb.build(verbose=False)
         points = np.array([[-0.5, 0.3], [0.2, -0.4], [0.7, 0.1]])
-        batch = cheb.vectorized_eval_batch(points, derivative_order=[1, 0])
+        batch = cheb.eval_batch(points, derivative_order=[1, 0])
         per_point = np.array([
-            cheb.vectorized_eval([float(p[0]), float(p[1])],
+            cheb.eval([float(p[0]), float(p[1])],
                                   derivative_order=[1, 0])
             for p in points
         ])

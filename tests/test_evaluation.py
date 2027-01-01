@@ -1,0 +1,144 @@
+"""The same evaluation methods on all four classes."""
+import itertools
+import math
+
+import numpy as np
+import pytest
+
+from pychebyshev import (
+    ChebyshevApproximation,
+    ChebyshevSlider,
+    ChebyshevSpline,
+    ChebyshevTT,
+)
+
+DOMAIN = [[-1, 1], [0, 3], [2, 2.5]]
+COUNTS = [9, 7, 5]
+KINDS = ["dense", "spline", "slider", "tt", "reordered"]
+
+
+def smooth(x):
+    return math.sin(x[0]) * x[1] + math.exp(-x[1]) + x[2] ** 2
+
+
+def make(kind, domain=DOMAIN, counts=COUNTS, function=smooth, max_derivative_order=2):
+    options = {"max_derivative_order": max_derivative_order}
+    if kind == "dense":
+        model = ChebyshevApproximation(function, domain, counts, **options)
+    elif kind == "spline":
+        knots = [[0.25], *[[] for _ in domain[1:]]]
+        model = ChebyshevSpline(function, domain, counts, knots, **options)
+    elif kind == "slider":
+        groups = [[d] for d in range(len(domain))]
+        if len(domain) == 3:
+            groups = [[2], [0, 1]]
+        model = ChebyshevSlider(
+            function, domain, counts, groups, [lo + 0.1 for lo, _ in domain], **options
+        )
+    else:
+        model = ChebyshevTT(function, domain, counts, **options)
+    model.build(verbose=False)
+    return model.reorder([2, 0, 1]) if kind == "reordered" else model
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_batches_match_single_points_for_every_order(kind):
+    model = make(kind)
+    lo, hi = np.transpose(DOMAIN)
+    points = np.random.default_rng(1).uniform(lo, hi, (7, 3))
+    for order in itertools.product(range(3), repeat=3):
+        batch = model.eval_batch(points, order)
+        assert batch.shape == (7,)
+        single = [model.eval(list(p), order) for p in points]
+        assert batch == pytest.approx(single, rel=1e-9, abs=1e-8), order
+        assert [model.eval_multi(p, [order])[0] for p in points] == single
+        id_ = model.get_derivative_id(order)
+        assert np.array_equal(model.eval_batch(points, derivative_id=id_), batch)
+
+
+def test_batch_derivatives_of_a_train_and_a_slider_are_exact():
+    def polynomial(x):
+        return x[0] ** 3 * x[1] + x[2] ** 2
+
+    points = np.array([[0.5, 1.0, 2.1], [-0.25, 2.0, 2.4]])
+    x, y, z = points.T
+    for kind in ("slider", "tt", "reordered"):
+        model = make(kind, function=polynomial)
+        for order, exact in [
+            (None, x**3 * y + z**2), ([1, 1, 0], 3 * x**2), ([2, 0, 0], 6 * x * y),
+            ([0, 0, 1], 2 * z), ([1, 0, 1], 0 * x),
+        ]:
+            assert model.eval_batch(points, order) == pytest.approx(exact, abs=1e-10)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_no_order_means_the_value(kind):
+    model, point = make(kind), [0.5, 1.0, 2.25]
+    value = model.eval(point)
+    assert type(value) is float
+    assert value == model.eval(point, [0, 0, 0])
+    assert np.array_equal(model.eval_batch([point]), model.eval_batch([point], [0, 0, 0]))
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_derivative_ids(kind):
+    model, point = make(kind), [0.5, 1.0, 2.25]
+    assert model.get_derivative_id([1, 0, 0]) == 0
+    assert model.get_derivative_id((0, 1, 0)) == 1
+    assert model.get_derivative_id([1, 0, 0]) == 0
+    assert model.eval(point, derivative_id=1) == model.eval(point, [0, 1, 0])
+    assert model.clone().get_derivative_id([0, 1, 0]) == 1
+    for id_ in (2, -1):
+        with pytest.raises(KeyError, match="unknown derivative_id"):
+            model.eval(point, derivative_id=id_)
+    with pytest.raises(ValueError, match="not both"):
+        model.eval_batch([point], [0, 0, 0], derivative_id=0)
+    assert (2 * model).get_derivative_id([0, 0, 2]) == 0
+
+
+@pytest.mark.parametrize("kind", KINDS[:4])
+def test_one_input_accepts_a_flat_batch(kind):
+    model = make(kind, [[-1, 1]], [12], lambda x: math.sin(x[0]))
+    x = np.linspace(-1, 1, 6)
+    for order in ([0], [1]):
+        flat = model.eval_batch(x, order)
+        assert flat.shape == (6,)
+        assert np.array_equal(flat, model.eval_batch(x[:, None], order))
+    assert model.eval_batch(list(x)) == pytest.approx(np.sin(x), abs=1e-9)
+    with pytest.raises(ValueError, match="points must have shape"):
+        make(kind).eval_batch([0.5, 1.0, 2.25])
+
+
+def test_reordered_train_reports_the_callers_grid():
+    model = make("tt")
+    moved = model.reorder([2, 0, 1])
+    assert moved.dim_order == [2, 0, 1]
+    assert (moved.domain, moved.n_nodes) == (DOMAIN, COUNTS)
+    left = moved.slice((1, 1.0))
+    assert (left.domain, left.n_nodes, left.dim_order) == ([[-1, 1], [2, 2.5]], [9, 5], [1, 0])
+    left = moved.integrate(dims=[0])
+    assert (left.domain, left.n_nodes, left.dim_order) == ([[0, 3], [2, 2.5]], [7, 5], [1, 0])
+    with pytest.raises(ValueError, match="reorder"):
+        _ = model + moved
+    with pytest.raises(ValueError, match="reorder"):
+        model.inner_product(moved)
+
+
+def test_reordered_train_slices_and_extrudes_several_dimensions():
+    model = make("tt")
+    moved = model.reorder([1, 2, 0])
+    line = moved.slice([(0, 0.5), (2, 2.25)])
+    assert (line.domain, line.n_nodes) == ([[0, 3]], [7])
+    assert line.eval([1.5]) == pytest.approx(model.eval([0.5, 1.5, 2.25]), abs=1e-10)
+
+    larger = moved.extrude([(4, (5, 6), 3), (0, (-9, -8), 4)])
+    assert larger.domain == [[-9, -8], *DOMAIN, [5, 6]]
+    assert larger.n_nodes == [4, *COUNTS, 3]
+    point = [0.5, 1.5, 2.25]
+    assert larger.eval([-8.5, *point, 5.5]) == pytest.approx(model.eval(point), abs=1e-10)
+    assert larger.eval([-8.5, *point, 5.5], [0, 0, 1, 0, 0]) == pytest.approx(
+        model.eval(point, [0, 1, 0]), abs=1e-8
+    )
+    back = larger.slice([(0, -8.5), (4, 5.5)])
+    assert (back.domain, back.n_nodes) == (DOMAIN, COUNTS)
+    assert np.abs(back.to_dense() - model.to_dense()).max() < 1e-10

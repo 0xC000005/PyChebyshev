@@ -53,63 +53,63 @@ class TestApproxArithmetic:
         c = algebra_cheb_f + algebra_cheb_g
         for p in TEST_POINTS_2D:
             exact = _f_2d(p) + _g_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"Add failed at {p}: {approx} vs {exact}"
 
     def test_add_derivative(self, algebra_cheb_f, algebra_cheb_g):
         c = algebra_cheb_f + algebra_cheb_g
         for p in TEST_POINTS_2D:
             exact = _df_dx0(p) + _dg_dx0(p)
-            approx = c.vectorized_eval(p, [1, 0])
+            approx = c.eval(p, [1, 0])
             assert abs(approx - exact) < 1e-8, f"Add deriv failed at {p}"
 
     def test_add_second_derivative(self, algebra_cheb_f, algebra_cheb_g):
         c = algebra_cheb_f + algebra_cheb_g
         for p in TEST_POINTS_2D:
             exact = _d2f_dx0(p) + _d2g_dx0(p)
-            approx = c.vectorized_eval(p, [2, 0])
+            approx = c.eval(p, [2, 0])
             assert abs(approx - exact) < 1e-6, f"Add 2nd deriv failed at {p}"
 
     def test_sub_values(self, algebra_cheb_f, algebra_cheb_g):
         c = algebra_cheb_f - algebra_cheb_g
         for p in TEST_POINTS_2D:
             exact = _f_2d(p) - _g_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"Sub failed at {p}"
 
     def test_sub_self_is_zero(self, algebra_cheb_f):
         c = algebra_cheb_f - algebra_cheb_f
         for p in TEST_POINTS_2D:
-            val = c.vectorized_eval(p, [0, 0])
+            val = c.eval(p, [0, 0])
             assert abs(val) < 1e-14, f"f-f not zero at {p}: {val}"
 
     def test_mul_scalar(self, algebra_cheb_f):
         c = 3.0 * algebra_cheb_f
         for p in TEST_POINTS_2D:
             exact = 3.0 * _f_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-9, f"Scalar mul failed at {p}"
 
     def test_rmul_scalar(self, algebra_cheb_f):
         c1 = 3.0 * algebra_cheb_f
         c2 = algebra_cheb_f * 3.0
         for p in TEST_POINTS_2D:
-            v1 = c1.vectorized_eval(p, [0, 0])
-            v2 = c2.vectorized_eval(p, [0, 0])
+            v1 = c1.eval(p, [0, 0])
+            v2 = c2.eval(p, [0, 0])
             assert abs(v1 - v2) < 1e-15, f"rmul != mul at {p}"
 
     def test_truediv_scalar(self, algebra_cheb_f):
         c = algebra_cheb_f / 2.0
         for p in TEST_POINTS_2D:
             exact = _f_2d(p) / 2.0
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"Div failed at {p}"
 
     def test_neg(self, algebra_cheb_f):
         c = -algebra_cheb_f
         for p in TEST_POINTS_2D:
             exact = -_f_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"Neg failed at {p}"
 
     def test_iadd(self, algebra_cheb_f, algebra_cheb_g):
@@ -118,7 +118,7 @@ class TestApproxArithmetic:
         c += algebra_cheb_g
         for p in TEST_POINTS_2D:
             exact = _f_2d(p) + _g_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"iadd failed at {p}"
 
     def test_isub(self, algebra_cheb_f, algebra_cheb_g):
@@ -126,7 +126,7 @@ class TestApproxArithmetic:
         c -= algebra_cheb_g
         for p in TEST_POINTS_2D:
             exact = _f_2d(p) - _g_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"isub failed at {p}"
 
     def test_imul(self, algebra_cheb_f):
@@ -134,7 +134,7 @@ class TestApproxArithmetic:
         c *= 2.0
         for p in TEST_POINTS_2D:
             exact = 2.0 * _f_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"imul failed at {p}"
 
     def test_itruediv(self, algebra_cheb_f):
@@ -142,7 +142,7 @@ class TestApproxArithmetic:
         c /= 2.0
         for p in TEST_POINTS_2D:
             exact = _f_2d(p) / 2.0
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10, f"itruediv failed at {p}"
 
     def test_result_function_is_none(self, algebra_cheb_f, algebra_cheb_g):
@@ -159,8 +159,8 @@ class TestApproxArithmetic:
             c.save(f.name)
             loaded = ChebyshevApproximation.load(f.name)
         for p in TEST_POINTS_2D[:2]:
-            v_orig = c.vectorized_eval(p, [0, 0])
-            v_loaded = loaded.vectorized_eval(p, [0, 0])
+            v_orig = c.eval(p, [0, 0])
+            v_loaded = loaded.eval(p, [0, 0])
             assert abs(v_orig - v_loaded) < 1e-15
 
 
@@ -170,25 +170,25 @@ class TestApproxBatchAndMulti:
     def test_batch_eval(self, algebra_cheb_f, algebra_cheb_g):
         c = algebra_cheb_f + algebra_cheb_g
         pts = np.array(TEST_POINTS_2D)
-        batch_vals = c.vectorized_eval_batch(pts, [0, 0])
+        batch_vals = c.eval_batch(pts, [0, 0])
         for i, p in enumerate(TEST_POINTS_2D):
-            single = c.vectorized_eval(p, [0, 0])
+            single = c.eval(p, [0, 0])
             assert abs(batch_vals[i] - single) < 1e-14
 
     def test_eval_multi(self, algebra_cheb_f, algebra_cheb_g):
         c = algebra_cheb_f + algebra_cheb_g
         p = [0.5, 0.3]
         derivs = [[0, 0], [1, 0], [0, 1]]
-        results = c.vectorized_eval_multi(p, derivs)
+        results = c.eval_multi(p, derivs)
         for i, d in enumerate(derivs):
-            single = c.vectorized_eval(p, d)
+            single = c.eval(p, d)
             assert abs(results[i] - single) < 1e-14
 
     def test_mul_scalar_batch(self, algebra_cheb_f):
         c = 3.0 * algebra_cheb_f
         pts = np.array(TEST_POINTS_2D)
-        batch_c = c.vectorized_eval_batch(pts, [0, 0])
-        batch_f = algebra_cheb_f.vectorized_eval_batch(pts, [0, 0])
+        batch_c = c.eval_batch(pts, [0, 0])
+        batch_f = algebra_cheb_f.eval_batch(pts, [0, 0])
         np.testing.assert_allclose(batch_c, 3.0 * batch_f, atol=1e-14)
 
     def test_chained_ops(self, algebra_cheb_f, algebra_cheb_g):
@@ -196,7 +196,7 @@ class TestApproxBatchAndMulti:
         c = 0.5 * algebra_cheb_f + 0.3 * algebra_cheb_g - 0.2 * algebra_cheb_f
         for p in TEST_POINTS_2D:
             exact = 0.3 * _f_2d(p) + 0.3 * _g_2d(p)
-            approx = c.vectorized_eval(p, [0, 0])
+            approx = c.eval(p, [0, 0])
             assert abs(approx - exact) < 1e-10
 
 
@@ -463,41 +463,41 @@ class TestEdgeCases:
         c = 2 * algebra_cheb_f
         p = [0.5, 0.3]
         exact = 2.0 * _f_2d(p)
-        approx = c.vectorized_eval(p, [0, 0])
+        approx = c.eval(p, [0, 0])
         assert abs(approx - exact) < 1e-10
 
     def test_numpy_scalar(self, algebra_cheb_f):
         c = np.float64(2.0) * algebra_cheb_f
         p = [0.5, 0.3]
         exact = 2.0 * _f_2d(p)
-        approx = c.vectorized_eval(p, [0, 0])
+        approx = c.eval(p, [0, 0])
         assert abs(approx - exact) < 1e-10
 
     def test_mul_zero(self, algebra_cheb_f):
         c = 0.0 * algebra_cheb_f
         for p in TEST_POINTS_2D:
-            assert abs(c.vectorized_eval(p, [0, 0])) < 1e-15
+            assert abs(c.eval(p, [0, 0])) < 1e-15
 
     def test_mul_one_identity(self, algebra_cheb_f):
         c = 1.0 * algebra_cheb_f
         for p in TEST_POINTS_2D:
-            v1 = algebra_cheb_f.vectorized_eval(p, [0, 0])
-            v2 = c.vectorized_eval(p, [0, 0])
+            v1 = algebra_cheb_f.eval(p, [0, 0])
+            v2 = c.eval(p, [0, 0])
             assert abs(v1 - v2) < 1e-15
 
     def test_double_neg(self, algebra_cheb_f):
         negated = -algebra_cheb_f
         c = -negated
         for p in TEST_POINTS_2D:
-            v1 = algebra_cheb_f.vectorized_eval(p, [0, 0])
-            v2 = c.vectorized_eval(p, [0, 0])
+            v1 = algebra_cheb_f.eval(p, [0, 0])
+            v2 = c.eval(p, [0, 0])
             assert abs(v1 - v2) < 1e-15
 
     def test_div_one_identity(self, algebra_cheb_f):
         c = algebra_cheb_f / 1.0
         for p in TEST_POINTS_2D:
-            v1 = algebra_cheb_f.vectorized_eval(p, [0, 0])
-            v2 = c.vectorized_eval(p, [0, 0])
+            v1 = algebra_cheb_f.eval(p, [0, 0])
+            v2 = c.eval(p, [0, 0])
             assert abs(v1 - v2) < 1e-15
 
     def test_repr_algebraic_result(self, algebra_cheb_f, algebra_cheb_g):
@@ -664,11 +664,11 @@ class TestPortfolioUseCase:
             # Compare portfolio eval to weighted sum of individual evals
             # This tests the algebra, not interpolation accuracy
             weighted = (
-                0.4 * call.vectorized_eval(p, [0, 0])
-                + 0.3 * put.vectorized_eval(p, [0, 0])
-                + 0.3 * straddle.vectorized_eval(p, [0, 0])
+                0.4 * call.eval(p, [0, 0])
+                + 0.3 * put.eval(p, [0, 0])
+                + 0.3 * straddle.eval(p, [0, 0])
             )
-            approx = portfolio.vectorized_eval(p, [0, 0])
+            approx = portfolio.eval(p, [0, 0])
             assert abs(approx - weighted) < 1e-14, f"Portfolio algebra failed at {p}"
 
     def test_portfolio_batch_eval(self, instruments):
@@ -679,9 +679,9 @@ class TestPortfolioUseCase:
             [0.7, 0.5], [0.3, 0.5], [0.5, 0.5],
             [0.8, 0.2], [0.2, 0.8], [0.6, 0.3],
         ])
-        batch = portfolio.vectorized_eval_batch(pts, [0, 0])
+        batch = portfolio.eval_batch(pts, [0, 0])
         for i, p in enumerate(pts):
-            single = portfolio.vectorized_eval(list(p), [0, 0])
+            single = portfolio.eval(list(p), [0, 0])
             assert abs(batch[i] - single) < 1e-14
 
     def test_portfolio_greeks(self, instruments):
@@ -691,10 +691,10 @@ class TestPortfolioUseCase:
 
         # Test at ITM points (avoid kink at x=0.5 where derivative is discontinuous)
         for p in [[0.7, 0.5], [0.3, 0.5], [0.8, 0.2]]:
-            delta_port = portfolio.vectorized_eval(p, [1, 0])
-            delta_call = call.vectorized_eval(p, [1, 0])
-            delta_put = put.vectorized_eval(p, [1, 0])
-            delta_strad = straddle.vectorized_eval(p, [1, 0])
+            delta_port = portfolio.eval(p, [1, 0])
+            delta_call = call.eval(p, [1, 0])
+            delta_put = put.eval(p, [1, 0])
+            delta_strad = straddle.eval(p, [1, 0])
             weighted = 0.4 * delta_call + 0.3 * delta_put + 0.3 * delta_strad
             assert abs(delta_port - weighted) < 1e-10, f"Delta mismatch at {p}"
 

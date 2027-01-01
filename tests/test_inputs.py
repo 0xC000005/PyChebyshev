@@ -40,10 +40,6 @@ def make(kind, domain, n_nodes, function=bilinear, **options):
     return model
 
 
-def value(model, point):
-    return model.eval(point) if isinstance(model, ChebyshevTT) else model.eval(point, [0, 0])
-
-
 @pytest.mark.parametrize("kind", KINDS)
 def test_changing_the_inputs_leaves_the_model_alone(kind):
     domain, n_nodes = [[0.0, 1.0], [0.0, 1.0]], [4, 5]
@@ -52,7 +48,7 @@ def test_changing_the_inputs_leaves_the_model_alone(kind):
     n_nodes[0] = 9
     assert model.domain == [[0.0, 1.0], [0.0, 1.0]]
     assert model.n_nodes == [4, 5]
-    assert value(model, [0.25, 0.5]) == pytest.approx(1.25, abs=1e-14)
+    assert model.eval([0.25, 0.5]) == pytest.approx(1.25, abs=1e-14)
     assert model.integrate() == pytest.approx(1.5, abs=1e-14)
 
 
@@ -95,7 +91,7 @@ def test_typed_and_tuple_inputs_match_lists(kind):
     assert typed.domain == plain.domain == domain
     assert typed.n_nodes == plain.n_nodes == n_nodes
     total = typed + typed + plain
-    assert value(total, [0.25, 1.0]) == pytest.approx(6.75, abs=1e-13)
+    assert total.eval([0.25, 1.0]) == pytest.approx(6.75, abs=1e-13)
 
 
 def test_typed_special_points_still_select_a_spline():
@@ -144,26 +140,17 @@ def test_values_can_be_set_without_deferring_the_build():
     model = ChebyshevApproximation(bilinear, [[-1, 1], [0, 2]], [3, 4])
     points = model.get_evaluation_points()
     model.set_original_function_values((points[:, 0] * points[:, 1]).reshape(3, 4))
-    assert model.vectorized_eval([0.5, 1.5], [0, 0]) == pytest.approx(0.75, abs=1e-14)
-    assert model.vectorized_eval([0.5, 1.5], [1, 0]) == pytest.approx(1.5, abs=1e-14)
+    assert model.eval([0.5, 1.5], [0, 0]) == pytest.approx(0.75, abs=1e-14)
+    assert model.eval([0.5, 1.5], [1, 0]) == pytest.approx(1.5, abs=1e-14)
 
 
 def evaluators(model):
     """Every evaluation method as ``call(point, order) -> float``."""
-    if isinstance(model, ChebyshevTT):
-        return [lambda p, o: model.eval_multi(p, [o])[0]]
-    single = [lambda p, o: model.eval(p, o)]
-    if isinstance(model, ChebyshevApproximation):
-        return [
-            *single,
-            lambda p, o: model.vectorized_eval(p, o),
-            lambda p, o: model.vectorized_eval_multi(p, [o])[0],
-            lambda p, o: model.vectorized_eval_batch([p], o)[0],
-        ]
-    single.append(lambda p, o: model.eval_multi(p, [o])[0])
-    if isinstance(model, ChebyshevSpline):
-        single.append(lambda p, o: model.eval_batch([p], o)[0])
-    return single
+    return [
+        lambda p, o: model.eval(p, o),
+        lambda p, o: model.eval_multi(p, [o])[0],
+        lambda p, o: model.eval_batch([p], o)[0],
+    ]
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -179,8 +166,7 @@ def test_evaluation_rejects_invalid_orders(kind):
 def test_evaluation_rejects_points_outside_the_domain(kind):
     model = make(kind, [[0, 1], [0, 2]], [3, 3])
     calls = [lambda p, call=call: call(p, [0, 0]) for call in evaluators(model)]
-    if kind == "tt":
-        calls += [model.eval, lambda p: model.eval_batch([p])[0]]
+    calls += [model.eval, lambda p: model.eval_batch([p])[0]]
     for call in calls:
         assert call([0, 2]) == pytest.approx(4.0, abs=1e-14)
         assert call([1, 0]) == pytest.approx(1.0, abs=1e-14)
@@ -192,8 +178,8 @@ def test_evaluation_rejects_points_outside_the_domain(kind):
 def test_batch_evaluation_names_the_first_bad_point_and_accepts_none():
     model = make("dense", [[0, 1], [0, 2]], [3, 3])
     with pytest.raises(ValueError, match=r"points\[1, 1\]=3.0 is outside domain \[0.0, 2.0\]"):
-        model.vectorized_eval_batch([[0, 1], [0, 3], [5, 0]], [0, 0])
-    assert model.vectorized_eval_batch(np.empty((0, 2)), [0, 0]).shape == (0,)
+        model.eval_batch([[0, 1], [0, 3], [5, 0]], [0, 0])
+    assert model.eval_batch(np.empty((0, 2)), [0, 0]).shape == (0,)
 
 
 def test_reordered_tensor_train_checks_the_callers_axes():
@@ -326,8 +312,7 @@ def test_type_hints_match_the_documented_inputs(cls):
             assert typed in hints[argument].__args__
             assert any(getattr(h, "__origin__", None) is Sequence for h in hints[argument].__args__)
     assert Sequence[float] in get_type_hints(cls.eval)["point"].__args__
-    multi = cls.vectorized_eval_multi if cls is ChebyshevApproximation else cls.eval_multi
-    assert get_type_hints(multi)["derivative_orders"] == Sequence[Sequence[int]]
+    assert get_type_hints(cls.eval_multi)["derivative_orders"] == Sequence[Sequence[int]]
 
 
 def test_auto_knots_accepts_a_typed_domain():

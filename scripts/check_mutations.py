@@ -145,8 +145,8 @@ MUTATIONS = [
     ),
     (
         "tensor_train",
-        "value *= 2.0 / (b - a)",
-        "value *= 1.0",
+        "values = values * (2.0 / (b - a))",
+        "values = values * 1.0",
         "mixed_partials_use_both_domain_scales",
     ),
     (

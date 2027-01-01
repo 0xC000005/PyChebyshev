@@ -82,8 +82,8 @@ def test_loading_repairs_overflowed_weights(domain, n):
     loaded = ChebyshevApproximation.__new__(ChebyshevApproximation)
     loaded.__setstate__(state)
     x = lo + 0.3 * (hi - lo)
-    assert loaded.vectorized_eval([x], [0]) == pytest.approx(math.exp(0.3), abs=1e-12)
-    slope = loaded.vectorized_eval([x], [1]) * (hi - lo)
+    assert loaded.eval([x], [0]) == pytest.approx(math.exp(0.3), abs=1e-12)
+    slope = loaded.eval([x], [1]) * (hi - lo)
     assert slope == pytest.approx(math.exp(0.3), rel=1e-9)
 
 

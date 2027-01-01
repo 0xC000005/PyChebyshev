@@ -43,9 +43,8 @@ def test_narrow_interval_resolves_distinct_coordinates(w):
         x = [u * w]
         expected = pytest.approx(u, abs=1e-12)
         assert a.eval(x, [0]) == expected
-        assert a.vectorized_eval(x, [0]) == expected
-        assert a.vectorized_eval_batch(np.array([x]), [0])[0] == expected
-        assert a.vectorized_eval_multi(x, [[0]])[0] == expected
+        assert a.eval_batch(np.array([x]), [0])[0] == expected
+        assert a.eval_multi(x, [[0]])[0] == expected
     sliced = a.extrude((1, (-1, 1), 3)).slice((0, w / 2))
     assert sliced.eval([0], [0]) == pytest.approx(0.5, abs=1e-12)
     t = ChebyshevTT(lambda p: p[0] / w + p[1], [[0, w], [-1, 1]], [8, 3])
@@ -98,9 +97,8 @@ def test_near_node_linear_reference(scale, n):
     for x in (root, math.nextafter(root, -1), math.nextafter(root, 1)):
         expected = pytest.approx(1 + x / 4, abs=2e-15)
         assert a.eval([x], [0]) / scale == expected
-        assert a.vectorized_eval([x], [0]) / scale == expected
-        assert a.vectorized_eval_batch(np.array([[x]]), [0])[0] / scale == expected
-        assert a.vectorized_eval_multi([x], [[0]])[0] / scale == expected
+        assert a.eval_batch(np.array([[x]]), [0])[0] / scale == expected
+        assert a.eval_multi([x], [[0]])[0] / scale == expected
 
 
 @pytest.mark.parametrize("kind", ["dense", "tt"])

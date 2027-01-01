@@ -131,31 +131,31 @@ class TestFromValuesApprox:
     def test_eval_matches_build_2d(self):
         def f(x): return math.sin(x[0]) * math.exp(-x[1])
         a, b = _build_both_ways_approx(f, 2, [[-1, 1], [0, 2]], [12, 10])
-        va = a.vectorized_eval([0.3, 0.7], [0, 0])
-        vb = b.vectorized_eval([0.3, 0.7], [0, 0])
+        va = a.eval([0.3, 0.7], [0, 0])
+        vb = b.eval([0.3, 0.7], [0, 0])
         assert va == vb
 
     def test_eval_matches_build_3d(self):
         def f(x): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
         a, b = _build_both_ways_approx(f, 3, [[-1, 1], [-1, 1], [1, 3]], [8, 8, 6])
-        va = a.vectorized_eval([0.5, -0.3, 2.0], [0, 0, 0])
-        vb = b.vectorized_eval([0.5, -0.3, 2.0], [0, 0, 0])
+        va = a.eval([0.5, -0.3, 2.0], [0, 0, 0])
+        vb = b.eval([0.5, -0.3, 2.0], [0, 0, 0])
         assert va == vb
 
     def test_derivatives_1st(self):
         def f(x): return math.sin(x[0]) * math.cos(x[1])
         a, b = _build_both_ways_approx(f, 2, [[-1, 1], [-1, 1]], [15, 15])
         for deriv in ([1, 0], [0, 1]):
-            da = a.vectorized_eval([0.3, 0.5], deriv)
-            db = b.vectorized_eval([0.3, 0.5], deriv)
+            da = a.eval([0.3, 0.5], deriv)
+            db = b.eval([0.3, 0.5], deriv)
             assert da == db, f"Mismatch for deriv {deriv}"
 
     def test_derivatives_2nd(self):
         def f(x): return math.sin(x[0]) * math.cos(x[1])
         a, b = _build_both_ways_approx(f, 2, [[-1, 1], [-1, 1]], [15, 15])
         for deriv in ([2, 0], [0, 2], [1, 1]):
-            da = a.vectorized_eval([0.3, 0.5], deriv)
-            db = b.vectorized_eval([0.3, 0.5], deriv)
+            da = a.eval([0.3, 0.5], deriv)
+            db = b.eval([0.3, 0.5], deriv)
             assert da == db, f"Mismatch for deriv {deriv}"
 
     def test_integrate_full(self):
@@ -170,7 +170,7 @@ class TestFromValuesApprox:
         rb = b.integrate(dims=[1])
         # Partial integration returns a ChebyshevApproximation
         pt = [0.3]
-        assert ra.vectorized_eval(pt, [0]) == rb.vectorized_eval(pt, [0])
+        assert ra.eval(pt, [0]) == rb.eval(pt, [0])
 
     def test_integrate_sub_interval(self):
         def f(x): return math.sin(x[0])
@@ -203,20 +203,20 @@ class TestFromValuesApprox:
         _, gb = _build_both_ways_approx(g, 1, [[-1, 1]], [15])
         result = fb + gb
         expected = math.sin(0.5) + math.cos(0.5)
-        assert abs(result.vectorized_eval([0.5], [0]) - expected) < 1e-10
+        assert abs(result.eval([0.5], [0]) - expected) < 1e-10
 
     def test_algebra_mul(self):
         def f(x): return math.sin(x[0])
         _, fb = _build_both_ways_approx(f, 1, [[-1, 1]], [15])
         result = fb * 3.0
         expected = 3.0 * math.sin(0.5)
-        assert abs(result.vectorized_eval([0.5], [0]) - expected) < 1e-10
+        assert abs(result.eval([0.5], [0]) - expected) < 1e-10
 
     def test_extrude(self):
         def f(x): return math.sin(x[0])
         _, b = _build_both_ways_approx(f, 1, [[-1, 1]], [15])
         extruded = b.extrude([(1, [0, 2], 5)])
-        val = extruded.vectorized_eval([0.5, 1.0], [0, 0])
+        val = extruded.eval([0.5, 1.0], [0, 0])
         assert abs(val - math.sin(0.5)) < 1e-10
 
     def test_slice(self):
@@ -224,7 +224,7 @@ class TestFromValuesApprox:
         _, b = _build_both_ways_approx(f, 2, [[-1, 1], [0, 2]], [15, 12])
         sliced = b.slice([(1, 1.0)])
         expected = math.sin(0.5) * math.exp(-1.0)
-        assert abs(sliced.vectorized_eval([0.5], [0]) - expected) < 1e-10
+        assert abs(sliced.eval([0.5], [0]) - expected) < 1e-10
 
     def test_save_load(self):
         def f(x): return math.sin(x[0])
@@ -234,7 +234,7 @@ class TestFromValuesApprox:
         try:
             b.save(path)
             loaded = ChebyshevApproximation.load(path)
-            assert loaded.vectorized_eval([0.5], [0]) == b.vectorized_eval([0.5], [0])
+            assert loaded.eval([0.5], [0]) == b.eval([0.5], [0])
         finally:
             os.unlink(path)
 
@@ -247,15 +247,15 @@ class TestFromValuesApprox:
         def f(x): return math.sin(x[0])
         a, b = _build_both_ways_approx(f, 1, [[-1, 1]], [15])
         points = [[0.1], [0.5], [0.9]]
-        ra = a.vectorized_eval_batch(points, [0])
-        rb = b.vectorized_eval_batch(points, [0])
+        ra = a.eval_batch(points, [0])
+        rb = b.eval_batch(points, [0])
         np.testing.assert_array_equal(ra, rb)
 
     def test_multi_eval(self):
         def f(x): return math.sin(x[0])
         a, b = _build_both_ways_approx(f, 1, [[-1, 1]], [15])
-        ra = a.vectorized_eval_multi([0.5], [[0], [1]])
-        rb = b.vectorized_eval_multi([0.5], [[0], [1]])
+        ra = a.eval_multi([0.5], [[0], [1]])
+        rb = b.eval_multi([0.5], [[0], [1]])
         np.testing.assert_array_equal(ra, rb)
 
     def test_end_to_end_workflow(self):
@@ -266,7 +266,7 @@ class TestFromValuesApprox:
         values = values.reshape(info["shape"])
         cheb = ChebyshevApproximation.from_values(values, [[-1, 1], [0, 2]])
         expected = math.sin(0.5) * math.exp(-1.0)
-        assert abs(cheb.vectorized_eval([0.5, 1.0], [0, 0]) - expected) < 1e-10
+        assert abs(cheb.eval([0.5, 1.0], [0, 0]) - expected) < 1e-10
 
     # --- Edge cases ---
 
@@ -299,7 +299,7 @@ class TestFromValuesApprox:
             values, [[-1, 1], [0, math.pi]]
         )
         # Should be able to evaluate (dim 0 is constant)
-        val = cheb.vectorized_eval([0.0, 1.0], [0, 0])
+        val = cheb.eval([0.0, 1.0], [0, 0])
         assert abs(val - math.sin(1.0)) < 1e-10
 
     def test_max_derivative_order(self):
@@ -311,7 +311,7 @@ class TestFromValuesApprox:
             values, [[0, math.pi]], max_derivative_order=3
         )
         # 3rd derivative of sin(x) = -cos(x)
-        d3 = cheb.vectorized_eval([1.0], [3])
+        d3 = cheb.eval([1.0], [3])
         expected = -math.cos(1.0)
         assert abs(d3 - expected) < 1e-4, f"3rd deriv: {d3} vs {expected}"
 
@@ -338,7 +338,7 @@ class TestFromValuesApprox:
 
         result = cheb_f + cheb_g
         expected = math.sin(0.5) + math.cos(0.5)
-        assert abs(result.vectorized_eval([0.5], [0]) - expected) < 1e-10
+        assert abs(result.eval([0.5], [0]) - expected) < 1e-10
 
     def test_str_output(self):
         """__str__ shows 'built' with build_time=0.000 and 0 evaluations."""
@@ -457,7 +457,7 @@ class TestFromValuesSpline:
         sp = ChebyshevSpline.from_values([vals], [[-1, 1]], [[]])
 
         pt = [0.5]
-        assert abs(cheb.vectorized_eval(pt, [0]) - sp.eval(pt, [0])) < 1e-14
+        assert abs(cheb.eval(pt, [0]) - sp.eval(pt, [0])) < 1e-14
 
     def test_build_on_from_values_raises(self):
         """build() on a from_values spline raises RuntimeError."""
@@ -539,7 +539,7 @@ class TestEdgeCases:
         values = np.sin(info["full_grid"][:, 0]).reshape(info["shape"])
         cheb = ChebyshevApproximation.from_values(values, [[-10, -5]])
         expected = math.sin(-7.5)
-        assert abs(cheb.vectorized_eval([-7.5], [0]) - expected) < 1e-10
+        assert abs(cheb.eval([-7.5], [0]) - expected) < 1e-10
 
     def test_wide_domain(self):
         """Very wide domain still works."""
@@ -548,7 +548,7 @@ class TestEdgeCases:
         values = np.sin(info["full_grid"][:, 0] / 100).reshape(info["shape"])
         cheb = ChebyshevApproximation.from_values(values, [[-1000, 1000]])
         expected = math.sin(500 / 100)
-        assert abs(cheb.vectorized_eval([500.0], [0]) - expected) < 1e-6
+        assert abs(cheb.eval([500.0], [0]) - expected) < 1e-6
 
     def test_tight_domain(self):
         """Very narrow domain works."""
@@ -557,7 +557,7 @@ class TestEdgeCases:
         values = (info["full_grid"][:, 0] ** 2).reshape(info["shape"])
         cheb = ChebyshevApproximation.from_values(values, [[0.999, 1.001]])
         expected = 1.0 ** 2
-        assert abs(cheb.vectorized_eval([1.0], [0]) - expected) < 1e-12
+        assert abs(cheb.eval([1.0], [0]) - expected) < 1e-12
 
     def test_boundary_evaluation(self):
         """Evaluation at exact domain boundaries."""
@@ -566,9 +566,9 @@ class TestEdgeCases:
         values = np.sin(info["full_grid"][:, 0]).reshape(info["shape"])
         cheb = ChebyshevApproximation.from_values(values, [[0, math.pi]])
         # Left boundary: sin(0) = 0
-        assert abs(cheb.vectorized_eval([0.0], [0])) < 1e-10
+        assert abs(cheb.eval([0.0], [0])) < 1e-10
         # Right boundary: sin(pi) ~ 0
-        assert abs(cheb.vectorized_eval([math.pi], [0])) < 1e-10
+        assert abs(cheb.eval([math.pi], [0])) < 1e-10
 
     def test_algebra_chain(self):
         """Chained algebra operations on from_values objects."""
@@ -582,7 +582,7 @@ class TestEdgeCases:
         result = (cheb_f + cheb_g) * 2.0 - cheb_g
         # = 2*sin + 2*cos - cos = 2*sin + cos
         expected = 2.0 * math.sin(0.5) + math.cos(0.5)
-        assert abs(result.vectorized_eval([0.5], [0]) - expected) < 1e-10
+        assert abs(result.eval([0.5], [0]) - expected) < 1e-10
 
     def test_domain_lo_ge_hi_raises_approx(self):
         """from_values rejects domain with lo >= hi."""
@@ -620,7 +620,7 @@ class TestEdgeCases:
         cheb = ChebyshevApproximation.from_values(values, domain)
         # f(0.5, 0.5, 0.5, 0.5) = 4 * 0.25 = 1.0
         expected = 1.0
-        assert abs(cheb.vectorized_eval([0.5] * ndim, [0] * ndim) - expected) < 1e-10
+        assert abs(cheb.eval([0.5] * ndim, [0] * ndim) - expected) < 1e-10
 
     def test_spline_piece_count_mismatch_raises(self):
         """from_values rejects wrong number of piece values."""

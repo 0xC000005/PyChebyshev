@@ -241,11 +241,6 @@ class TestDerivativeIdApprox:
         with pytest.raises(ValueError, match="not both"):
             cheb.eval([0.0, 0.0, 0.0], derivative_order=[0, 0, 0], derivative_id=d_id)
 
-    def test_eval_neither_kwarg_raises(self):
-        cheb = _build_approx_3d()
-        with pytest.raises(ValueError, match="must provide"):
-            cheb.eval([0.0, 0.0, 0.0])
-
     def test_eval_unknown_id_raises(self):
         cheb = _build_approx_3d()
         with pytest.raises(KeyError, match="unknown derivative_id"):
@@ -430,16 +425,6 @@ class TestDerivativeIdValidation:
         obj = builder()
         with pytest.raises(ValueError, match="out of range"):
             obj.get_derivative_id(out_of_range)
-
-    @pytest.mark.parametrize("builder,point", [
-        (_build_spline_2d, [0.1, 0.2]),
-        (_build_slider_3d, [0.1, 0.2, 0.3]),
-    ])
-    def test_eval_neither_kwarg_raises_on_spline_and_slider(self, builder, point):
-        """Approximation already has this test; this covers Spline and Slider."""
-        obj = builder()
-        with pytest.raises(ValueError, match="must provide"):
-            obj.eval(point)
 
     @pytest.mark.parametrize("builder,point", [
         (_build_approx_3d, [0.1, 0.2, 0.3]),

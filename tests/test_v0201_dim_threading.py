@@ -112,18 +112,17 @@ class TestReorder:
         with pytest.raises(ValueError, match="permutation"):
             tt.reorder([0, 1])
 
-    def test_reorder_storage_swap(self):
-        """reorder() swaps n_nodes and domain into storage order."""
+    def test_reorder_keeps_the_callers_grid(self):
+        """n_nodes and domain stay in the caller's order; only the cores move."""
         f = lambda p: p[0] + 2 * p[1] + 3 * p[2]
         tt = ChebyshevTT(
             f, [[-1, 1], [-2, 2], [-3, 3]], [3, 5, 7], tolerance=1e-10
         )
         tt.build()
         new = tt.reorder([2, 0, 1])
-        # storage now: position 0 = orig dim 2, position 1 = orig dim 0,
-        # position 2 = orig dim 1.
-        assert new.n_nodes == [7, 3, 5]
-        assert new.domain == [[-3, 3], [-1, 1], [-2, 2]]
+        assert new.n_nodes == [3, 5, 7]
+        assert new.domain == [[-1, 1], [-2, 2], [-3, 3]]
+        assert [core.shape[1] for core in new._coeff_cores] == [7, 3, 5]
 
 
 def _build_non_identity_tt(num_dim=3):

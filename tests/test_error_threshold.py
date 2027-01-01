@@ -226,7 +226,7 @@ class TestMaxNCap:
         ), f"Expected RuntimeWarning mentioning 'max_n', got: {[str(w.message) for w in caught]}"
 
         # Object still usable — eval returns finite value
-        value = cheb.vectorized_eval([0.1], [0])
+        value = cheb.eval([0.1], [0])
         assert np.isfinite(value)
 
         # Final N respects cap

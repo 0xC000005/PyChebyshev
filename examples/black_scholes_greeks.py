@@ -28,7 +28,7 @@ cheb.build()
 point = [100, 100, 1.0, 0.25, 0.05]
 
 # Compute price + all Greeks in one call
-price, delta, gamma, vega, rho = cheb.vectorized_eval_multi(point, [
+price, delta, gamma, vega, rho = cheb.eval_multi(point, [
     [0, 0, 0, 0, 0],  # Price
     [1, 0, 0, 0, 0],  # Delta = dV/dS
     [2, 0, 0, 0, 0],  # Gamma = d²V/dS²

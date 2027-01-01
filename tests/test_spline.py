@@ -112,7 +112,7 @@ class Test1DAccuracy:
         for x in test_pts:
             exact = abs(x)
             spline_err = abs(spline_abs_1d.eval([x], [0]) - exact)
-            global_err = abs(global_cheb.vectorized_eval([x], [0]) - exact)
+            global_err = abs(global_cheb.eval([x], [0]) - exact)
             spline_max_err = max(spline_max_err, spline_err)
             global_max_err = max(global_max_err, global_err)
 
@@ -402,7 +402,7 @@ class TestSplineVsGlobal:
         # Evaluate at test points away from 0
         test_pts = [0.1, 0.3, 0.5, 0.7, -0.2, -0.4, -0.8]
         global_max_err = max(
-            abs(global_cheb.vectorized_eval([x], [0]) - abs(x))
+            abs(global_cheb.eval([x], [0]) - abs(x))
             for x in test_pts
         )
         spline_max_err = max(
@@ -431,7 +431,7 @@ class TestSplineVsGlobal:
         # Test at several points
         test_pts = [85, 90, 95, 105, 110, 115]
         global_max_err = max(
-            abs(global_cheb.vectorized_eval([x], [0]) - max(x - 100.0, 0.0))
+            abs(global_cheb.eval([x], [0]) - max(x - 100.0, 0.0))
             for x in test_pts
         )
         spline_max_err = max(
@@ -458,7 +458,7 @@ class TestSplineVsGlobal:
         # Both should be excellent on a smooth function
         test_pts = [0.1, 0.3, 0.5, 0.7, -0.2, -0.4, -0.8]
         global_max_err = max(
-            abs(global_cheb.vectorized_eval([x], [0]) - math.sin(x))
+            abs(global_cheb.eval([x], [0]) - math.sin(x))
             for x in test_pts
         )
         spline_max_err = max(
@@ -483,7 +483,7 @@ class TestSplineVsGlobal:
 
         test_pts = [0.1, 0.3, 0.5, 0.7, -0.2, -0.4, -0.8]
         global_max_err = max(
-            abs(global_cheb.vectorized_eval([x], [0]) - max(x, 0.0) ** 2)
+            abs(global_cheb.eval([x], [0]) - max(x, 0.0) ** 2)
             for x in test_pts
         )
         spline_max_err = max(

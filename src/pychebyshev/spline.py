@@ -37,9 +37,6 @@ from pychebyshev._types import (
 )
 from pychebyshev.barycentric import (
     ChebyshevApproximation,
-    _check_orders,
-    _check_point,
-    _check_points,
     _Interpolant,
     _own_grid,
     _resample,
@@ -266,8 +263,6 @@ class ChebyshevSpline(_Interpolant):
         # _intervals[d] = [(lo, k1), (k1, k2), ..., (kn, hi)]
         self.knots, self._intervals = _own_knots(self.domain, knots)
         self.max_derivative_order = max_derivative_order
-        self._derivative_id_registry: dict[tuple[int, ...], int] = {}
-        self._derivative_id_to_orders: list[tuple[int, ...]] = []
         self.descriptor: str = ""
 
         # Shape: per-dimension piece counts
@@ -488,63 +483,6 @@ class ChebyshevSpline(_Interpolant):
         flat = int(np.ravel_multi_index(multi_idx, self._shape))
         return flat, self._pieces[flat]
 
-    def get_derivative_id(self, derivative_order: Sequence[int]) -> int:
-        """Register a derivative-orders tuple and return a stable session-local int.
-
-        Calling with the same ``derivative_order`` returns the same int. IDs
-        are sequential, starting at 0, and are persisted across pickle save/load
-        but reset on binary `.pcb` save/load.
-
-        Parameters
-        ----------
-        derivative_order : list of int
-            Derivative order per dimension.
-
-        Returns
-        -------
-        int
-            Stable session-local identifier for this derivative order.
-        """
-        key = tuple(_check_orders(derivative_order, self))
-        if key in self._derivative_id_registry:
-            return self._derivative_id_registry[key]
-        new_id = len(self._derivative_id_to_orders)
-        self._derivative_id_registry[key] = new_id
-        self._derivative_id_to_orders.append(key)
-        return new_id
-
-    def _resolve_derivative_args(
-        self,
-        derivative_order: Sequence[int] | None,
-        derivative_id: int | None,
-    ) -> list[int]:
-        """Resolve the derivative spec from kwargs (orders xor id).
-
-        Parameters
-        ----------
-        derivative_order : list of int or None
-        derivative_id : int or None
-
-        Returns
-        -------
-        list of int
-            Resolved derivative orders.
-        """
-        if derivative_order is not None and derivative_id is not None:
-            raise ValueError(
-                "provide exactly one of derivative_order or derivative_id, not both"
-            )
-        if derivative_order is None and derivative_id is None:
-            raise ValueError("must provide derivative_order or derivative_id")
-        if derivative_id is not None:
-            if derivative_id < 0 or derivative_id >= len(self._derivative_id_to_orders):
-                raise KeyError(
-                    f"unknown derivative_id {derivative_id}; "
-                    f"register via get_derivative_id() first"
-                )
-            return list(self._derivative_id_to_orders[derivative_id])
-        return _check_orders(derivative_order, self)
-
     def _check_knot_boundary(self, coordinates, derivative_order) -> None:
         """Raise ``ValueError`` for a derivative along an axis that sits on a knot.
 
@@ -563,134 +501,16 @@ class ChebyshevSpline(_Interpolant):
                             f"derivatives may differ at this point."
                         )
 
-    def eval(
-        self,
-        point: PointLike,
-        derivative_order: Sequence[int] | None = None,
-        *,
-        derivative_id: int | None = None,
-    ) -> float:
-        """Evaluate the spline approximation at a point.
-
-        Routes the query to the piece whose sub-domain contains ``point``.
-
-        Parameters
-        ----------
-        point : list of float
-            Evaluation point in the full domain.
-        derivative_order : list of int or None
-            Derivative order for each dimension (0 = function value).
-            Provide either this or ``derivative_id``, not both.
-        derivative_id : int or None
-            Session-local identifier registered via ``get_derivative_id()``.
-            Provide either this or ``derivative_order``, not both.
-
-        Returns
-        -------
-        float
-            Approximated function value or derivative.
-
-        Raises
-        ------
-        RuntimeError
-            If ``build()`` has not been called.
-        ValueError
-            If a derivative is requested along a dimension that sits on a knot,
-            if an order is not an integer from 0 to ``max_derivative_order``,
-            or if the point is outside the domain.
-        KeyError
-            If ``derivative_id`` is not registered.
-        """
-        if not self._built:
-            raise RuntimeError("Call build() before eval().")
-        derivative_order = self._resolve_derivative_args(derivative_order, derivative_id)
-        point = _check_point(point, self.domain)
-        self._check_knot_boundary(point, derivative_order)
+    def _evaluate(self, point, orders):
+        """Evaluate several derivatives at a point that has already been checked."""
+        for order in orders:
+            self._check_knot_boundary(point, order)
         _, piece = self._find_piece(point)
-        return piece._evaluate(point, [derivative_order])[0]
+        return piece._evaluate(point, orders)
 
-    def eval_multi(
-        self, point: PointLike, derivative_orders: Sequence[Sequence[int]]
-    ) -> list[float]:
-        """Evaluate multiple derivative orders at one point, sharing weights.
-
-        Routes to a single piece, so barycentric weight computation is
-        shared across all requested derivative orders.
-
-        Parameters
-        ----------
-        point : list of float
-            Evaluation point in the full domain.
-        derivative_orders : list of list of int
-            Each inner list specifies derivative order per dimension.
-
-        Returns
-        -------
-        list of float
-            One result per derivative order.
-
-        Raises
-        ------
-        RuntimeError
-            If ``build()`` has not been called.
-        ValueError
-            If a derivative is requested along a dimension that sits on a knot,
-            if an order is not an integer from 0 to ``max_derivative_order``,
-            or if the point is outside the domain.
-        """
-        if not self._built:
-            raise RuntimeError("Call build() before eval_multi().")
-        derivative_orders = [_check_orders(order, self) for order in derivative_orders]
-        point = _check_point(point, self.domain)
-        for do in derivative_orders:
-            self._check_knot_boundary(point, do)
-        _, piece = self._find_piece(point)
-        return piece._evaluate(point, derivative_orders)
-
-    def eval_batch(
-        self,
-        points: ArrayLike,
-        derivative_order: Sequence[int] | None = None,
-        *,
-        derivative_id: int | None = None,
-    ) -> np.ndarray:
-        """Evaluate at multiple points, grouping by piece for efficiency.
-
-        Vectorises the piece-routing step using ``np.searchsorted`` and
-        evaluates the points of each piece together.
-
-        Parameters
-        ----------
-        points : ndarray of shape (N, num_dimensions)
-            Evaluation points.
-        derivative_order : list of int or None
-            Derivative order for each dimension.
-            Provide either this or ``derivative_id``, not both.
-        derivative_id : int or None
-            Session-local identifier registered via ``get_derivative_id()``.
-            Provide either this or ``derivative_order``, not both.
-
-        Returns
-        -------
-        ndarray of shape (N,)
-            Approximated values or derivatives at each point.
-
-        Raises
-        ------
-        RuntimeError
-            If ``build()`` has not been called.
-        ValueError
-            If a derivative is requested along a dimension in which a point sits on
-            a knot, if an order is not an integer from 0 to ``max_derivative_order``,
-            or if any point is outside the domain.
-        KeyError
-            If ``derivative_id`` is not registered.
-        """
-        if not self._built:
-            raise RuntimeError("Call build() before eval_batch().")
-        derivative_order = self._resolve_derivative_args(derivative_order, derivative_id)
-        points = _check_points(points, self.domain)
-        self._check_knot_boundary(points.T, derivative_order)
+    def _evaluate_batch(self, points, order):
+        """Evaluate at points that have already been checked, piece by piece."""
+        self._check_knot_boundary(points.T, order)
         N = points.shape[0]
         results = np.empty(N)
 
@@ -713,10 +533,7 @@ class ChebyshevSpline(_Interpolant):
         # Group by piece and batch-eval
         for piece_idx in np.unique(flat_indices):
             mask = flat_indices == piece_idx
-            piece = self._pieces[piece_idx]
-            results[mask] = piece._evaluate_batch(
-                points[mask], derivative_order
-            )
+            results[mask] = self._pieces[piece_idx]._evaluate_batch(points[mask], order)
 
         return results
 
@@ -744,8 +561,7 @@ class ChebyshevSpline(_Interpolant):
         RuntimeError
             If ``build()`` has not been called.
         """
-        if not self._built:
-            raise RuntimeError("Call build() before error_estimate().")
+        self._check_built()
         if self._cached_error_estimate is not None:
             return self._cached_error_estimate
         self._cached_error_estimate = max(
@@ -774,8 +590,7 @@ class ChebyshevSpline(_Interpolant):
         """
         from pychebyshev._sensitivity import _piecewise_sobol
 
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         return _piecewise_sobol(self._pieces, self._shape)
 
@@ -1213,8 +1028,6 @@ class ChebyshevSpline(_Interpolant):
         obj._cached_error_estimate = None
         obj.descriptor = ""
         obj.n_workers = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
 
         return obj
 
@@ -1240,8 +1053,6 @@ class ChebyshevSpline(_Interpolant):
         obj._cached_error_estimate = None
         obj.descriptor = ""
         obj.n_workers = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
         return obj
 
     # ------------------------------------------------------------------
@@ -1281,8 +1092,7 @@ class ChebyshevSpline(_Interpolant):
             If ``dim_index`` is out of range, duplicated, ``lo >= hi``,
             or ``n_nodes < 2``.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._extrude_slice import _normalize_extrusion_params
 
@@ -1324,8 +1134,6 @@ class ChebyshevSpline(_Interpolant):
         obj._build_time = 0.0
         obj.descriptor = ""
         obj.n_workers = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
         obj._cached_error_estimate = None
         return obj
 
@@ -1361,8 +1169,7 @@ class ChebyshevSpline(_Interpolant):
             If a slice value is outside the domain, if slicing all
             dimensions, or if ``dim_index`` is out of range or duplicated.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._extrude_slice import _normalize_slicing_params
 
@@ -1426,8 +1233,6 @@ class ChebyshevSpline(_Interpolant):
         obj._build_time = 0.0
         obj.descriptor = ""
         obj.n_workers = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
         obj._cached_error_estimate = None
         return obj
 
@@ -1470,8 +1275,7 @@ class ChebyshevSpline(_Interpolant):
             If any dimension index is out of range, or if bounds are
             outside the domain.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import _integration_dims, _normalize_bounds
 
@@ -1561,8 +1365,6 @@ class ChebyshevSpline(_Interpolant):
         obj._build_time = 0.0
         obj.descriptor = ""
         obj.n_workers = None
-        obj._derivative_id_registry = {}
-        obj._derivative_id_to_orders = []
         obj._cached_error_estimate = None
         return obj
 
@@ -1594,8 +1396,7 @@ class ChebyshevSpline(_Interpolant):
         ValueError
             If *dim* / *fixed* validation fails.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import _roots_1d, _validate_calculus_args
 
@@ -1651,8 +1452,7 @@ class ChebyshevSpline(_Interpolant):
         ValueError
             If *dim* / *fixed* validation fails.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import _optimize_1d, _validate_calculus_args
 
@@ -1696,8 +1496,7 @@ class ChebyshevSpline(_Interpolant):
         ValueError
             If *dim* / *fixed* validation fails.
         """
-        if not self._built:
-            raise RuntimeError("Call build() first")
+        self._check_built()
 
         from pychebyshev._calculus import _optimize_1d, _validate_calculus_args
 
@@ -1758,8 +1557,7 @@ class ChebyshevSpline(_Interpolant):
         from pychebyshev._algebra import _is_scalar
         if not _is_scalar(scalar):
             return NotImplemented
-        if not self._built:
-            raise RuntimeError("Call build() before scaling a spline.")
+        self._check_built()
         s = float(scalar)
         pieces = [
             ChebyshevApproximation._from_grid(p, p.tensor_values * s)
@@ -1799,8 +1597,7 @@ class ChebyshevSpline(_Interpolant):
         from pychebyshev._algebra import _is_scalar
         if not _is_scalar(scalar):
             return NotImplemented
-        if not self._built:
-            raise RuntimeError("Call build() before scaling a spline.")
+        self._check_built()
         s = float(scalar)
         for p in self._pieces:
             p.tensor_values = p.tensor_values * s

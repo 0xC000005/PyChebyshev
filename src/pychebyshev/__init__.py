@@ -17,7 +17,7 @@ Example
 ...     return math.sin(x[0]) + math.sin(x[1])
 >>> cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11])
 >>> cheb.build(verbose=False)
->>> round(cheb.vectorized_eval([0.5, 0.3], [0, 0]), 4)
+>>> round(cheb.eval([0.5, 0.3], [0, 0]), 4)
 0.7749
 """
 
