@@ -1100,7 +1100,7 @@ class ChebyshevSpline(_Interpolant):
         obj._cached_error_estimate = None
         return obj
 
-    def slice(self, params):
+    def slice(self, *params):
         """Fix one or more dimensions at given values, reducing dimensionality.
 
         For each sliced dimension, only the pieces whose interval contains
@@ -1112,9 +1112,9 @@ class ChebyshevSpline(_Interpolant):
 
         Parameters
         ----------
-        params : tuple or list of tuples
-            Single ``(dim_index, value)`` or a list of such tuples.
-            ``value`` must lie within the domain for that dimension.
+        *params
+            A dimension and a value, ``slice(0, 0.5)``, one such pair, or a list
+            of pairs. Each value must lie within the domain of its dimension.
 
         Returns
         -------
@@ -1213,9 +1213,9 @@ class ChebyshevSpline(_Interpolant):
         Parameters
         ----------
         dims : int, list of int, or None
-            Dimensions to integrate out.  If ``None``, integrates over
-            **all** dimensions and returns a scalar.  A repeated
-            dimension counts once.
+            Dimensions to integrate out, but not every one.  Without them,
+            the result is the integral over all dimensions, a number.  A
+            repeated dimension counts once.
         bounds : tuple, list of tuple/None, or None
             Sub-interval bounds for integration.  ``None`` (default)
             integrates over the full domain of each dimension.  A single
@@ -1226,16 +1226,15 @@ class ChebyshevSpline(_Interpolant):
         Returns
         -------
         float or ChebyshevSpline
-            Scalar for full integration; lower-dimensional spline for
-            partial integration.
+            A number without *dims*; otherwise a lower-dimensional spline.
 
         Raises
         ------
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If any dimension index is out of range, or if bounds are
-            outside the domain.
+            If any dimension index is out of range, if *dims* holds every
+            dimension, or if bounds are outside the domain.
         """
         self._check_built()
 

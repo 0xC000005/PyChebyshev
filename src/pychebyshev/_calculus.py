@@ -113,9 +113,13 @@ def _integration_dims(dims, count):
     """Keep the first occurrence of each axis so bounds stay in caller order."""
     if dims is None:
         return list(range(count))
-    if isinstance(dims, int):
-        return [dims]
-    return list(dict.fromkeys(dims))
+    dims = [dims] if isinstance(dims, int) else list(dict.fromkeys(dims))
+    if set(dims) >= set(range(count)):
+        raise ValueError(
+            "dims holds every dimension. For the number, call integrate() or "
+            "integrate(bounds=...) without dims."
+        )
+    return dims
 
 
 def _normalize_bounds(dims, bounds, domain):

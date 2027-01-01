@@ -547,7 +547,7 @@ class ChebyshevSlider(_Interpolant):
         obj._cached_error_estimate = None
         return obj
 
-    def slice(self, params):
+    def slice(self, *params):
         """Fix one or more dimensions at given values, reducing dimensionality.
 
         Two cases per sliced dimension:
@@ -567,9 +567,9 @@ class ChebyshevSlider(_Interpolant):
 
         Parameters
         ----------
-        params : tuple or list of tuples
-            Single ``(dim_index, value)`` or a list of such tuples.
-            ``value`` must lie within the domain for that dimension.
+        *params
+            A dimension and a value, ``slice(0, 0.5)``, one such pair, or a list
+            of pairs. Each value must lie within the domain of its dimension.
 
         Returns
         -------
@@ -697,8 +697,8 @@ class ChebyshevSlider(_Interpolant):
         Parameters
         ----------
         dims : int, list of int, or None
-            Dimensions to integrate out.  ``None`` integrates every
-            dimension and returns a scalar.
+            Dimensions to integrate out, but not every one.  Without them,
+            the result is the integral over all dimensions, a number.
         bounds : tuple, list of tuple/None, or None
             Sub-interval bounds for integration.  ``None`` (default)
             integrates over the full domain of each integrated dimension.
@@ -708,7 +708,7 @@ class ChebyshevSlider(_Interpolant):
         Returns
         -------
         float or ChebyshevSlider
-            Scalar if every dimension is integrated; otherwise a
+            A number without *dims*; otherwise a
             lower-dimensional slider (already built, ``function=None``).
 
         Raises
@@ -716,8 +716,8 @@ class ChebyshevSlider(_Interpolant):
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If any dimension index is out of range, or if
-            bounds are outside the domain.
+            If any dimension index is out of range, if *dims* holds every
+            dimension, or if bounds are outside the domain.
         """
         self._check_built()
 
@@ -779,23 +779,11 @@ class ChebyshevSlider(_Interpolant):
         # Contribution = vol(T \ G_i) * (I_i - pv * vol(G_i ∩ T))
         # Because integrate_dims ⊇ G_i for "full" slides, vol(G_i ∩ T) is the
         # product of widths over G_i.
-        slide_full_integrals = {}  # slide_idx -> I_i
         for slide_idx, info in enumerate(slide_info):
             if info["kind"] != "full":
                 continue
-            slide = self.slides[slide_idx]
             group = info["group"]
-
-            # Build local-dim list (always all of slide's dims) with bounds.
-            local_dims = list(range(len(group)))
-            local_bounds = [bounds_for_dim[g] for g in group]
-
-            # If every entry is None, omit bounds for clarity (full domain).
-            if all(b is None for b in local_bounds):
-                I_i = slide.integrate(dims=local_dims)
-            else:
-                I_i = slide.integrate(dims=local_dims, bounds=local_bounds)
-            slide_full_integrals[slide_idx] = float(I_i)
+            I_i = self.slides[slide_idx].integrate(bounds=[bounds_for_dim[d] for d in group])
 
             # vol(T \ G_i) — widths over dims being integrated but NOT in G_i
             vol_outside = 1.0

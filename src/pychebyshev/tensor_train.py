@@ -1210,8 +1210,8 @@ class ChebyshevTT(_Interpolant):
         Parameters
         ----------
         dims : list of int, int, or None
-            Dimensions to integrate over. ``None`` (default) integrates over
-            all dimensions (full integration → scalar).
+            Dimensions to integrate out, but not every one. Without them, the
+            result is the integral over all dimensions, a number.
         bounds : list of (lo, hi), (lo, hi), or None
             Bounds in the order of the distinct entries in ``dims``. ``None``
             means each dim's full domain. Individual ``None`` entries also
@@ -1220,17 +1220,17 @@ class ChebyshevTT(_Interpolant):
         Returns
         -------
         float
-            Scalar result when all dimensions are integrated.
+            Integral over all dimensions, without ``dims``.
         ChebyshevTT
-            TT over surviving dimensions when only some dims are integrated.
+            TT over the other dimensions, with ``dims``.
 
         Raises
         ------
         RuntimeError
             If ``build()`` has not been called.
         ValueError
-            If ``dims`` contains out-of-range indices, or ``bounds`` are
-            invalid (outside domain, lo > hi, or length mismatch).
+            If ``dims`` contains out-of-range indices or every dimension, or
+            ``bounds`` are invalid (outside domain, lo > hi, or length mismatch).
         """
         from pychebyshev._calculus import (
             _compute_fejer1_weights,
@@ -1578,7 +1578,7 @@ class ChebyshevTT(_Interpolant):
         obj._dim_order = new_dim_order
         return obj
 
-    def slice(self, params):
+    def slice(self, *params):
         """Fix one or more dimensions at given values, returning a lower-dim TT.
 
         Contracts each targeted TT core at the given value via barycentric
@@ -1587,9 +1587,9 @@ class ChebyshevTT(_Interpolant):
 
         Parameters
         ----------
-        params : tuple | list[tuple]
-            Either a single tuple ``(dim_idx, value)`` or a list of such
-            tuples. ``value`` must lie within the domain for that dimension.
+        *params
+            A dimension and a value, ``slice(0, 0.5)``, one such pair, or a list
+            of pairs. Each value must lie within the domain of its dimension.
 
         Returns
         -------

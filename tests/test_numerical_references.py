@@ -17,14 +17,14 @@ from pychebyshev import (
 )
 def test_bounds_follow_the_dimension_permutation(kind):
     options = {
-        ChebyshevSpline: {"knots": [[0.3], [0.4]]},
-        ChebyshevSlider: {"partition": [[0], [1]], "pivot_point": [0.5, 0.5]},
+        ChebyshevSpline: {"knots": [[0.3], [0.4], []]},
+        ChebyshevSlider: {"partition": [[0], [1], [2]], "pivot_point": [0.5] * 3},
     }
-    model = kind(lambda x: x[0], [[0, 1]] * 2, [5, 5], **options.get(kind, {}))
+    model = kind(lambda x: x[0], [[0, 1]] * 3, [5, 5, 3], **options.get(kind, {}))
     model.build(verbose=False, **({"method": "svd"} if kind is ChebyshevTT else {}))
     # Integral of x over [0,1] x [0,1/2] = (1/2)(1/2).
     for dims, bounds in [([0, 1], [(0, 1), (0, 0.5)]), ([1, 0], [(0, 0.5), (0, 1)])]:
-        assert model.integrate(dims, bounds) == pytest.approx(0.25, abs=1e-12)
+        assert model.integrate(dims, bounds).eval([0.7]) == pytest.approx(0.25, abs=1e-12)
 
 
 @pytest.mark.parametrize("offset", [0.0, 1e8])
@@ -146,11 +146,11 @@ def test_issue_24_sparse_build_and_dense_limits(monkeypatch):
 
 
 def test_duplicate_axes_with_distinct_domains():
-    a = ChebyshevApproximation(lambda p: sum(p), [[0, 1], [2, 4]], [4, 4])
+    a = ChebyshevApproximation(lambda p: p[0] + p[1], [[0, 1], [2, 4], [5, 6]], [4, 4, 3])
     a.build(verbose=False)
     axes = [1, 0, 1]
     bounds = [(2, 3), (0, 0.5)]
-    assert a.integrate(axes, bounds) == pytest.approx(1.375, abs=1e-12)
+    assert a.integrate(axes, bounds).eval([5.5]) == pytest.approx(1.375, abs=1e-12)
     assert axes == [1, 0, 1]
     assert bounds == [(2, 3), (0, 0.5)]
     with pytest.raises(ValueError, match="bounds length"):

@@ -676,7 +676,7 @@ class TestSubIntervalIntegrateApprox:
         cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [10, 10])
         cheb.build(verbose=False)
         # Integrate both dims: dim 0 on [0, 1], dim 1 full
-        result = cheb.integrate(dims=[0, 1], bounds=[(0.0, 1.0), None])
+        result = cheb.integrate(bounds=[(0.0, 1.0), None])
         # int_0^1 x^2 dx * int_{-1}^1 1 dy + int_0^1 1 dx * int_{-1}^1 y^2 dy
         # = (1/3)*2 + 1*(2/3) = 2/3 + 2/3 = 4/3
         expected = 4.0 / 3.0

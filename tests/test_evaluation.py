@@ -166,3 +166,28 @@ def test_summary_shows_the_descriptor(kind):
 def test_build_is_silent_and_returns_the_model(model, capsys):
     assert model.build() is model
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_slice_takes_one_pair_or_a_list(kind):
+    model = make(kind)
+    expected = model.eval([0.5, 1.0, 2.25])
+    for plane in (model.slice(1, 1.0), model.slice((1, 1.0)), model.slice([(1, 1.0)])):
+        assert plane.domain == [[-1, 1], [2, 2.5]]
+        assert plane.eval([0.5, 2.25]) == pytest.approx(expected, abs=1e-10)
+    line = model.slice([(0, 0.5), (1, 1.0)])
+    assert line.eval([2.25]) == pytest.approx(expected, abs=1e-10)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_integrating_out_every_dimension_is_an_error(kind):
+    model = make(kind)
+    for dims, bounds in [([0, 1, 2], None), ((2, 0, 1), [None] * 3)]:
+        with pytest.raises(ValueError, match=r"call integrate\(\)"):
+            model.integrate(dims, bounds)
+    half = model.integrate(bounds=[(0, 1), None, None])
+    left = model.integrate([0, 1], [(0, 1), None])
+    assert type(half) is float
+    assert half == pytest.approx(left.integrate(), rel=1e-12)
+    with pytest.raises(ValueError, match=r"call integrate\(\)"):
+        left.integrate(dims=0)

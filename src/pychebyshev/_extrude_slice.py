@@ -39,10 +39,13 @@ def _normalize_extrusion_params(params, ndim):
 def _normalize_slicing_params(params, ndim):
     """Validate and normalize slicing parameters.
 
-    Accepts single tuple (dim_idx, value) or list of such tuples.
+    ``params`` holds the arguments of ``slice()``: a dimension and a value, one such
+    pair, or a list of pairs.
     Returns sorted list of tuples (descending by dim_index, so we can remove from back to front).
     Validates: dim_index in [0, ndim-1], no duplicates, cannot slice all dims.
     """
+    if len(params) == 1:
+        params = params[0]
     if isinstance(params, tuple) and len(params) == 2 and isinstance(params[0], (int, np.integer)):
         params = [params]
     params = [tuple(p) for p in params]

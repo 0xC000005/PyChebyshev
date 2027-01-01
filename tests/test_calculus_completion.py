@@ -223,7 +223,7 @@ class TestTTIntegrateBoundsAndValidation:
 
         tt = ChebyshevTT(f, [[-1, 1]], [4])
         tt.build(verbose=False)
-        result = tt.integrate(dims=[0], bounds=[(0.0, 1.0)])
+        result = tt.integrate(bounds=[(0.0, 1.0)])
         assert result == pytest.approx(0.5, abs=1e-10)
 
     def test_sub_interval_away_from_the_origin(self):
@@ -263,15 +263,15 @@ class TestTTIntegrateBoundsAndValidation:
     def test_dims_order_invariance(self):
         """integrate(dims=[0, 1]) == integrate(dims=[1, 0])."""
         def f(x):
-            return math.sin(x[0]) + math.cos(x[1])
+            return math.sin(x[0]) + math.cos(x[1]) + x[2]
 
-        tt = ChebyshevTT(f, [[-1, 1]] * 2, [10, 10])
+        tt = ChebyshevTT(f, [[-1, 1]] * 3, [10, 10, 4])
         tt.build(verbose=False)
-        a = tt.integrate(dims=[0, 1])
+        a = tt.integrate(dims=[0, 1]).eval([0.3])
         # Re-build to get an independent TT
-        tt2 = ChebyshevTT(f, [[-1, 1]] * 2, [10, 10])
+        tt2 = ChebyshevTT(f, [[-1, 1]] * 3, [10, 10, 4])
         tt2.build(verbose=False)
-        b = tt2.integrate(dims=[1, 0])
+        b = tt2.integrate(dims=[1, 0]).eval([0.3])
         assert a == pytest.approx(b, abs=1e-10)
 
     def test_works_after_method_svd(self):
@@ -417,7 +417,7 @@ class TestSliderPartialIntegrate:
         np.testing.assert_allclose(result.eval([0.0], [0]), 2.0 / 3.0, atol=1e-3)
 
     def test_full_partial_consistency(self):
-        """integrate(dims=[0,1,2]) == integrate(dims=[0,1]).integrate(dims=[0])."""
+        """integrate() == integrate(dims=[0,1]).integrate()."""
         def f(x):
             return math.sin(x[0]) + math.cos(x[1]) + x[2] ** 2
 
@@ -426,7 +426,7 @@ class TestSliderPartialIntegrate:
             partition=[[0], [1], [2]], pivot_point=[0.0] * 3,
         )
         slider.build(verbose=False)
-        joint = slider.integrate(dims=[0, 1, 2])
+        joint = slider.integrate()
         # build a fresh one for chaining
         slider2 = ChebyshevSlider(
             f, [[-1, 1]] * 3, [10, 10, 10],
@@ -434,7 +434,7 @@ class TestSliderPartialIntegrate:
         )
         slider2.build(verbose=False)
         step1 = slider2.integrate(dims=[0, 1])  # Slider over original dim 2 only
-        step2 = step1.integrate(dims=[0])  # scalar
+        step2 = step1.integrate()  # scalar
         assert step2 == pytest.approx(joint, abs=1e-6)
 
     def test_descriptor_preserved(self):
