@@ -847,22 +847,6 @@ class ChebyshevSpline:
         self.__dict__.update(state)
         self.function = None
 
-        # Ensure fields added in later versions exist (backward compat)
-        if not hasattr(self, "_cached_error_estimate"):
-            self._cached_error_estimate = None
-        if not hasattr(self, "_n_nodes_nested"):
-            self._n_nodes_nested = _is_nested_n_nodes(self.n_nodes)
-        if not hasattr(self, "descriptor"):
-            self.descriptor = ""
-        if not hasattr(self, "additional_data"):
-            self.additional_data = None
-        if not hasattr(self, "_derivative_id_registry"):
-            self._derivative_id_registry = {}
-        if not hasattr(self, "_derivative_id_to_orders"):
-            self._derivative_id_to_orders = []
-        if not hasattr(self, "n_workers"):
-            self.n_workers = None
-
     def is_construction_finished(self) -> bool:
         """Return True iff this spline is built and usable."""
         return self._built
@@ -1333,7 +1317,7 @@ class ChebyshevSpline:
         obj.num_dimensions = source.num_dimensions
         obj.domain = [list(bounds) for bounds in source.domain]
         obj.n_nodes = list(source.n_nodes)
-        obj._n_nodes_nested = getattr(source, "_n_nodes_nested", False)
+        obj._n_nodes_nested = source._n_nodes_nested
         obj.max_derivative_order = source.max_derivative_order
         obj.knots = [list(k) for k in source.knots]
         obj._intervals = source._intervals

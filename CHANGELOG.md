@@ -43,8 +43,17 @@ with the original function and re-save before relying on those results.
   using the largest sampled residual on later sweeps. A fixed seed can produce
   a different fit and evaluation count than in earlier versions.
 
+### Removed
+
+- Loading no longer fills in fields missing from pickles saved before 0.21.1.
+  Such files still give a version warning, but can fail with `AttributeError`.
+  Rebuild and re-save those models. Files from 0.21.1 still evaluate correctly, but
+  in an extruded slider the added slide lacks its descriptor and derivative IDs.
+
 ### Fixed
 
+- The slide that `ChebyshevSlider.extrude()` adds no longer raises `AttributeError`
+  from `get_descriptor()`, `get_special_points()` or `get_derivative_id()`.
 - `ChebyshevTT.sobol_indices()` stays accurate when a function has a large constant
   offset. Indices could be wrong, or all zero, once the offset was about 10⁸
   times larger than the variation.

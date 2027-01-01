@@ -2600,19 +2600,6 @@ class ChebyshevTT:
         self.__dict__.update(state)
         self.function = None
 
-        # Ensure fields added in later versions exist (backward compat)
-        if not hasattr(self, "_cached_error_estimate"):
-            self._cached_error_estimate = None
-        if not hasattr(self, "additional_data"):
-            self.additional_data = None
-        if not hasattr(self, "descriptor"):
-            self.descriptor = ""
-        if not hasattr(self, "max_derivative_order"):
-            self.max_derivative_order = 2
-        # v0.20: backfill dim_order for pickles saved before with_auto_order existed
-        if not hasattr(self, "_dim_order"):
-            self._dim_order = list(range(self.num_dimensions))
-
     def is_construction_finished(self) -> bool:
         """Return True iff this TT interpolant is built and usable."""
         return self._built

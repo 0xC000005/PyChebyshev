@@ -69,23 +69,6 @@ class TestGetMaxDerivativeOrder:
         loaded = ChebyshevTT.load(str(path))
         assert loaded.get_max_derivative_order() == 3
 
-    def test_tt_setstate_backfill_for_legacy_pickle(self):
-        """Pre-v0.16 pickles lack max_derivative_order — verify __setstate__ backfills it."""
-        def f(x, _):
-            return math.sin(x[0])
-
-        tt = ChebyshevTT(f, 1, [[-1, 1]], [8])
-        tt.build(verbose=False)
-        # Strip the v0.16 attribute to simulate a pre-v0.16 pickle
-        state = tt.__getstate__()
-        if "max_derivative_order" in state:
-            del state["max_derivative_order"]
-
-        # Reconstruct and verify backfill
-        restored = ChebyshevTT.__new__(ChebyshevTT)
-        restored.__setstate__(state)
-        assert restored.get_max_derivative_order() == 2  # default backfill
-
 
 # ============================================================================
 # A4: get_error_threshold()
@@ -826,25 +809,3 @@ class TestSplineSetValuesPaths:
         bad = np.array([0.0, float("nan"), 0.0, 0.0])
         with pytest.raises(ValueError, match="NaN|Inf|finite"):
             deferred.set_original_function_values([bad, np.zeros(4)])
-
-
-# ============================================================================
-# Gap 3: barycentric.py:1355 — __setstate__ backfill for special_points
-# ============================================================================
-
-class TestSetStateBackfill:
-    def test_setstate_backfill_for_legacy_pickle(self):
-        """Pre-v0.16 pickles lack special_points — verify __setstate__ backfills it."""
-        def f(x, _):
-            return math.sin(x[0])
-
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [8])
-        cheb.build(verbose=False)
-        # Strip special_points from state to simulate a pre-v0.16 pickle
-        state = cheb.__getstate__()
-        if "special_points" in state:
-            del state["special_points"]
-        restored = ChebyshevApproximation.__new__(ChebyshevApproximation)
-        restored.__setstate__(state)
-        # Backfill should set special_points to None
-        assert restored.get_special_points() is None

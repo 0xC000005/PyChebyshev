@@ -411,18 +411,6 @@ class ChebyshevSlider:
         self.__dict__.update(state)
         self.function = None
 
-        # Ensure fields added in later versions exist (backward compat)
-        if not hasattr(self, "_cached_error_estimate"):
-            self._cached_error_estimate = None
-        if not hasattr(self, "descriptor"):
-            self.descriptor = ""
-        if not hasattr(self, "additional_data"):
-            self.additional_data = None
-        if not hasattr(self, "_derivative_id_registry"):
-            self._derivative_id_registry = {}
-        if not hasattr(self, "_derivative_id_to_orders"):
-            self._derivative_id_to_orders = []
-
     def is_construction_finished(self) -> bool:
         """Return True iff this slider is built and usable."""
         return self._built
@@ -661,12 +649,7 @@ class ChebyshevSlider:
             raise RuntimeError("Call build() first")
 
         from pychebyshev._extrude_slice import (
-            _make_nodes_for_dim,
             _normalize_extrusion_params,
-        )
-        from pychebyshev.barycentric import (
-            _root_weights,
-            compute_differentiation_matrix,
         )
 
         sorted_params = _normalize_extrusion_params(params, self.num_dimensions)
@@ -684,25 +667,9 @@ class ChebyshevSlider:
                     if group[i] >= dim_idx:
                         group[i] += 1
 
-            # Create new 1-dim slide: constant at pivot_value
-            new_nodes = _make_nodes_for_dim(lo, hi, n)
-            new_weights = _root_weights(new_nodes)
-            new_diff_mat = compute_differentiation_matrix(new_nodes, new_weights)
-            new_tensor = np.full(n, self.pivot_value)
-
-            new_slide = object.__new__(ChebyshevApproximation)
-            new_slide.function = None
-            new_slide.num_dimensions = 1
-            new_slide.domain = [[lo, hi]]
-            new_slide.n_nodes = [n]
-            new_slide.max_derivative_order = self.max_derivative_order
-            new_slide.nodes = [new_nodes]
-            new_slide.weights = [new_weights]
-            new_slide.diff_matrices = [new_diff_mat]
-            new_slide.tensor_values = new_tensor
-            new_slide.build_time = 0.0
-            new_slide.n_evaluations = 0
-            new_slide._cached_error_estimate = None
+            new_slide = ChebyshevApproximation.from_values(
+                np.full(n, self.pivot_value), 1, [[lo, hi]], [n], self.max_derivative_order
+            )
 
             # Add new group and slide
             partition.append([dim_idx])

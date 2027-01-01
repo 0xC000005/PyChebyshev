@@ -27,7 +27,8 @@ def built(model):
 
 
 def mixed(x, _):
-    return math.exp(0.5 * x[0] * x[2]) * (1 + x[1] ** 2)
+    # Low exact ranks, so a random TT-Cross start cannot change the best order.
+    return (1 + x[0] * x[2]) * (1 + x[1] ** 2)
 
 
 def reordered():
@@ -40,6 +41,14 @@ def auto_ordered():
     return ChebyshevTT.with_auto_order(
         mixed, 3, [[-1, 1], [0, 3], [1, 2]], [7, 8, 9]
     )
+
+
+def test_slide_added_by_extrude_is_a_complete_model():
+    slider = built(ChebyshevSlider(smooth, 2, BOX, [5, 5], [[0], [1]], [0, 1]))
+    slide = slider.extrude((2, (-1, 1), 4)).slides[-1]
+    assert slide.get_descriptor() == ""
+    assert slide.get_special_points() is None
+    assert slide.get_derivative_id([1]) == 0
 
 
 @pytest.mark.parametrize("make", [reordered, auto_ordered])
