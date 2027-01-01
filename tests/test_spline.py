@@ -778,3 +778,13 @@ def test_roots_at_a_jump(left, right, expected):
     spline = ChebyshevSpline(f, [[80, 120], [0, 1]], [5, 3], [[100], []])
     spline.build(verbose=False)
     assert spline.roots(dim=0, fixed={1: 0.4}).tolist() == expected
+
+
+def test_narrow_spline_distinguishes_knots_and_partial_intervals():
+    w = 1e-14
+    s = ChebyshevSpline(lambda p: p[0] / w, [[0, w]], [8], knots=[[w / 2]])
+    s.build(verbose=False)
+    assert w * s.eval([w / 4], [1]) == pytest.approx(1, abs=1e-12)
+    assert s.integrate(bounds=[(w / 4, 3 * w / 4)]) / w == pytest.approx(
+        0.25, abs=1e-12
+    )

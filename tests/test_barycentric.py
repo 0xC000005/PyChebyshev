@@ -15,7 +15,10 @@ from conftest import (
     sin_sum_3d,
 )
 
-from pychebyshev import ChebyshevApproximation
+from pychebyshev import (
+    ChebyshevApproximation,
+    ChebyshevTT,
+)
 
 # ---------------------------------------------------------------------------
 # 3D sin tests
@@ -527,3 +530,75 @@ class TestVectorizedEvalBatchDerivativeHoist:
             for p in points
         ])
         np.testing.assert_array_almost_equal(batch, per_point, decimal=12)
+
+
+@pytest.mark.parametrize("width", [1e6, 1e-6])
+def test_affine_rescaling_preserves_quadratic_and_slope(width):
+    a = ChebyshevApproximation(lambda x: (x[0] / width)**2, [[0, width]], [64])
+    a.build(verbose=False)
+    point = [0.3 * width]
+    assert a.eval(point, [0]) == pytest.approx(0.09, abs=1e-12)
+    assert width * a.eval(point, [1]) == pytest.approx(0.6, abs=1e-9)
+
+
+EPOCH = 1.7e9
+
+
+@pytest.mark.parametrize("route", ["build", "values", "binary", "pickle", "slice"])
+def test_timestamp_grid_reproduces_exponential(route, tmp_path):
+    domain = [[EPOCH, EPOCH + 1]]
+    a = ChebyshevApproximation(
+        lambda p: math.exp(-1.5 * (p[0] - EPOCH)), domain, [16]
+    )
+    a.build(verbose=False)
+    if route == "values":
+        a = ChebyshevApproximation.from_values(a.tensor_values, domain)
+    if route == "slice":
+        a = a.extrude((1, (-1, 1), 3)).slice((1, 0.25))
+    if route in ("pickle", "binary"):
+        a.save(tmp_path / "fit", format=route)
+        a = ChebyshevApproximation.load(tmp_path / "fit")
+    for offset in (0, 0.125, 0.5, 0.87, 1):
+        x = EPOCH + offset
+        expected = math.exp(-1.5 * (x - EPOCH))
+        assert a.eval([x], [0]) == pytest.approx(expected, abs=1e-13)
+        assert a.eval([x], [2]) == pytest.approx(2.25 * expected, abs=2e-10)
+
+
+@pytest.mark.parametrize("lo, hi", [(0, 1e-6), (-1e8, 1e8)])
+def test_scaled_weights_keep_high_order_grids_finite(lo, hi):
+    a = ChebyshevApproximation(
+        lambda p: math.exp((p[0] - lo) / (hi - lo)), [[lo, hi]], [150]
+    )
+    a.build(verbose=False)
+    assert np.all(np.isfinite(a.weights[0]) & (a.weights[0] != 0))
+    assert a.eval([lo + (hi - lo) / 4], [0]) == pytest.approx(math.exp(0.25), abs=1e-12)
+
+
+@pytest.mark.parametrize("w", [1e-14, 1e-12])
+def test_narrow_interval_resolves_distinct_coordinates(w):
+    a = ChebyshevApproximation(lambda p: p[0] / w, [[0, w]], [8])
+    a.build(verbose=False)
+    for u in (0.0, 0.5, 1.0):
+        x = [u * w]
+        expected = pytest.approx(u, abs=1e-12)
+        assert a.eval(x, [0]) == expected
+        assert a.eval_batch(np.array([x]), [0])[0] == expected
+        assert a.eval_multi(x, [[0]])[0] == expected
+    sliced = a.extrude((1, (-1, 1), 3)).slice((0, w / 2))
+    assert sliced.eval([0], [0]) == pytest.approx(0.5, abs=1e-12)
+    t = ChebyshevTT(lambda p: p[0] / w + p[1], [[0, w], [-1, 1]], [8, 3])
+    t.build(method="svd", verbose=False)
+    assert t.slice((0, w / 2)).eval([0]) == pytest.approx(0.5, abs=1e-12)
+
+
+@pytest.mark.parametrize("scale,n", [(1.0, 5), (1e300, 8)])
+def test_near_node_linear_reference(scale, n):
+    a = ChebyshevApproximation(lambda p: scale * (1 + p[0] / 4), [[-1, 1]], [n])
+    a.build(verbose=False)
+    root = a.node_arrays[0][n // 2]
+    for x in (root, math.nextafter(root, -1), math.nextafter(root, 1)):
+        expected = pytest.approx(1 + x / 4, abs=2e-15)
+        assert a.eval([x], [0]) / scale == expected
+        assert a.eval_batch(np.array([[x]]), [0])[0] / scale == expected
+        assert a.eval_multi([x], [[0]])[0] / scale == expected

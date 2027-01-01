@@ -8,7 +8,12 @@ import tempfile
 import numpy as np
 import pytest
 
-from pychebyshev import ChebyshevApproximation, ChebyshevSlider, ChebyshevSpline
+from pychebyshev import (
+    ChebyshevApproximation,
+    ChebyshevSlider,
+    ChebyshevSpline,
+    ChebyshevTT,
+)
 
 # ---------- helper functions (exact) ----------
 
@@ -744,3 +749,267 @@ class TestMixedDomainSyntax:
         cheb_7.build(verbose=False)
         with pytest.raises(ValueError, match="[Nn]ode"):
             _ = cheb_5 + cheb_7
+
+
+@pytest.mark.parametrize(
+    "kind", [ChebyshevApproximation, ChebyshevTT, ChebyshevSlider, ChebyshevSpline]
+)
+def test_domain_arithmetic(kind):
+    def build(lo, hi):
+        opts = {
+            ChebyshevSpline: {"knots": [[], []]},
+            ChebyshevSlider: {"partition": [[0], [1]], "pivot_point": [150.0, 0.5]},
+        }
+        a = kind(
+            lambda x: sum(x), [[lo, hi], [0, 1]], [4, 4], **opts.get(kind, {})
+        )
+        a.build(verbose=False, **({"method": "svd"} if kind is ChebyshevTT else {}))
+        return a
+
+    a = build(100, 200)
+    assert a + build(100, math.nextafter(200, math.inf))
+    with pytest.raises(ValueError, match="[Dd]omain"):
+        _ = a + build(100, 200.001)
+
+
+@pytest.mark.parametrize("scale", [1e-100, 1e-18, 1e-16, 1.0, 1e160])
+def test_tensor_algebra_preserves_scaled_interaction(scale):
+    t = ChebyshevTT(lambda p: 1 + p[0] * p[1], [[-1, 1]] * 2, [6, 6], max_rank=4)
+    t.build(method="svd", verbose=False)
+    t = t * scale
+    assert (t + t).eval([0.5, -0.5]) / scale == pytest.approx(1.5, abs=1e-12)
+    assert t.reorder([1, 0]).eval([0.5, -0.5]) / scale == pytest.approx(0.75, abs=1e-12)
+
+
+def make_fit(kind, function):
+    args = (function, [[-1, 1], [-1, 1]], [4, 4])
+    if kind == "dense":
+        return ChebyshevApproximation(*args)
+    if kind == "spline":
+        return ChebyshevSpline(*args, knots=[[0], []])
+    if kind == "slider":
+        return ChebyshevSlider(*args, [[0], [1]], [0, 0])
+    return ChebyshevTT(*args)
+
+
+@pytest.mark.parametrize("operation", ["extrude", "slice", "spline_copy"])
+def test_scaling_derived_fit_leaves_parent_unchanged(operation):
+    kind = "spline" if operation == "spline_copy" else "slider"
+    parent = make_fit(kind, lambda p: sum(p))
+    parent.build(verbose=False)
+    if operation == "extrude":
+        child = parent.extrude((2, (-1, 1), 4))
+        point = [0.25, 0.5, 0.1]
+    elif operation == "slice":
+        child = parent.slice((1, 0.5))
+        point = [0.25]
+    else:
+        child = parent.slice([])
+        point = [0.25, 0.5]
+    child *= 2
+    assert child.eval(point, [0] * len(point)) == pytest.approx(1.5)
+    assert parent.eval([0.25, 0.5], [0, 0]) == pytest.approx(0.75)
+
+
+def test_scaling_parent_leaves_unsliced_slide_unchanged():
+    parent = ChebyshevSlider(
+        lambda p: sum(p), [[-1, 1]] * 3, [4] * 3, [[0, 1], [2]], [0] * 3
+    )
+    parent.build(verbose=False)
+    child = parent.slice((1, 0.5))
+    parent *= 2
+    assert child.eval([0.25, 0.125], [0, 0]) == pytest.approx(0.875)
+
+
+BOX = [[-1, 1], [0, 3]]
+
+
+def smooth(x):
+    return math.exp(0.5 * x[0]) + x[1] ** 2
+
+
+def built(model, **options):
+    model.build(verbose=False, **options)
+    return model
+
+
+@pytest.mark.parametrize(
+    "counts,options", [(None, {"error_threshold": 1e-6}), ([[5, 7], [9]], {})]
+)
+def test_splines_with_resolved_or_uneven_counts_combine(counts, options):
+    spline = built(ChebyshevSpline(smooth, BOX, counts, knots=[[0.0], []], **options))
+    total = spline + spline
+    assert total.eval([0.3, 2.0], [0, 0]) == pytest.approx(
+        2 * smooth([0.3, 2.0]), abs=1e-4
+    )
+
+
+def test_splines_with_different_piece_counts_do_not_combine():
+    def make(counts):
+        return built(ChebyshevSpline(smooth, BOX, counts, knots=[[0.0], []]))
+
+    with pytest.raises(ValueError, match="Node count mismatch"):
+        make([[5, 7], [9]]) + make([[7, 5], [9]])
+
+
+class TestTTAddition:
+    def test_add_two_tts_returns_tt(self):
+        def f(x):
+            return x[0] + x[1]
+
+        def g(x):
+            return math.sin(x[0]) + math.cos(x[1])
+
+        tt_f = ChebyshevTT(f, [[-1, 1], [-1, 1]], [10, 10])
+        tt_f.build(verbose=False)
+        tt_g = ChebyshevTT(g, [[-1, 1], [-1, 1]], [10, 10])
+        tt_g.build(verbose=False)
+        result = tt_f + tt_g
+        assert isinstance(result, ChebyshevTT)
+
+    def test_add_eval_matches_sum_of_evals(self):
+        def f(x):
+            return x[0] + x[1]
+
+        def g(x):
+            return math.sin(x[0])
+
+        tt_f = ChebyshevTT(f, [[-1, 1], [-1, 1]], [10, 10])
+        tt_f.build(verbose=False)
+        tt_g = ChebyshevTT(g, [[-1, 1], [-1, 1]], [10, 10])
+        tt_g.build(verbose=False)
+        result = tt_f + tt_g
+        for x_test in [[0.3, 0.4], [-0.2, 0.5], [0.0, 0.0]]:
+            assert result.eval(x_test) == pytest.approx(
+                tt_f.eval(x_test) + tt_g.eval(x_test), abs=1e-6
+            )
+
+    def test_add_incompatible_domain_raises(self):
+        def f(x):
+            return x[0]
+
+        tt_f = ChebyshevTT(f, [[-1, 1]], [4])
+        tt_f.build(verbose=False)
+        tt_g = ChebyshevTT(f, [[0, 2]], [4])
+        tt_g.build(verbose=False)
+        with pytest.raises(ValueError):
+            tt_f + tt_g
+
+    def test_add_incompatible_n_nodes_raises(self):
+        def f(x):
+            return x[0]
+
+        tt_f = ChebyshevTT(f, [[-1, 1]], [4])
+        tt_f.build(verbose=False)
+        tt_g = ChebyshevTT(f, [[-1, 1]], [6])
+        tt_g.build(verbose=False)
+        with pytest.raises(ValueError):
+            tt_f + tt_g
+
+    def test_subtract_returns_tt(self):
+        def f(x):
+            return x[0] + x[1]
+
+        tt_a = ChebyshevTT(f, [[-1, 1], [-1, 1]], [6, 6])
+        tt_a.build(verbose=False)
+        tt_b = ChebyshevTT(f, [[-1, 1], [-1, 1]], [6, 6])
+        tt_b.build(verbose=False)
+        result = tt_a - tt_b
+        # tt_a - tt_b should be approx 0 everywhere
+        assert result.eval([0.3, 0.4]) == pytest.approx(0.0, abs=1e-6)
+
+    def test_negation(self):
+        def f(x):
+            return math.sin(x[0])
+
+        tt = ChebyshevTT(f, [[-1, 1]], [10])
+        tt.build(verbose=False)
+        neg = -tt
+        assert neg.eval([0.5]) == pytest.approx(-tt.eval([0.5]), abs=1e-10)
+
+    def test_add_function_is_none_on_result(self):
+        def f(x):
+            return x[0]
+
+        tt_a = ChebyshevTT(f, [[-1, 1]], [4])
+        tt_a.build(verbose=False)
+        tt_b = ChebyshevTT(f, [[-1, 1]], [4])
+        tt_b.build(verbose=False)
+        result = tt_a + tt_b
+        assert result.function is None
+
+    def test_chained_adds_respect_max_rank(self):
+        """Sum of multiple TTs should be rounded to max_rank to prevent rank explosion."""
+        def make_tt(coef):
+            def f(x):
+                return coef * (x[0] + x[1])
+
+            tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [6, 6], max_rank=4)
+            tt.build(verbose=False)
+            return tt
+
+        # Three TTs added together
+        result = make_tt(1.0) + make_tt(2.0) + make_tt(3.0)
+        assert all(r <= 4 for r in result.tt_ranks), \
+            f"max_rank=4 violated: ranks={result.tt_ranks}"
+
+
+class TestTTScalarMul:
+    def test_scalar_mul_returns_tt(self):
+        def f(x):
+            return x[0]
+
+        tt = ChebyshevTT(f, [[-1, 1]], [4])
+        tt.build(verbose=False)
+        result = tt * 2.5
+        assert isinstance(result, ChebyshevTT)
+
+    def test_scalar_mul_eval_scales(self):
+        def f(x):
+            return math.sin(x[0])
+
+        tt = ChebyshevTT(f, [[-1, 1]], [10])
+        tt.build(verbose=False)
+        result = tt * 3.0
+        for x_test in [-0.5, 0.0, 0.5]:
+            assert result.eval([x_test]) == pytest.approx(
+                3.0 * tt.eval([x_test]), abs=1e-10
+            )
+
+    def test_rmul_works(self):
+        def f(x):
+            return x[0]
+
+        tt = ChebyshevTT(f, [[-1, 1]], [4])
+        tt.build(verbose=False)
+        result = 2.5 * tt
+        assert isinstance(result, ChebyshevTT)
+
+    def test_truediv_scalar(self):
+        def f(x):
+            return x[0]
+
+        tt = ChebyshevTT(f, [[-1, 1]], [4])
+        tt.build(verbose=False)
+        result = tt / 2.0
+        assert result.eval([0.4]) == pytest.approx(0.2, abs=1e-10)
+
+    def test_iadd_in_place(self):
+        def f(x):
+            return x[0]
+
+        tt_a = ChebyshevTT(f, [[-1, 1]], [6])
+        tt_a.build(verbose=False)
+        tt_b = ChebyshevTT(f, [[-1, 1]], [6])
+        tt_b.build(verbose=False)
+        tt_a += tt_b
+        assert tt_a.eval([0.5]) == pytest.approx(1.0, abs=1e-6)
+
+    def test_imul_scalar_in_place(self):
+        def f(x):
+            return x[0]
+
+        tt = ChebyshevTT(f, [[-1, 1]], [4])
+        tt.build(verbose=False)
+        tt *= 2.0
+        assert tt.eval([0.3]) == pytest.approx(0.6, abs=1e-10)

@@ -7,7 +7,11 @@ import numpy as np
 import pytest
 from conftest import _bs_call_price, sin_sum_3d
 
-from pychebyshev import ChebyshevSlider
+from pychebyshev import (
+    ChebyshevApproximation,
+    ChebyshevSlider,
+    ChebyshevTT,
+)
 
 # ---------------------------------------------------------------------------
 # Test functions
@@ -561,3 +565,61 @@ class TestCoverageGaps:
         s = str(slider)
         assert "...]" in s
         assert "..." in s
+
+
+def test_issue_24_sparse_build_and_dense_limits(monkeypatch):
+    tt = ChebyshevTT(
+        lambda x: sum(x),
+        [[-1, 1]] * 35,
+        [7] * 35,
+        max_rank=12,
+        tolerance=1e-5,
+        max_sweeps=1,
+    )
+    tt.build(verbose=False, seed=42)
+    assert tt.get_num_evaluation_points() == 7**35
+    assert tt.compression_ratio > 0
+    assert tt.eval([0.25] * 35) == pytest.approx(8.75, abs=1e-9)
+
+    # Never allocate the huge tensor, even if the preflight check regresses.
+    def unexpected_allocation(*args, **kwargs):
+        pytest.fail("Started materializing an unrepresentable grid")
+
+    monkeypatch.setattr(
+        "pychebyshev.tensor_train._coeff_core_to_value_core", unexpected_allocation
+    )
+    monkeypatch.setattr("pychebyshev.tensor_train.np.meshgrid", unexpected_allocation)
+    for materialize in (tt.to_dense, tt.get_evaluation_points):
+        with pytest.raises(OverflowError, match="grid"):
+            materialize()
+    with pytest.raises(OverflowError, match="grid"):
+        tt.build(method="svd", verbose=False)
+
+
+def test_slider_reports_exact_full_grid_without_materializing_it(capsys):
+    slider = ChebyshevSlider(
+        lambda x: sum(x),
+        [[-1, 1]] * 22,
+        [8] * 22,
+        [[d] for d in range(22)],
+        [0.0] * 22,
+    )
+    slider.build(verbose=True)
+    assert slider.total_build_evals == 22 * 8
+    assert f"{8**22:,} for full tensor" in capsys.readouterr().out
+    assert f"{8**22:,} full tensor" in str(slider)
+
+
+def coupled(x):
+    return math.exp(-(x[0] * x[1] + x[1] * x[2] + x[2] * x[3] + x[0] * x[3]))
+
+
+def test_large_grid_count_does_not_overflow():
+    model = ChebyshevApproximation(coupled, [[-1, 1]] * 4, [65536] * 4)
+    assert model.get_num_evaluation_points() == 2**64
+
+
+@pytest.mark.parametrize("pivot", [5, math.nan])
+def test_slider_pivot_must_be_inside_the_domain(pivot):
+    with pytest.raises(ValueError, match="pivot_point"):
+        ChebyshevSlider(sum, [[0, 1]] * 2, [4, 4], [[0], [1]], [0.5, pivot])

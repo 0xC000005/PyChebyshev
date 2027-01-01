@@ -1,8 +1,5 @@
-"""A serialization failure or failed rebuild must never expose a partial approximation."""
-
+"""Builds that fail, and models made from other models."""
 import math
-import os
-import threading
 
 import pytest
 
@@ -23,46 +20,6 @@ def make_fit(kind, function):
     if kind == "slider":
         return ChebyshevSlider(*args, [[0], [1]], [0, 0])
     return ChebyshevTT(*args)
-
-
-class _SingleUseMetadata:
-    def __init__(self):
-        self.calls = 0
-
-    def __getstate__(self):
-        self.calls += 1
-        assert self.calls == 1, "metadata was serialized more than once"
-        return {"calls": self.calls}
-
-
-@pytest.mark.parametrize("kind", ["dense", "spline", "slider", "tt"])
-def test_pickle_serializes_metadata_once(kind, tmp_path):
-    fit = make_fit(kind, lambda p: sum(p))
-    fit.build(verbose=False, **({"method": "svd"} if kind == "tt" else {}))
-    path = tmp_path / "fit.pkl"
-    fit.save(path)
-    fit.descriptor = _SingleUseMetadata()
-    fit.save(path)
-    assert fit.descriptor.calls == 1
-    assert type(fit).load(path).descriptor.calls == 1
-
-
-@pytest.mark.parametrize("kind", ["dense", "spline", "slider", "tt"])
-def test_failed_pickle_save_preserves_previous_fit(kind, tmp_path):
-    fit = make_fit(kind, lambda p: sum(p))
-    fit.build(verbose=False, **({"method": "svd"} if kind == "tt" else {}))
-    path = tmp_path / "fit.pkl"
-    fit.save(path)
-    original = path.read_bytes()
-    fit.descriptor = threading.Lock()  # Cannot be pickled.
-    with pytest.raises(TypeError):
-        fit.save(path)
-    assert path.read_bytes() == original
-    assert list(tmp_path.iterdir()) == [path]
-    restored = type(fit).load(path)
-    point = [0.25, 0.5]
-    value = restored.eval(point) if kind == "tt" else restored.eval(point, [0, 0])
-    assert value == pytest.approx(0.75)
 
 
 @pytest.mark.parametrize("failure", ["callback", "nonfinite", "coincident"])
@@ -115,25 +72,6 @@ def test_failed_rebuild_preserves_prior_fit(kind):
     assert value == pytest.approx(-0.75)
 
 
-@pytest.mark.parametrize("operation", ["extrude", "slice", "spline_copy"])
-def test_scaling_derived_fit_leaves_parent_unchanged(operation):
-    kind = "spline" if operation == "spline_copy" else "slider"
-    parent = make_fit(kind, lambda p: sum(p))
-    parent.build(verbose=False)
-    if operation == "extrude":
-        child = parent.extrude((2, (-1, 1), 4))
-        point = [0.25, 0.5, 0.1]
-    elif operation == "slice":
-        child = parent.slice((1, 0.5))
-        point = [0.25]
-    else:
-        child = parent.slice([])
-        point = [0.25, 0.5]
-    child *= 2
-    assert child.eval(point, [0] * len(point)) == pytest.approx(1.5)
-    assert parent.eval([0.25, 0.5], [0, 0]) == pytest.approx(0.75)
-
-
 def test_overlapping_calls_use_independent_scratch():
     fit = make_fit("dense", lambda p: sum(p))
     fit.build(verbose=False)
@@ -146,31 +84,6 @@ def test_overlapping_calls_use_independent_scratch():
             return super().__getitem__(index)
 
     assert fit.eval(Overlap([0.25, 0.5]), [0, 0]) == pytest.approx(0.75)
-
-
-def test_scaling_parent_leaves_unsliced_slide_unchanged():
-    parent = ChebyshevSlider(
-        lambda p: sum(p), [[-1, 1]] * 3, [4] * 3, [[0, 1], [2]], [0] * 3
-    )
-    parent.build(verbose=False)
-    child = parent.slice((1, 0.5))
-    parent *= 2
-    assert child.eval([0.25, 0.125], [0, 0]) == pytest.approx(0.875)
-
-
-@pytest.mark.skipif(os.name != "posix", reason="Unix path traversal")
-@pytest.mark.parametrize("route", ["fit/", "fit/.", "missing/../fit", "plain/../fit", "broken"])
-def test_invalid_save_path_preserves_file(tmp_path, route):
-    fit = make_fit("dense", lambda p: sum(p))
-    fit.build(verbose=False)
-    target = tmp_path / "fit"
-    target.write_bytes(b"keep")
-    (tmp_path / "plain").touch()
-    (tmp_path / "broken").symlink_to("missing/../fit")
-    # Passing a string retains the trailing separator.
-    with pytest.raises(OSError):
-        fit.save(os.path.join(tmp_path, route))
-    assert target.read_bytes() == b"keep"
 
 
 @pytest.mark.parametrize("invalid", [math.nan, math.inf, -math.inf])
@@ -190,3 +103,29 @@ def test_nonfinite_pivot_cannot_replace_good_slider(invalid):
     with pytest.raises(ValueError, match="non-finite"):
         fit.build(verbose=False)
     assert fit.eval([0.25, -0.5], [0, 0]) == pytest.approx(3.75)
+
+
+BOX = [[-1, 1], [0, 3]]
+
+
+def smooth(x):
+    return math.exp(0.5 * x[0]) + x[1] ** 2
+
+
+def built(model, **options):
+    model.build(verbose=False, **options)
+    return model
+
+
+def test_derived_models_answer_settings_and_rebuild():
+    dense = built(ChebyshevApproximation(smooth, BOX, error_threshold=1e-6))
+    spline = built(ChebyshevSpline(smooth, BOX, [8, 8], knots=[[0.0], []]))
+    for model in (dense, spline):
+        for derived in (model + model, model * 2, model.slice((0, 0.3)), model.integrate(dims=[0])):
+            assert derived.error_threshold is None
+        combined = model + model
+        combined.function = smooth
+        combined.build(verbose=False)
+        assert combined.eval([0.3, 2.0], [0, 0]) == pytest.approx(
+            smooth([0.3, 2.0]), abs=1e-5
+        )

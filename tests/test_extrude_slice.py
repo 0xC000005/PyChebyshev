@@ -8,7 +8,12 @@ import tempfile
 import numpy as np
 import pytest
 
-from pychebyshev import ChebyshevApproximation, ChebyshevSlider, ChebyshevSpline
+from pychebyshev import (
+    ChebyshevApproximation,
+    ChebyshevSlider,
+    ChebyshevSpline,
+    ChebyshevTT,
+)
 
 # ---------- helper functions ----------
 
@@ -693,3 +698,194 @@ class TestEdgeCases:
             assert abs(sliced - exact) < 1e-8, (
                 f"Slider double-slice at z={z}: {sliced} vs {exact}"
             )
+
+
+EPOCH = 1.7e9
+
+
+def test_extruded_timestamp_weights_annihilate_linear_polynomial():
+    a = ChebyshevApproximation(lambda p: p[0], [[0, 1]], [3])
+    a.build(verbose=False)
+    b = a.extrude((1, (EPOCH, EPOCH + 1), 16))
+    weights = b.weights[1]
+    moment = weights @ (b.node_arrays[1] - EPOCH)
+    assert abs(moment) <= 1e-13 * np.sum(np.abs(weights))
+
+
+def test_tensor_train_slice_uses_stored_timestamp_grid():
+    t = ChebyshevTT(
+        lambda p: math.exp(-1.5 * (p[0] - EPOCH)) + p[1],
+        [[EPOCH, EPOCH + 1], [-1, 1]],
+        [16, 4],
+    )
+    t.build(method="svd", verbose=False)
+    assert t.slice((0, EPOCH)).eval([0.25]) == pytest.approx(1.25, abs=1e-12)
+
+
+@pytest.mark.parametrize("kind", ["dense", "tt"])
+def test_slice_next_to_zero_node(kind):
+    def linear(p):
+        return 1 + p[0] + p[1]
+
+    args = (linear, [[-1, 1]] * 2, [5, 4])
+    if kind == "dense":
+        a = ChebyshevApproximation(*args)
+        a.build(verbose=False)
+    else:
+        a = ChebyshevTT(*args)
+        a.build(method="svd", verbose=False)
+    sliced = a.slice((0, 1e-310))
+    value = sliced.eval([0.25], [0]) if kind == "dense" else sliced.eval([0.25])
+    assert value == pytest.approx(1.25, abs=1e-12)
+
+
+BOX = [[-1, 1], [0, 3]]
+
+
+def smooth(x):
+    return math.exp(0.5 * x[0]) + x[1] ** 2
+
+
+def built(model, **options):
+    model.build(verbose=False, **options)
+    return model
+
+
+def test_slide_added_by_extrude_is_a_complete_model():
+    slider = built(ChebyshevSlider(smooth, BOX, [5, 5], [[0], [1]], [0, 1]))
+    slide = slider.extrude((2, (-1, 1), 4)).slides[-1]
+    assert slide.descriptor == ""
+    assert slide.get_special_points() is None
+    assert slide.get_derivative_id([1]) == 0
+
+
+class TestTTExtrude:
+    def test_single_dim_extrude_returns_tt(self):
+        def f(x):
+            return x[0] ** 2
+
+        tt = ChebyshevTT(f, [[-1, 1]], [5])
+        tt.build(verbose=False)
+        result = tt.extrude((1, (0.0, 1.0), 4))
+        assert isinstance(result, ChebyshevTT)
+        assert result.num_dimensions == 2
+
+    def test_extrude_preserves_eval_at_existing_dims(self):
+        def f(x):
+            return math.sin(x[0])
+
+        tt = ChebyshevTT(f, [[-1, 1]], [10])
+        tt.build(verbose=False)
+        result = tt.extrude((1, (0.0, 1.0), 5))
+        # f(x) was sin(x); extruded to dim 1 with constant 1: result(x, y) = sin(x)
+        for x_test in [-0.5, 0.0, 0.3]:
+            for y_test in [0.1, 0.5, 0.9]:
+                assert result.eval([x_test, y_test]) == pytest.approx(
+                    math.sin(x_test), abs=1e-6
+                )
+
+    def test_extrude_constant_value_in_new_dim(self):
+        def f(x):
+            return 7.0
+
+        tt = ChebyshevTT(f, [[-1, 1]], [4])
+        tt.build(verbose=False)
+        result = tt.extrude((1, (0.0, 5.0), 4))
+        # Result should still be 7.0 everywhere
+        assert result.eval([0.5, 2.5]) == pytest.approx(7.0, abs=1e-10)
+
+    def test_extrude_validates_dim_idx_in_range(self):
+        def f(x):
+            return x[0]
+
+        tt = ChebyshevTT(f, [[-1, 1]], [4])
+        tt.build(verbose=False)
+        with pytest.raises(ValueError):
+            tt.extrude((5, (0, 1), 4))  # dim_idx 5 is way out of range
+
+    def test_extrude_then_integrate_consistency(self):
+        """Extrude over [0, 1] (vol=1) then integrate over the new dim → original × 1 = original."""
+        def f(x):
+            return math.sin(x[0])
+
+        tt = ChebyshevTT(f, [[-1, 1]], [10])
+        tt.build(verbose=False)
+        extruded = tt.extrude((1, (0.0, 1.0), 5))
+        integrated = extruded.integrate(dims=[1])  # integrate over new dim
+        # ∫_0^1 sin(x) dy = sin(x) * 1 = sin(x), so integrated(x) ≈ sin(x)
+        assert integrated.eval([0.3]) == pytest.approx(
+            math.sin(0.3), abs=1e-6
+        )
+
+
+class TestTTSlice:
+    def test_single_dim_slice_returns_tt(self):
+        def f(x):
+            return x[0] + x[1]
+
+        tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [6, 6])
+        tt.build(verbose=False)
+        result = tt.slice((0, 0.5))
+        assert isinstance(result, ChebyshevTT)
+        assert result.num_dimensions == 1
+
+    def test_slice_at_node_uses_fast_path(self):
+        """Slicing at a Chebyshev node should give exact result."""
+        def f(x):
+            return math.sin(x[0]) * math.cos(x[1])
+
+        n = 6
+        tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [n, n])
+        tt.build(verbose=False)
+        nodes_x = ChebyshevTT.nodes([[-1, 1], [-1, 1]], [n, n])["nodes_per_dim"][0]
+        # Slice dim 0 at the third node
+        result = tt.slice((0, float(nodes_x[2])))
+        # Compare against tt.eval([nodes_x[2], y]) for various y
+        for y in [-0.5, 0.0, 0.5]:
+            assert result.eval([y]) == pytest.approx(
+                tt.eval([float(nodes_x[2]), y]), abs=1e-10
+            )
+
+    def test_slice_at_interior_value_matches_eval(self):
+        def f(x):
+            return math.sin(x[0]) + math.cos(x[1])
+
+        tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [10, 10])
+        tt.build(verbose=False)
+        result = tt.slice((1, 0.3))
+        # f(x, 0.3) = sin(x) + cos(0.3)
+        for x_test in [-0.5, 0.0, 0.4]:
+            assert result.eval([x_test]) == pytest.approx(
+                math.sin(x_test) + math.cos(0.3), abs=1e-6
+            )
+
+    def test_slice_endpoint_dim_left(self):
+        """Slice dim 0 (no left neighbor)."""
+        def f(x):
+            return x[0] * x[1]
+
+        tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [4, 6])
+        tt.build(verbose=False)
+        result = tt.slice((0, 0.5))
+        # f(0.5, y) = 0.5 * y
+        assert result.eval([0.6]) == pytest.approx(0.3, abs=1e-8)
+
+    def test_slice_endpoint_dim_right(self):
+        """Slice the last dim (no right neighbor)."""
+        def f(x):
+            return x[0] * x[1]
+
+        tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [6, 4])
+        tt.build(verbose=False)
+        result = tt.slice((1, 0.5))
+        # f(x, 0.5) = 0.5 * x
+        assert result.eval([0.3]) == pytest.approx(0.15, abs=1e-8)
+
+    def test_slice_validates_value_within_domain(self):
+        def f(x):
+            return x[0]
+
+        tt = ChebyshevTT(f, [[-1, 1]], [4])
+        tt.build(verbose=False)
+        with pytest.raises(ValueError):
+            tt.slice((0, 5.0))  # outside [-1, 1]
