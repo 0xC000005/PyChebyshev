@@ -1,4 +1,4 @@
-"""Generate .pcb test fixtures used by Python, Rust, and Julia readers.
+"""Generate .pcb test fixtures used by the Python, C, Rust and Julia readers.
 
 Run once; commit the resulting .pcb files. Re-run when the .pcb format
 changes (which should never happen at the major-version level).
@@ -13,6 +13,10 @@ from pychebyshev import ChebyshevApproximation, ChebyshevSpline
 
 def f_2d(x, _):
     return x[0] * x[1]
+
+
+def f_axes(x, _):
+    return x[0] - 10 * x[1] ** 3
 
 
 def f_5d_bs(x, _):
@@ -30,6 +34,11 @@ def main():
     cheb = ChebyshevApproximation(f_2d, 2, [[-1, 1], [-1, 1]], [4, 4])
     cheb.build(verbose=False)
     cheb.save(str(fixtures_dir / "approx_2d_simple.pcb"), format="binary")
+
+    # Different node counts and domains show when a reader swaps the axes.
+    axes = ChebyshevApproximation(f_axes, 2, [[0, 1], [2, 4]], [2, 5])
+    axes.build(verbose=False)
+    axes.save(str(fixtures_dir / "approx_2d_axes.pcb"), format="binary")
 
     cheb_5d = ChebyshevApproximation(f_5d_bs, 5, [[-1, 1]] * 5, [6] * 5)
     cheb_5d.build(verbose=False)

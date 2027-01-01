@@ -81,11 +81,13 @@ cargo test
 
 ## Shared test fixtures
 
-Both readers are tested against golden `.pcb` files in `tests/fixtures/`:
+The readers are tested against golden `.pcb` files in `tests/fixtures/`. The Python tests
+read `approx_2d_axes.pcb` with the C example too; the Rust and Julia tests do not use it yet:
 
 ```
 tests/fixtures/
   ├── approx_2d_simple.pcb  # 2-D ChebyshevApproximation
+  ├── approx_2d_axes.pcb    # 2-D, axes with different node counts and domains
   ├── approx_5d_bs.pcb      # 5-D ChebyshevApproximation (Black-Scholes)
   └── spline_1d_kink.pcb    # 1-D ChebyshevSpline with kink
 ```
@@ -95,8 +97,6 @@ Regenerate golden fixtures to test compatibility across reader versions:
 ```bash
 uv run python scripts/generate_test_fixtures.py
 ```
-
-Then each reader's test suite validates deserialization against the same fixtures.
 
 ## Reader specifications
 

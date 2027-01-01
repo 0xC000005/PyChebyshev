@@ -37,12 +37,10 @@ def test_linear_function_on_narrow_and_wide_domains(reader, tmp_path, width, n):
     assert float(run(reader, path, 0.37 * width).stdout) == pytest.approx(expected, abs=1e-13)
 
 
-def test_axes_are_read_in_order(reader, tmp_path):
-    model = ChebyshevApproximation(lambda x, _: x[0] - 10 * x[1] ** 3, 2, [[0, 1], [2, 4]], [2, 5])
-    model.build(verbose=False)
-    path = tmp_path / "model.pcb"
-    model.save(path, format="binary")
+def test_axes_are_read_in_order(reader):
+    path = Path(__file__).parent / "fixtures/approx_2d_axes.pcb"
     assert float(run(reader, path, 0.25, 3.0).stdout) == pytest.approx(-269.75, abs=1e-11)
+    assert ChebyshevApproximation.load(path).eval([0.25, 3.0], [0, 0]) == pytest.approx(-269.75, abs=1e-11)
 
 
 @pytest.mark.parametrize(
