@@ -174,6 +174,8 @@ Tensor trains:
 
 All models:
 
+- Automatic sizing no longer grows to `max_n` with a false warning when the function changes the
+  point it is given.
 - `integrate()` pairs each bound with its dimension in the order you give them.
 - `sobol_indices()` returns zeros for a constant, on dense models and splines. Rounding noise
   could previously be reported as up to 100% sensitivity.

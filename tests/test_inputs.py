@@ -278,6 +278,17 @@ def test_slider_survives_a_function_that_changes_its_point():
     assert slider.eval([0.5, 0.5], [0, 0]) == pytest.approx(1.5, abs=1e-14)
 
 
+def test_automatic_sizing_survives_a_function_that_changes_its_point():
+    def f(x, _):
+        value = np.sin(3 * x[0]) * x[1]
+        x[0] *= 0.5
+        return value
+
+    model = ChebyshevApproximation(f, 2, [[0, 1]] * 2, error_threshold=1e-8)
+    model.build(verbose=False)
+    assert model.n_nodes == [12, 3]
+
+
 @pytest.mark.parametrize("model", [
     ChebyshevApproximation(bilinear, 2, [[0, 1], [0, 1]], [3, 3]),
     ChebyshevSpline(bilinear, 2, [[0, 1], [0, 1]], [3, 3], [[0.5], []]),

@@ -660,7 +660,7 @@ class ChebyshevApproximation:
                 (1 - t) * lo + t * hi
                 for t, (lo, hi) in zip(weights, self.domain, strict=True)
             ]
-            expected = float(self.function(probe, self.additional_data))
+            expected = float(self.function(list(probe), self.additional_data))
             diff = residual(expected, self._evaluate(probe, [[0] * self.num_dimensions])[0])
             calls += 1
             if diff > self.error_threshold:
