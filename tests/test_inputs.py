@@ -263,3 +263,13 @@ def test_slider_eval_multi_requires_a_build():
     slider = ChebyshevSlider(bilinear, 2, [[0, 1], [0, 1]], [3, 3], [[0], [1]], [0, 0])
     with pytest.raises(RuntimeError, match="build"):
         slider.eval_multi([0, 0], [[0, 0]])
+
+
+def test_slider_survives_a_function_that_changes_its_point():
+    def f(x, _):
+        x[0] *= 2
+        return x[0] + x[1]
+
+    slider = make("slider", [[-1, 1]] * 2, [6, 6], f, pivot_point=[0.3, 0.2])
+    assert slider.pivot_point == [0.3, 0.2]
+    assert slider.eval([0.5, 0.5], [0, 0]) == pytest.approx(1.5, abs=1e-14)

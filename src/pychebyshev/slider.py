@@ -141,7 +141,7 @@ class ChebyshevSlider:
         start = time.time()
 
         # Evaluate pivot value
-        pivot_value = float(self.function(self.pivot_point, self.additional_data))
+        pivot_value = float(self.function(list(self.pivot_point), self.additional_data))
         if not math.isfinite(pivot_value):
             raise ValueError("Slider pivot value must be finite")
 

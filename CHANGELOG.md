@@ -87,6 +87,8 @@ with the original function and re-save before relying on those results.
 
 ### Fixed
 
+- `ChebyshevSlider` no longer gives wrong values when the function changes the point it is
+  given. The pivot itself could move.
 - `ChebyshevTT.get_evaluation_points()` lists points in the same order as `to_dense()` after
   `reorder()`. Function values sampled on those points gave a wrong model in `from_values()`.
 - Models copy the domain, node counts, knots, partition and values you pass in. Changing those

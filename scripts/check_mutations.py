@@ -31,8 +31,8 @@ MUTATIONS = [
     ),
     (
         "slider",
-        "pivot_value = float(self.function(self.pivot_point, self.additional_data))",
-        "self.pivot_value = pivot_value = float(self.function(self.pivot_point, self.additional_data))",
+        "pivot_value = float(self.function(list(self.pivot_point), self.additional_data))",
+        "self.pivot_value = pivot_value = float(self.function(list(self.pivot_point), self.additional_data))",
         "nonfinite_pivot_cannot_replace_good_slider",
     ),
     (
