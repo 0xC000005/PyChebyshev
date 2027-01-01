@@ -91,6 +91,9 @@ with the original function and re-save before relying on those results.
   lists after construction used to change the results.
 - `ChebyshevApproximation.set_original_function_values()` works on a model made without
   `defer_build=True`. It used to leave a model that could not be evaluated or built.
+- Loading a malformed `.pcb` file raises `ValueError` when a domain bound is not finite or a count
+  is larger than the file. It used to load a broken model, or fail with `OverflowError` or
+  `MemoryError`.
 - `slice()`, `integrate()`, `roots()`, `minimize()` and `maximize()` raise `ValueError` for a NaN
   value or bound. They used to return NaN or fail with an unrelated error.
 - `roots()`, `minimize()` and `maximize()` never return a location just outside the domain.
