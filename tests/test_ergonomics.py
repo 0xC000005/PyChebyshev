@@ -185,6 +185,18 @@ class TestGetUsedNs:
         assert used[0] == [7]  # nested for dim 0 (one piece)
         assert used[1] == [7]  # also nested
 
+    @pytest.mark.parametrize("n_nodes", [None, [None, 3], [[None, None], [3]]])
+    def test_automatic_spline_reports_every_piece(self, n_nodes):
+        spl = ChebyshevSpline(
+            lambda x, _: (x[0] if x[0] < 0 else math.sin(9 * x[0])) + x[1],
+            2, [[-1, 1]] * 2, n_nodes, [[0.0], []], error_threshold=1e-8,
+        )
+        before = spl.get_used_ns()
+        assert None in before or [None, None] in before
+        spl.build(verbose=False)
+        assert spl.get_used_ns() == [[3, 3], [24, 3]]
+        assert "Nodes:       [3-24, 3] per piece" in str(spl)
+
     def test_slider_flat(self):
         sld = _build_slider_3d()
         assert sld.get_used_ns() == [7, 7, 7]

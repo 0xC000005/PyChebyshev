@@ -92,6 +92,8 @@ with the original function and re-save before relying on those results.
 
 ### Fixed
 
+- `ChebyshevSpline.get_used_ns()` returns the node counts of every piece after an automatic
+  build, and printing the spline shows their range. Both used to show `None`.
 - `ChebyshevSpline.eval_batch()` raises `ValueError` for a derivative along a dimension that
   sits on a knot, as `eval()` does. It used to return the slope on the right.
 - `ChebyshevTT.tt_ranks` is right after `orth_left()` and `orth_right()`, which can lower ranks.

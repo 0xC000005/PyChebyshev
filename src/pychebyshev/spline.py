@@ -64,6 +64,11 @@ def _own_knots(domain, knots):
     return knots, intervals
 
 
+def _has_auto(n_nodes) -> bool:
+    """Return True if any node count, flat or nested, is left to the build."""
+    return any(None in n if isinstance(n, list) else n is None for n in n_nodes)
+
+
 _SPREAD = 1.32471795724474602596  # Plastic number, for an even spread of scan lines.
 
 
@@ -409,14 +414,7 @@ class ChebyshevSpline:
         if verbose:
             # Per-piece eval count is unknown up-front in auto-N mode;
             # fall back to "auto" rather than crashing on None entries.
-            if self._n_nodes_nested:
-                has_auto = any(
-                    any(n is None for n in self.n_nodes[d])
-                    for d in range(self.num_dimensions)
-                )
-            else:
-                has_auto = any(n is None for n in self.n_nodes)
-            if has_auto:
+            if _has_auto(self.n_nodes):
                 print(
                     f"Building {self.num_dimensions}D Chebyshev Spline "
                     f"({total_pieces} pieces, auto-N per piece "
@@ -883,7 +881,15 @@ class ChebyshevSpline:
         return type(self).__name__
 
     def get_used_ns(self) -> list:
-        """Return per-dim n_nodes preserving nested vs flat shape."""
+        """Return the node counts.
+
+        Fixed counts come back per dimension, flat or nested as they were given.
+        If any count was automatic, a built spline returns one list per piece
+        instead, in the order of ``get_evaluation_points()``, with the counts of
+        that piece in every dimension.
+        """
+        if self._built and _has_auto(self.n_nodes):
+            return [list(piece.n_nodes) for piece in self._pieces]
         return [
             list(piece) if isinstance(piece, list) else piece
             for piece in self.n_nodes
@@ -1899,14 +1905,14 @@ class ChebyshevSpline:
         max_display = 6
 
         # Nodes line
+        counts = self.n_nodes
+        if built and _has_auto(counts):
+            ranges = [(min(n), max(n)) for n in zip(*self.get_used_ns(), strict=True)]
+            counts = [str(lo) if lo == hi else f"{lo}-{hi}" for lo, hi in ranges]
         if self.num_dimensions > max_display:
-            nodes_str = (
-                "["
-                + ", ".join(str(n) for n in self.n_nodes[:max_display])
-                + ", ...]"
-            )
+            nodes_str = "[" + ", ".join(map(str, counts[:max_display])) + ", ...]"
         else:
-            nodes_str = str(self.n_nodes)
+            nodes_str = "[" + ", ".join(map(str, counts)) + "]"
 
         # Knots line
         if self.num_dimensions > max_display:
