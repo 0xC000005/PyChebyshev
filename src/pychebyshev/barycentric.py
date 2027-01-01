@@ -144,6 +144,18 @@ def _interpolation_basis(x, nodes, weights=None):
     return None, _normalized_weights(diff, weights, distance)
 
 
+def _resample(values, axis, xs, nodes, weights):
+    """Evaluate the interpolant at ``xs`` along one axis and leave the others on their nodes."""
+    rows = np.zeros((len(xs), len(nodes)))
+    for row, x in zip(rows, xs, strict=True):
+        exact, basis = _interpolation_basis(x, nodes, weights)
+        if exact is None:
+            row[:] = basis
+        else:
+            row[exact] = 1.0
+    return np.moveaxis(np.tensordot(rows, values, (1, axis)), 0, axis)
+
+
 # Chebfun's sampleTest points -0.357998918959666 and 0.036785641195074 on [0, 1].
 _PROBES = (0.321000540520167, 0.518392820597537)
 
@@ -587,11 +599,10 @@ class ChebyshevApproximation:
         from pychebyshev._parallel import _evaluate_in_parallel
 
         errors = [0.0] * self.num_dimensions
-        orders = [[0] * self.num_dimensions]
         worst, sampled, calls = -1.0, None, 0
 
-        def residual(point, expected):
-            diff = abs(float(expected) - self._evaluate(point, orders)[0])
+        def residual(expected, fit):
+            diff = float(np.abs(expected - fit).max())
             if not np.isfinite(diff):
                 raise ValueError("Non-finite residual during adaptive validation")
             return diff
@@ -622,13 +633,15 @@ class ChebyshevApproximation:
             ]
             values = _evaluate_in_parallel(
                 self.function, points, self.additional_data, self.n_workers
-            )
+            ).reshape(shape)
             calls += len(points)
-            errors[dim] = max(
-                residual(pt, y) for pt, y in zip(points, values, strict=True)
+            # The probe grid differs from the fitted grid along ``dim`` only.
+            fit = _resample(
+                self.tensor_values, dim, axes[dim], self.nodes[dim], self.weights[dim]
             )
+            errors[dim] = residual(values, fit)
             if not capped and errors[dim] > worst:
-                worst, sampled = errors[dim], values.reshape(shape)
+                worst, sampled = errors[dim], values
 
         # Nested roots can alias the same mode, and a product of modes can vanish
         # on every single axis. Check Chebfun's two irregular points as well.
@@ -640,7 +653,8 @@ class ChebyshevApproximation:
                 (1 - t) * lo + t * hi
                 for t, (lo, hi) in zip(weights, self.domain, strict=True)
             ]
-            diff = residual(probe, self.function(probe, self.additional_data))
+            expected = float(self.function(probe, self.additional_data))
+            diff = residual(expected, self._evaluate(probe, [[0] * self.num_dimensions])[0])
             calls += 1
             if diff > self.error_threshold:
                 errors[min(auto_dims, key=self.n_nodes.__getitem__)] = diff

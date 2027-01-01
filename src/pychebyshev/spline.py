@@ -32,8 +32,8 @@ from pychebyshev.barycentric import (
     _check_orders,
     _check_point,
     _check_points,
-    _interpolation_basis,
     _own_grid,
+    _resample,
     _validate_counts,
     _validate_length,
     _validate_refinement,
@@ -116,14 +116,8 @@ def _sum_pieces(pieces):
         values = piece.tensor_values
         for axis, n in enumerate(counts):
             if n != piece.n_nodes[axis]:
-                rows = np.zeros((n, piece.n_nodes[axis]))
-                for row, x in zip(rows, _make_nodes_for_dim(*piece.domain[axis], n), strict=True):
-                    exact, basis = _interpolation_basis(x, piece.nodes[axis], piece.weights[axis])
-                    if exact is None:
-                        row[:] = basis
-                    else:
-                        row[exact] = 1.0
-                values = np.moveaxis(np.tensordot(rows, values, (1, axis)), 0, axis)
+                xs = _make_nodes_for_dim(*piece.domain[axis], n)
+                values = _resample(values, axis, xs, piece.nodes[axis], piece.weights[axis])
         total = total + values
     return ChebyshevApproximation.from_values(
         total, len(counts), pieces[0].domain, counts, pieces[0].max_derivative_order
