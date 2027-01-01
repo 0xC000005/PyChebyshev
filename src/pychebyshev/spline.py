@@ -570,13 +570,15 @@ class ChebyshevSpline:
     def _check_knot_boundary(self, coordinates, derivative_order) -> None:
         """Raise ``ValueError`` for a derivative along an axis that sits on a knot.
 
-        ``coordinates`` has one entry per dimension: a number, or an array with
-        the coordinate of every point.
+        ``coordinates`` is a list with one number per dimension, or an array with
+        one row per dimension and one column per point.
         """
+        batch = isinstance(coordinates, np.ndarray)
         for d, order in enumerate(derivative_order):
             if order > 0:
                 for k in self.knots[d]:
-                    if np.any(coordinates[d] == k):
+                    on_knot = coordinates[d] == k
+                    if on_knot.any() if batch else on_knot:
                         raise ValueError(
                             f"Derivative w.r.t. dimension {d} is not defined "
                             f"at knot x[{d}]={k}. The left and right "
