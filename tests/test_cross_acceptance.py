@@ -98,10 +98,14 @@ def test_rank_cap_warns_in_svd_and_from_values():
         full.build(method="svd", verbose=False)
         ChebyshevTT.from_values(full.to_dense(), 2, domain, n)
         ChebyshevTT.from_values(np.zeros(n), 2, domain, n, max_rank=1)
-    with pytest.warns(RuntimeWarning, match="max_rank=3 without meeting tolerance 1.00e-06") as caught:
-        ChebyshevTT(ridge, 2, domain, n, max_rank=3).build(method="svd", verbose=False)
-        ChebyshevTT.from_values(full.to_dense(), 2, domain, n, max_rank=3)
-    assert [w.filename for w in caught] == [__file__] * 2
+    capped = ChebyshevTT(ridge, 2, domain, n, max_rank=3)
+    for build in (
+        lambda: capped.build(method="svd", verbose=False),
+        lambda: ChebyshevTT.from_values(full.to_dense(), 2, domain, n, max_rank=3),
+    ):
+        with pytest.warns(RuntimeWarning, match="max_rank=3 without meeting tolerance 1.00e-06") as caught:
+            build()
+        assert [w.filename for w in caught] == [__file__]
 
 
 def test_auto_order_warns_only_about_the_model_it_returns():
