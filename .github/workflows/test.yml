@@ -16,6 +16,7 @@ jobs:
       # Overrides .python-version for every uv command, not just uv sync.
       UV_PYTHON: ${{ matrix.python-version }}
     strategy:
+      fail-fast: false # Show which versions fail instead of cancelling the rest.
       matrix:
         python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
 

@@ -52,10 +52,16 @@ def _t3_f_with_ad(x, ad):
     return ad["k"] * x[0]
 
 
-def _slow_end(x):
+def _wait_for_both_workers(directory, x):
+    """From point 600 on, wait until a second worker has such a point too."""
     if x[0] < 600:
         return 0
-    time.sleep(0.002)
+    (directory / str(os.getpid())).touch()
+    deadline = time.monotonic() + 60
+    while len(os.listdir(directory)) < 2:
+        if time.monotonic() > deadline:
+            raise TimeoutError("one worker got all the slow points")
+        time.sleep(0.01)
     return os.getpid()
 
 
@@ -69,8 +75,9 @@ class TestParallelBuildApproximation:
         par.build(verbose=False)
         np.testing.assert_allclose(seq.tensor_values, par.tensor_values, rtol=1e-12)
 
-    def test_workers_share_slow_neighbours(self):
-        workers = _evaluate_in_parallel(_slow_end, [[i] for i in range(640)], 2)
+    def test_workers_share_slow_neighbours(self, tmp_path):
+        function = partial(_wait_for_both_workers, tmp_path)
+        workers = _evaluate_in_parallel(function, [[i] for i in range(640)], 2)
         assert len(set(workers[600:])) == 2
 
     def test_n_workers_minus_one_uses_cpu_count(self):
