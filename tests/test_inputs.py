@@ -1,6 +1,8 @@
 """Constructors own their inputs, and invalid arguments raise ValueError."""
 
+import math
 from collections.abc import Sequence
+from dataclasses import FrozenInstanceError
 from typing import get_type_hints
 
 import numpy as np
@@ -318,3 +320,179 @@ def test_type_hints_match_the_documented_inputs(cls):
 def test_auto_knots_accepts_a_typed_domain():
     spline = ChebyshevSpline.auto_knots(lambda x: abs(x[0]), Domain([(-1, 2)]))
     assert spline.knots[0] == pytest.approx([0.0], abs=1e-9)
+
+
+def smooth(x):
+    return math.exp(0.5 * x[0]) + x[1] ** 2
+
+
+@pytest.mark.parametrize("bounds", [[1, 0], [1, 1], [0, math.inf], [math.nan, 1]])
+@pytest.mark.parametrize("kind", ["dense", "spline", "slider", "tt"])
+def test_constructors_reject_invalid_bounds(kind, bounds):
+    domain = [[0, 1], bounds]
+    with pytest.raises(ValueError, match=r"domain\[1\]"):
+        if kind == "dense":
+            ChebyshevApproximation(smooth, domain, [4, 4])
+        elif kind == "spline":
+            ChebyshevSpline(smooth, domain, [4, 4])
+        elif kind == "slider":
+            ChebyshevSlider(smooth, domain, [4, 4], [[0], [1]], [0.5, 0.5])
+        else:
+            ChebyshevTT(smooth, domain, [4, 4])
+
+
+class TestTypedHelpers:
+    def test_domain_dataclass_is_frozen(self):
+        from pychebyshev import Domain
+        d = Domain([(0.0, 1.0), (-1.0, 1.0)])
+        with pytest.raises(FrozenInstanceError):
+            d.bounds = []
+
+    def test_ns_dataclass_is_frozen(self):
+        from pychebyshev import Ns
+        n = Ns([10, 12])
+        with pytest.raises(FrozenInstanceError):
+            n.counts = []
+
+    def test_approximation_accepts_typed_domain(self):
+        from pychebyshev import Domain
+
+        def f(x):
+            return x[0] ** 2
+
+        cheb = ChebyshevApproximation(f, Domain([(-1.0, 1.0)]), [4])
+        cheb.build(verbose=False)
+        assert cheb.eval([0.5], [0]) == pytest.approx(0.25, abs=1e-3)
+
+    def test_approximation_accepts_typed_ns(self):
+        from pychebyshev import Ns
+
+        def f(x):
+            return x[0] + x[1]
+
+        cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], Ns([4, 5]))
+        cheb.build(verbose=False)
+        assert cheb.n_nodes == [4, 5]
+
+    def test_approximation_mixed_typed_and_raw(self):
+        from pychebyshev import Domain, Ns
+
+        def f(x):
+            return math.sin(x[0])
+
+        cheb = ChebyshevApproximation(f, Domain([(-1.0, 1.0)]), Ns([6]))
+        cheb.build(verbose=False)
+        assert cheb.eval([0.0], [0]) == pytest.approx(0.0, abs=1e-6)
+
+    def test_approximation_accepts_typed_special_points(self):
+        from pychebyshev import SpecialPoints
+
+        def f(x):
+            return abs(x[0])
+
+        # SpecialPoints with a kink → __new__ dispatches to Spline
+        obj = ChebyshevApproximation(
+            f, [[-1, 1]], n_nodes=[[8, 8]],
+            special_points=SpecialPoints([[0.0]]),
+        )
+        assert isinstance(obj, ChebyshevSpline)
+
+    def test_typed_and_raw_produce_identical_interpolants(self):
+        from pychebyshev import Domain, Ns
+
+        def f(x):
+            return x[0] * x[1]
+
+        a = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [5, 5])
+        a.build(verbose=False)
+        b = ChebyshevApproximation(
+            f, Domain([(-1.0, 1.0), (-1.0, 1.0)]), Ns([5, 5]),
+        )
+        b.build(verbose=False)
+        np.testing.assert_array_equal(a.tensor_values, b.tensor_values)
+
+    def test_slider_accepts_typed_domain(self):
+        from pychebyshev import Domain
+
+        def f(x):
+            return math.sin(x[0]) + math.sin(x[1])
+
+        slider = ChebyshevSlider(
+            f, Domain([(-1.0, 1.0), (-1.0, 1.0)]), [8, 8],
+            partition=[[0], [1]], pivot_point=[0.0, 0.0],
+        )
+        slider.build(verbose=False)
+        assert slider.num_dimensions == 2
+
+    # ------------------------------------------------------------------
+    # Gap 5: spline.py:122, 124 — Domain/Ns on Spline
+    # ------------------------------------------------------------------
+
+    def test_spline_accepts_typed_domain_and_ns(self):
+        from pychebyshev import Domain, Ns
+
+        def f(x):
+            return abs(x[0])
+
+        # n_nodes=[8] means 8 nodes per piece (1D spline, 1 knot → 2 pieces)
+        spl = ChebyshevSpline(
+            f, Domain([(-1.0, 1.0)]), knots=[[0.0]], n_nodes=Ns([8]),
+        )
+        spl.build(verbose=False)
+        assert spl.eval([0.5], [0]) == pytest.approx(0.5, abs=1e-3)
+
+    # ------------------------------------------------------------------
+    # Gap 6: tensor_train.py:1047, 1049 — Domain/Ns on TT
+    # ------------------------------------------------------------------
+
+    def test_tt_accepts_typed_domain_and_ns(self):
+        from pychebyshev import Domain, Ns
+
+        def f(x):
+            return math.sin(x[0]) * math.cos(x[1])
+
+        tt = ChebyshevTT(
+            f, Domain([(-1.0, 1.0), (-1.0, 1.0)]), Ns([8, 8]),
+        )
+        tt.build(verbose=False)
+        assert tt.num_dimensions == 2
+        assert tt.n_nodes == [8, 8]
+
+    # ------------------------------------------------------------------
+    # Gap 7: slider.py:95 — Ns on Slider
+    # ------------------------------------------------------------------
+
+    def test_slider_accepts_typed_ns(self):
+        from pychebyshev import Ns
+
+        def f(x):
+            return math.sin(x[0]) + math.sin(x[1])
+
+        slider = ChebyshevSlider(
+            f, [[-1, 1], [-1, 1]], Ns([8, 8]),
+            partition=[[0], [1]], pivot_point=[0.0, 0.0],
+        )
+        slider.build(verbose=False)
+        assert slider.n_nodes == [8, 8]
+
+    # ------------------------------------------------------------------
+    # Gap 4: barycentric.py:360 — SpecialPoints typed helper; all-empty
+    # knots stay in __init__ (line 360) since __new__ only dispatches
+    # when at least one dimension has a kink.
+    # ------------------------------------------------------------------
+
+    def test_special_points_typed_all_empty_keeps_approximation(self):
+        """SpecialPoints with all-empty knots: __new__ does NOT dispatch,
+        so __init__ runs and unwraps the typed helper at line 360."""
+        from pychebyshev import SpecialPoints
+
+        def f(x):
+            return math.sin(x[0]) + math.sin(x[1])
+
+        cheb = ChebyshevApproximation(
+            f, [[-1, 1], [-1, 1]], [8, 8],
+            special_points=SpecialPoints([[], []]),
+        )
+        cheb.build(verbose=False)
+        assert isinstance(cheb, ChebyshevApproximation)
+        assert cheb.get_special_points() == [[], []]

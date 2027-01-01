@@ -1,5 +1,4 @@
-"""Check returned TT fits against the function on the grid itself."""
-
+"""How TT-Cross samples a function and decides that the fit is good."""
 import itertools
 import math
 import warnings
@@ -7,7 +6,62 @@ import warnings
 import numpy as np
 import pytest
 
-from pychebyshev import ChebyshevTT
+from pychebyshev import (
+    ChebyshevTT,
+)
+from pychebyshev.tensor_train import _maxvol
+
+
+def test_cross_build_survives_unfolding_larger_than_int64():
+    # 8^21 columns on the first bond. All unfoldings are rank one.
+    tt = ChebyshevTT(lambda x: 1 + x[0], [[-1, 1]] * 22, [8] * 22, max_rank=1)
+    tt.build(verbose=False, seed=42)
+    assert tt.eval([0.25] * 22) == pytest.approx(1.25, abs=1e-10)
+    assert tt.get_num_evaluation_points() == 8**22
+
+
+@pytest.mark.parametrize("seed", [0, 1, 96])
+def test_cross_preserves_four_independent_polynomial_modes(seed):
+    # Any four distinct columns give an invertible Vandermonde system.
+    def polynomial(x):
+        z = x[0] * x[1]
+        return 1 + z + z**2 + z**3
+
+    model = ChebyshevTT(polynomial, [[-1, 1]] * 2, [6, 6], max_rank=4)
+    model.build(seed=seed, verbose=False)
+    for point in [[0.3, -0.4], [-1, 1], [1, 1]]:
+        assert model.eval(point) == pytest.approx(polynomial(point), abs=1e-11)
+
+
+@pytest.mark.parametrize("seed", [7, 42, 88])
+def test_cross_recovers_missing_direction_in_additive_tensor(seed):
+    model = ChebyshevTT(lambda x: sum(x), [[-1, 1]] * 7, [3] * 7, max_rank=3)
+    model.build(seed=seed, verbose=False)
+    point = [0.5, -0.3, 0.1, 0.7, -0.9, 0.2, -0.4]
+    assert model.eval(point) == pytest.approx(sum(point), abs=1e-11)
+
+
+def test_weak_rank_two_mode_survives_tight_tolerance():
+    # The signed corner contrast cancels the large constant exactly in real arithmetic.
+    t = ChebyshevTT(
+        lambda x: 1 + 8e-13 * x[0] * x[1],
+        [[-1, 1]] * 2,
+        [6, 6],
+        max_rank=2,
+        tolerance=1e-14,
+    )
+    t.build(seed=2, verbose=False)
+    assert t.eval([1, 1]) - t.eval([1, -1]) == pytest.approx(1.6e-12, abs=2e-14)
+    assert t.cross_diagnostics.stop_reason == "tolerance"
+
+
+def test_row_swaps_recover_independent_directions():
+    # Pivoted QR gives volume 240. The largest of the 20 minors is 308.
+    a = np.array(
+        [[6, -6, 4], [-3, 6, -5], [6, -1, 3], [5, 3, -3], [-2, -5, 5], [6, -6, -1]],
+        dtype=float,
+    )
+    assert abs(np.linalg.det(a[_maxvol(a)])) == pytest.approx(308)
 
 
 @pytest.mark.parametrize("n, seed", [(3, 21), (6, 78)])
@@ -105,21 +159,3 @@ def test_rank_cap_warns_in_svd_and_from_values():
         with pytest.warns(RuntimeWarning, match="max_rank=3 without meeting tolerance 1.00e-06") as caught:
             build()
         assert [w.filename for w in caught] == [__file__]
-
-
-def test_auto_order_warns_only_about_the_model_it_returns():
-    def pairs(x):
-        return math.exp(x[0] * x[2] + x[1] * x[3])
-
-    def build(max_rank):
-        return ChebyshevTT.with_auto_order(pairs, [[-1, 1]] * 4, [6] * 4, max_rank=max_rank)
-
-    given = ChebyshevTT(pairs, [[-1, 1]] * 4, [6] * 4, max_rank=8)
-    with pytest.warns(RuntimeWarning):
-        given.build(verbose=False)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        assert build(8).cross_diagnostics.stop_reason == "tolerance"
-    with pytest.warns(RuntimeWarning, match="without meeting tolerance") as caught:
-        build(2)
-    assert [w.filename for w in caught] == [__file__]

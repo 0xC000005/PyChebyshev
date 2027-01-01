@@ -14,7 +14,10 @@ from conftest import (
     sin_sum_3d,
 )
 
-from pychebyshev import ChebyshevTT
+from pychebyshev import (
+    ChebyshevApproximation,
+    ChebyshevTT,
+)
 
 # ======================================================================
 # Accuracy tests
@@ -693,7 +696,6 @@ class TestSobolFromTTCores:
 
     def test_separable_2d(self):
         """Separable f(x, y) = x + y -- equal main-effect indices ~50/50."""
-        from pychebyshev import ChebyshevApproximation
         from pychebyshev._sensitivity import _compute_sobol_from_tt_cores
 
         def f(x):
@@ -732,7 +734,6 @@ class TestSobolFromTTCores:
 
     def test_quadratic_3d_parity(self):
         """3D quadratic -- match Approximation indices to ~1e-8."""
-        from pychebyshev import ChebyshevApproximation
         from pychebyshev._sensitivity import _compute_sobol_from_tt_cores
 
         def f(x):
@@ -769,3 +770,228 @@ def test_addition_keeps_small_terms_in_either_order():
     small = _svd_tt(lambda x: x[0] * x[1], [3, 3], 3)
     for total in (large + small, small + large):
         assert total.eval_multi([1.0, 1.0], [[1, 1]])[0] == pytest.approx(1.0, rel=1e-6)
+
+
+def test_rectangular_factorization_reconstructs_polynomial(monkeypatch):
+    original = np.linalg.svd
+
+    def checked(a, *args, **kwargs):
+        u, s, v = original(a, *args, **kwargs)
+        assert u.shape[1] == v.shape[0] == len(s)
+        return u, s, v
+
+    monkeypatch.setattr(np.linalg, "svd", checked)
+    n = [4, 8, 16]
+    x, y, z = np.meshgrid(
+        *(np.cos(np.pi * (np.arange(k) + 0.5) / k)[::-1] for k in n), indexing="ij"
+    )
+    t = ChebyshevTT.from_values(x + y * z, [[-1, 1]] * 3, max_rank=3)
+    assert t.eval([0.3, -0.2, 0.4]) == pytest.approx(0.22, abs=1e-12)
+
+
+@pytest.mark.parametrize("scale", [1e-18, 1e-14, 1.0])
+def test_tt_svd_preserves_scaled_polynomial(scale):
+    t = ChebyshevTT(lambda p: scale * (1 + p[0] * p[1]), [[-1, 1]] * 2, [6, 6])
+    t.build(method="svd", verbose=False)
+    assert t.eval([0.5, -0.5]) / scale == pytest.approx(0.75, abs=1e-12)
+
+
+def built(model, **options):
+    model.build(verbose=False, **options)
+    return model
+
+
+def coupled(x):
+    return math.exp(-(x[0] * x[1] + x[1] * x[2] + x[2] * x[3] + x[0] * x[3]))
+
+
+def test_builds_repeat_without_a_seed():
+    def build():
+        return built(ChebyshevTT(coupled, [[-1, 1]] * 4, [9] * 4, max_rank=5))
+
+    first, second = build(), build()
+    assert all(np.array_equal(a, b) for a, b in zip(first._coeff_cores, second._coeff_cores, strict=True))
+
+
+def test_orthogonalizing_updates_the_ranks():
+    tt = built(ChebyshevTT(coupled, [[-1, 1]] * 4, [6, 7, 8, 9]), method="svd")
+    tt = tt.slice((0, 0.3))
+    before = tt.tt_ranks
+    estimate = tt.error_estimate()
+    tt.orth_left(2)
+    tt.orth_right(0)
+    ranks = [1] + [core.shape[2] for core in tt._coeff_cores]
+    assert ranks != before
+    assert tt.tt_ranks == ranks
+    assert tt.error_estimate() == pytest.approx(estimate, rel=1e-10)
+
+
+class TestTTToDense:
+    def test_returns_ndarray(self):
+        def f(x):
+            return x[0] * x[1]
+
+        tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [4, 4])
+        tt.build(verbose=False)
+        dense = tt.to_dense()
+        assert isinstance(dense, np.ndarray)
+
+    def test_to_dense_shape_matches_n_nodes(self):
+        def f(x):
+            return x[0] + x[1] + x[2]
+
+        tt = ChebyshevTT(f, [[-1, 1]] * 3, [4, 5, 6])
+        tt.build(verbose=False)
+        dense = tt.to_dense()
+        assert dense.shape == (4, 5, 6)
+
+    def test_to_dense_values_match_eval_at_nodes(self):
+        def f(x):
+            return math.sin(x[0]) + math.cos(x[1])
+
+        n = 5
+        tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [n, n])
+        tt.build(verbose=False)
+        dense = tt.to_dense()
+        nodes_x = ChebyshevTT.nodes([[-1, 1], [-1, 1]], [n, n])["nodes_per_dim"][0]
+        nodes_y = nodes_x.copy()
+        for i in range(n):
+            for j in range(n):
+                expected = tt.eval([float(nodes_x[i]), float(nodes_y[j])])
+                np.testing.assert_allclose(dense[i, j], expected, atol=1e-10)
+
+    def test_to_dense_round_trip_via_from_values(self):
+        def f(x):
+            return x[0] * math.sin(x[1])
+
+        tt_a = ChebyshevTT(f, [[-1, 1], [-1, 1]], [8, 8])
+        tt_a.build(verbose=False)
+        tt_b = ChebyshevTT.from_values(
+            tt_a.to_dense(), [[-1, 1], [-1, 1]]
+        )
+        # Eval should match to TT-SVD truncation precision
+        x_test = [0.3, -0.4]
+        assert tt_a.eval(x_test) == pytest.approx(tt_b.eval(x_test), abs=1e-8)
+
+    def test_to_dense_constant_function(self):
+        def f(x):
+            return 3.0
+
+        tt = ChebyshevTT(f, [[0, 1], [0, 1]], [4, 4])
+        tt.build(verbose=False)
+        dense = tt.to_dense()
+        np.testing.assert_allclose(dense, 3.0, atol=1e-10)
+
+
+class TestTTCrossFeatures:
+    def test_algebra_then_integrate(self):
+        """(tt_a + tt_b).integrate() == tt_a.integrate() + tt_b.integrate()."""
+        def f(x):
+            return math.sin(x[0])
+
+        def g(x):
+            return math.cos(x[0])
+
+        tt_a = ChebyshevTT(f, [[-1, 1]], [10])
+        tt_a.build(verbose=False)
+        tt_b = ChebyshevTT(g, [[-1, 1]], [10])
+        tt_b.build(verbose=False)
+        sum_int = (tt_a + tt_b).integrate()
+        a_int = tt_a.integrate()
+        b_int = tt_b.integrate()
+        assert sum_int == pytest.approx(a_int + b_int, abs=1e-6)
+
+    def test_clone_after_algebra(self):
+        """v0.16 clone() works on algebra results."""
+        def f(x):
+            return x[0]
+
+        tt_a = ChebyshevTT(f, [[-1, 1]], [4])
+        tt_a.build(verbose=False)
+        tt_b = ChebyshevTT(f, [[-1, 1]], [4])
+        tt_b.build(verbose=False)
+        result = tt_a + tt_b
+        clone = result.clone()
+        assert clone is not result
+        assert clone.eval([0.3]) == pytest.approx(result.eval([0.3]), abs=1e-10)
+
+    def test_extrude_then_get_evaluation_points(self):
+        """v0.16 get_evaluation_points() works on extruded TT."""
+        def f(x):
+            return x[0]
+
+        tt = ChebyshevTT(f, [[-1, 1]], [4])
+        tt.build(verbose=False)
+        extruded = tt.extrude((1, (0, 1), 5))
+        pts = extruded.get_evaluation_points()
+        assert pts.shape == (4 * 5, 2)
+
+    def test_slice_then_to_dense(self):
+        def f(x):
+            return x[0] * x[1]
+
+        tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [5, 5])
+        tt.build(verbose=False)
+        sliced = tt.slice((0, 0.5))
+        dense = sliced.to_dense()
+        assert dense.shape == (5,)
+
+    def test_from_values_then_eval(self):
+        n = 5
+        nodes = ChebyshevTT.nodes([[-1, 1], [-1, 1]], [n, n])["nodes_per_dim"]
+        X, Y = np.meshgrid(nodes[0], nodes[1], indexing="ij")
+        dense = X ** 2 + Y ** 2
+
+        tt = ChebyshevTT.from_values(dense, [[-1, 1], [-1, 1]])
+        # Eval at a grid point should match dense entry
+        assert tt.eval([float(nodes[0][2]), float(nodes[1][3])]) == pytest.approx(
+            dense[2, 3], abs=1e-8
+        )
+
+    def test_serialization_round_trip_algebra(self, tmp_path):
+        def f(x):
+            return x[0]
+
+        tt_a = ChebyshevTT(f, [[-1, 1]], [4])
+        tt_a.build(verbose=False)
+        tt_b = ChebyshevTT(f, [[-1, 1]], [4])
+        tt_b.build(verbose=False)
+        result = tt_a + tt_b
+        path = tmp_path / "result.pkl"
+        result.save(str(path))
+        loaded = ChebyshevTT.load(str(path))
+        assert loaded.eval([0.5]) == pytest.approx(result.eval([0.5]), abs=1e-10)
+
+
+def product_tt(**options):
+    return ChebyshevTT(lambda x: x[0] * x[1], [[-1, 1]] * 2, [3, 3], **options).build(method="svd")
+
+
+@pytest.mark.parametrize(
+    "options", [{"tolerance": math.nan}, {"tolerance": math.inf}, {"tolerance": -1}, {"max_rank": 0}]
+)
+def test_tensor_train_rejects_bad_truncation_settings(options):
+    with pytest.raises(ValueError, match=next(iter(options))):
+        product_tt(**options)
+    with pytest.raises(ValueError, match=next(iter(options))):
+        product_tt().reorder([1, 0], **options)
+    with pytest.raises(ValueError, match=next(iter(options))):
+        ChebyshevTT.from_values([[1, 2], [3, 5]], [[0, 1]] * 2, **options)
+
+
+@pytest.mark.parametrize(
+    "derive",
+    [
+        lambda tt: 2 * tt,
+        lambda tt: tt + tt,
+        lambda tt: tt.reorder([1, 0]),
+        lambda tt: tt.extrude((2, (0, 1), 3)),
+        lambda tt: tt.slice(1, 0.5),
+        lambda tt: tt.integrate(dims=[1]),
+    ],
+)
+def test_derived_tensor_train_has_its_own_domain(derive):
+    tt = product_tt()
+    derive(tt).domain[0][1] = 3
+    assert tt.domain == [[-1, 1], [-1, 1]]
+    assert tt.eval([1, 1]) == pytest.approx(1)

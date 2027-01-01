@@ -4,9 +4,15 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import pytest
 
-from pychebyshev import ChebyshevApproximation, ChebyshevSpline
+from pychebyshev import (
+    ChebyshevApproximation,
+    ChebyshevSlider,
+    ChebyshevSpline,
+    ChebyshevTT,
+)
 
 # ======================================================================
 # TestIntegrateApprox
@@ -847,3 +853,237 @@ class TestOptimize1DVectorization:
         val, loc = cheb.minimize()
         assert abs(val - 0.0) < 1e-10
         assert abs(loc - 0.0) < 1e-10
+
+
+@pytest.mark.parametrize(
+    "kind", [ChebyshevApproximation, ChebyshevSpline, ChebyshevSlider, ChebyshevTT]
+)
+def test_bounds_follow_the_dimension_permutation(kind):
+    options = {
+        ChebyshevSpline: {"knots": [[0.3], [0.4], []]},
+        ChebyshevSlider: {"partition": [[0], [1], [2]], "pivot_point": [0.5] * 3},
+    }
+    model = kind(lambda x: x[0], [[0, 1]] * 3, [5, 5, 3], **options.get(kind, {}))
+    model.build(verbose=False, **({"method": "svd"} if kind is ChebyshevTT else {}))
+    # Integral of x over [0,1] x [0,1/2] = (1/2)(1/2).
+    for dims, bounds in [([0, 1], [(0, 1), (0, 0.5)]), ([1, 0], [(0, 0.5), (0, 1)])]:
+        assert model.integrate(dims, bounds).eval([0.7]) == pytest.approx(0.25, abs=1e-12)
+
+
+def test_spline_gate_with_unequal_pieces_and_node_counts():
+    # f = X * I(Y > 1/2), E[X]=0. The gate is open with probability p=1/4.
+    # Var(E[f|X])/Var(f) = p²/p, Var(E[f|Y]) = 0.
+    s = ChebyshevSpline(
+        lambda x: x[0] if x[1] > 0.5 else 0.0,
+        [[-1, 1]] * 2,
+        [[5], [3, 6]],
+        [[], [0.5]],
+    )
+    s.build(verbose=False)
+    result = s.sobol_indices()
+    assert result["first_order"] == pytest.approx({0: 0.25, 1: 0}, abs=1e-12)
+    assert result["total_order"] == pytest.approx({0: 1, 1: 0.75}, abs=1e-12)
+
+
+def test_partial_integral_keeps_the_middle_coordinate():
+    tt = ChebyshevTT(lambda x: x[0] + x[1], [[0, 1]] * 3, [4] * 3)
+    tt.build(verbose=False, method="svd")
+    result = tt.integrate([2, 0], [(0, 0.5), None])
+    assert result.eval([0.3]) == pytest.approx((0.5 + 0.3) / 2, abs=1e-12)
+
+
+def test_bounds_pair_with_dims_as_given():
+    a = ChebyshevApproximation(lambda p: p[0] + p[1], [[0, 1], [2, 4], [5, 6]], [4, 4, 3])
+    a.build(verbose=False)
+    axes = [1, 0]
+    bounds = [(2, 3), (0, 0.5)]
+    assert a.integrate(axes, bounds).eval([5.5]) == pytest.approx(1.375, abs=1e-12)
+    assert axes == [1, 0]
+    assert bounds == [(2, 3), (0, 0.5)]
+    with pytest.raises(ValueError, match="bounds length"):
+        a.integrate(axes, bounds[:1])
+
+
+def built(model, **options):
+    model.build(verbose=False, **options)
+    return model
+
+
+@pytest.mark.parametrize("bounds", [None, [(-0.5, 0.25)]])
+def test_automatic_spline_integrates_over_one_axis(bounds):
+    def f(x):
+        return math.exp(x[0]) if x[1] < 0 else math.exp(x[0]) * math.sin(12 * x[0])
+
+    spline = built(
+        ChebyshevSpline(f, [[-1, 1]] * 2, knots=[[], [0.0]], error_threshold=1e-8)
+    )
+    assert len({tuple(p.n_nodes) for p in spline._pieces}) == 2
+    below, above = (1, 1) if bounds is None else (0.5, 0.25)
+    result = spline.integrate(dims=[1], bounds=bounds)
+    for x in (-0.9, 0.1, 0.7):
+        exact = math.exp(x) * (below + above * math.sin(12 * x))
+        assert result.eval([x], [0]) == pytest.approx(exact, abs=1e-7)
+
+
+@pytest.mark.parametrize("kind", ["dense", "spline"])
+def test_close_roots_on_a_narrow_domain_are_kept(kind):
+    roots = [3.0e-10, 3.5e-10]
+
+    def f(x):
+        return (x[0] - roots[0]) * (x[0] - roots[1]) * 1e20
+
+    if kind == "dense":
+        model = ChebyshevApproximation(f, [[0, 1e-9]], [6])
+    else:
+        model = ChebyshevSpline(f, [[0, 1e-9]], [6], [[6e-10]])
+    assert built(model).roots() == pytest.approx(roots, rel=1e-6)
+
+
+class TestCrossClassIntegrateConsistency:
+    def test_approx_vs_tt_separable(self):
+        """Same separable function fit by Approximation and TT integrate equally."""
+        def f(x):
+            return math.sin(x[0]) * math.cos(x[1])
+
+        domain = [[-1, 1]] * 2
+        cheb = ChebyshevApproximation(f, domain, [12, 12])
+        cheb.build(verbose=False)
+        tt = ChebyshevTT(f, domain, [12, 12])
+        tt.build(verbose=False)
+        a = cheb.integrate()
+        b = tt.integrate()
+        assert a == pytest.approx(b, abs=1e-8)
+
+    def test_approx_vs_slider_additive(self):
+        """Additive function: Approximation and Slider integrate equally."""
+        def f(x):
+            return math.sin(x[0]) + math.cos(x[1])
+
+        domain = [[-1, 1]] * 2
+        cheb = ChebyshevApproximation(f, domain, [10, 10])
+        cheb.build(verbose=False)
+        slider = ChebyshevSlider(
+            f, domain, [10, 10], partition=[[0], [1]], pivot_point=[0.0, 0.0],
+        )
+        slider.build(verbose=False)
+        a = cheb.integrate()
+        b = slider.integrate()
+        assert a == pytest.approx(b, abs=1e-6)
+
+    def test_unit_volume_normalization_all_classes(self):
+        """Constant 1 integrates to vol(D) on all four classes."""
+        def f(x):
+            return 1.0
+
+        domain = [[0, 2], [0, 3]]
+        expected = 2.0 * 3.0  # = 6.0
+
+        cheb = ChebyshevApproximation(f, domain, [4, 4])
+        cheb.build(verbose=False)
+        assert cheb.integrate() == pytest.approx(expected, abs=1e-10)
+
+        spl = ChebyshevSpline(f, domain, [4, 4])
+        spl.build(verbose=False)
+        assert spl.integrate() == pytest.approx(expected, abs=1e-10)
+
+        slider = ChebyshevSlider(
+            f, domain, [4, 4], partition=[[0], [1]], pivot_point=[1.0, 1.5],
+        )
+        slider.build(verbose=False)
+        assert slider.integrate() == pytest.approx(expected, abs=1e-10)
+
+        tt = ChebyshevTT(f, domain, [4, 4])
+        tt.build(verbose=False)
+        assert tt.integrate() == pytest.approx(expected, abs=1e-10)
+
+    def test_partial_integrate_then_eval(self):
+        """Partial integrate result is evaluable."""
+        def f(x):
+            return x[0] * x[1] + x[0]
+
+        tt = ChebyshevTT(f, [[-1, 1]] * 2, [6, 6])
+        tt.build(verbose=False)
+        # ∫_{-1}^{1} (x*y + x) dx = 0 + 0 = 0 → result is 0 for all y
+        result_tt = tt.integrate(dims=[0])
+        assert result_tt.eval([0.5]) == pytest.approx(0.0, abs=1e-10)
+
+
+class TestCrossClassCalculusConsistency:
+    """Slider/TT roots/min/max must match ChebyshevApproximation on the
+    same function to ~1e-9."""
+
+    def test_slider_matches_approx_roots(self):
+        """Same quadratic, same nodes — Slider.roots == Approx.roots."""
+        def f(x): return x[0] ** 2 - 0.25
+        cheb = ChebyshevApproximation(f, [(-1, 1)], [10])
+        slider = ChebyshevSlider(
+            f, domain=[(-1, 1)], n_nodes=[10],
+            partition=[[0]], pivot_point=[0.0],
+        )
+        cheb.build(verbose=False)
+        slider.build(verbose=False)
+        np.testing.assert_array_almost_equal(
+            sorted(cheb.roots()), sorted(slider.roots()), decimal=10
+        )
+
+    def test_tt_matches_approx_roots(self):
+        """Same quadratic — TT.roots == Approx.roots."""
+        def f(x): return x[0] ** 2 - 0.25
+        cheb = ChebyshevApproximation(f, [(-1, 1)], [10])
+        tt = ChebyshevTT(f, domain=[(-1, 1)], n_nodes=[10])
+        cheb.build(verbose=False)
+        tt.build(verbose=False)
+        np.testing.assert_array_almost_equal(
+            sorted(cheb.roots()), sorted(tt.roots()), decimal=9
+        )
+
+    def test_slider_matches_approx_minmax_2d(self):
+        """2-D function — Slider min/max == Approx min/max with same fixed."""
+        def f(x): return (x[0] - 0.2) ** 2 + (x[1] - 0.1) ** 2
+        cheb = ChebyshevApproximation(f, [(-1, 1), (-1, 1)], [9, 9])
+        slider = ChebyshevSlider(
+            f, domain=[(-1, 1), (-1, 1)], n_nodes=[9, 9],
+            partition=[[0], [1]], pivot_point=[0.0, 0.0],
+        )
+        cheb.build(verbose=False)
+        slider.build(verbose=False)
+        v_c, l_c = cheb.minimize(dim=0, fixed={1: 0.1})
+        v_s, l_s = slider.minimize(dim=0, fixed={1: 0.1})
+        assert abs(v_c - v_s) < 1e-9
+        assert abs(l_c - l_s) < 1e-9
+
+    def test_tt_matches_approx_minmax_3d(self):
+        """3-D — TT min/max == Approx min/max with same fixed."""
+        def f(x): return (x[0] - 0.3) ** 2 + (x[1] + 0.1) ** 2 + x[2]
+        cheb = ChebyshevApproximation(f, [(-1, 1)] * 3, [7, 7, 7])
+        tt = ChebyshevTT(f, domain=[(-1, 1)] * 3, n_nodes=[7, 7, 7])
+        cheb.build(verbose=False)
+        tt.build(verbose=False)
+        v_c, l_c = cheb.maximize(dim=0, fixed={1: 0.0, 2: 0.5})
+        v_t, l_t = tt.maximize(dim=0, fixed={1: 0.0, 2: 0.5})
+        assert abs(v_c - v_t) < 1e-7
+        assert abs(l_c - l_t) < 1e-7
+
+
+def test_root_just_outside_the_domain_is_not_reported():
+    model = ChebyshevApproximation(lambda x: 1 + 1e11 * x[0], [[0, 1]], [4]).build()
+    assert len(model.roots()) == 0
+    jump = ChebyshevSpline(
+        lambda x: 1 - 1e11 * x[0] if x[0] < 0 else 2, [[-1, 1]], [4], [[0]]
+    ).build()
+    assert len(jump.roots()) == 0
+
+
+@pytest.mark.parametrize("lo, hi", [(0.2, 1), (-1, 0.2)])
+def test_root_on_the_edge_is_reported_inside_the_domain(lo, hi):
+    model = ChebyshevApproximation(lambda x: x[0] - 0.2, [[lo, hi]], [4]).build()
+    (root,) = model.roots()
+    assert root == pytest.approx(0.2, abs=1e-15)
+    assert model.eval([root]) == pytest.approx(0, abs=1e-15)
+
+
+@pytest.mark.parametrize("bounds", [(2e-15, 3e-15), (-3e-15, -2e-15)])
+def test_integral_outside_a_narrow_domain_is_rejected(bounds):
+    model = ChebyshevApproximation(lambda x: 1.0, [[0, 1e-15]], [4]).build()
+    with pytest.raises(ValueError, match="outside domain"):
+        model.integrate(bounds=[bounds])
