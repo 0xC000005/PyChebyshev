@@ -249,18 +249,6 @@ class TestAutoDimOrder:
         loaded = ChebyshevTT.load(str(path))
         assert loaded.dim_order == tt.dim_order
 
-    def test_pre_v020_pickle_backfills_dim_order(self):
-        def f(x, _):
-            return x[0]
-        tt = ChebyshevTT(f, 1, [[-1, 1]], [4])
-        tt.build(verbose=False)
-        state = tt.__getstate__()
-        if "_dim_order" in state:
-            del state["_dim_order"]
-        restored = ChebyshevTT.__new__(ChebyshevTT)
-        restored.__setstate__(state)
-        assert restored.dim_order == [0]
-
 
 # ============================================================================
 # T5: Cross-feature tests

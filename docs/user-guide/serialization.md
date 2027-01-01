@@ -142,9 +142,9 @@ before using it.
     cheb.build()
     ```
 
-- **Version compatibility.** If you load a file saved with a different version of
-  PyChebyshev, a warning is emitted. Evaluation results should be identical unless
-  internal data layout changed between versions.
+- **Version compatibility.** Loading a pickle saved by a different version of
+  PyChebyshev emits a warning. Before 1.0, pickles may not work in other releases:
+  rebuild the model, or use the [binary format](binary-format.md) where it is supported.
 
 !!! warning "Security"
 

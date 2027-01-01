@@ -42,6 +42,14 @@ def auto_ordered():
     )
 
 
+def test_slide_added_by_extrude_is_a_complete_model():
+    slider = built(ChebyshevSlider(smooth, 2, BOX, [5, 5], [[0], [1]], [0, 1]))
+    slide = slider.extrude((2, (-1, 1), 4)).slides[-1]
+    assert slide.get_descriptor() == ""
+    assert slide.get_special_points() is None
+    assert slide.get_derivative_id([1]) == 0
+
+
 @pytest.mark.parametrize("make", [reordered, auto_ordered])
 @pytest.mark.parametrize("action", ["build", "run_completion"])
 def test_rebound_function_uses_the_callers_axis_order(make, action):
