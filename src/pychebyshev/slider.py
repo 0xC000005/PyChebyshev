@@ -21,6 +21,7 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 
+from pychebyshev._parallel import _finite
 from pychebyshev._progress import _maybe_progress
 from pychebyshev._types import DomainLike, NodesLike, PointLike
 from pychebyshev.barycentric import (
@@ -136,9 +137,7 @@ class ChebyshevSlider(_Interpolant):
         start = time.time()
 
         # Evaluate pivot value
-        pivot_value = float(self.function(list(self.pivot_point)))
-        if not math.isfinite(pivot_value):
-            raise ValueError("Slider pivot value must be finite")
+        pivot_value = _finite(self.function(list(self.pivot_point)), self.pivot_point)
 
         if verbose:
             total_evals = self.total_build_evals
@@ -163,7 +162,7 @@ class ChebyshevSlider(_Interpolant):
                     full_point = list(pvt)
                     for local_i, global_d in enumerate(grp):
                         full_point[global_d] = sub_point[local_i]
-                    return self.function(full_point)
+                    return _finite(self.function(full_point), full_point)
                 return slide_func
 
             slide = ChebyshevApproximation(

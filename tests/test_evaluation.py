@@ -1,5 +1,6 @@
 """The same evaluation methods on all four classes."""
 import itertools
+import json
 import math
 from pathlib import Path
 
@@ -278,3 +279,34 @@ def test_a_deferred_spline_gives_its_grid_before_it_has_values():
     spline = ChebyshevSpline(None, DOMAIN, COUNTS, [[0.25], [], []], defer_build=True)
     assert spline.get_num_evaluation_points() == 2 * 9 * 7 * 5
     assert spline.get_evaluation_points().shape == (2 * 9 * 7 * 5, 3)
+
+
+def nan_above_15(x):
+    return math.nan if x[1] > 15 else sum(x)
+
+
+NAN_DOMAIN = [[0, 1], [10, 20], [100, 200]]
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda f, d, n: ChebyshevApproximation(f, d, n).build(),
+        lambda f, d, n: ChebyshevApproximation(f, d, n, n_workers=2).build(),
+        lambda f, d, n: ChebyshevApproximation(f, d, error_threshold=1e-6).build(),
+        lambda f, d, n: ChebyshevSpline(f, d, n, [[0.5], [], []]).build(),
+        lambda f, d, n: ChebyshevSpline.auto_knots(f, d),
+        lambda f, d, n: ChebyshevSlider(f, d, n, [[2], [1, 0]], [0.5, 12, 150]).build(),
+        lambda f, d, n: ChebyshevSlider(f, d, n, [[2], [1, 0]], [0.5, 18, 150]).build(),
+        lambda f, d, n: ChebyshevTT(f, d, n).build(),
+        lambda f, d, n: ChebyshevTT(f, d, n).build(method="svd"),
+        lambda f, d, n: ChebyshevTT.with_auto_order(f, d, n),
+    ],
+)
+def test_a_nan_price_is_an_error_that_names_the_point(build):
+    with pytest.raises(ValueError, match=r"non-finite value \(nan\) at \[") as error:
+        build(nan_above_15, NAN_DOMAIN, [3, 3, 3])
+    point = json.loads(str(error.value).split(" at ")[1])
+    assert len(point) == 3
+    assert 15 < point[1] <= 20
+    assert all(lo <= x <= hi for x, (lo, hi) in zip(point, NAN_DOMAIN, strict=True))

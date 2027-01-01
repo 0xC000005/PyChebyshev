@@ -26,6 +26,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from pychebyshev._extrude_slice import _make_nodes_for_dim
+from pychebyshev._parallel import _finite
 from pychebyshev._progress import _maybe_progress
 from pychebyshev._types import (
     AutoNodesLike,
@@ -79,18 +80,13 @@ def _has_auto(n_nodes) -> bool:
     return any(None in n if isinstance(n, list) else n is None for n in n_nodes)
 
 
-_SPREAD = 1.32471795724474602596  # Plastic number, for an even spread of scan lines.
+_SPREAD = 1.32471795724474602596  # Plastic number: spreads points evenly in two dimensions, less so in more.
 
 
 def _sample_line(function, at, dim, xs):
     """Evaluate ``function`` at ``at`` with coordinate ``dim`` replaced by each of ``xs``."""
-    ys = np.array([float(function([*at[:dim], float(x), *at[dim + 1:]])) for x in xs])
-    if not np.isfinite(ys).all():
-        raise ValueError(
-            f"function returned non-finite values during scan on dim {dim}; "
-            "auto_knots requires a finite-valued function over the entire domain"
-        )
-    return ys
+    points = [[*at[:dim], float(x), *at[dim + 1:]] for x in xs]
+    return np.array([_finite(function(p), p) for p in points])
 
 
 def _second_difference(xs, ys):

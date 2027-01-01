@@ -1,5 +1,9 @@
 # PyChebyshev
 
+These pages describe the development version. The
+[changelog](https://github.com/0xC000005/PyChebyshev/blob/main/CHANGELOG.md) lists what the latest release
+does not have yet.
+
 **Fast multi-dimensional Chebyshev tensor interpolation with analytical derivatives.**
 
 PyChebyshev builds a Chebyshev interpolant of any smooth function in up to N dimensions, then evaluates it and its derivatives in microseconds using vectorized NumPy operations. Four classes cover different use cases:
