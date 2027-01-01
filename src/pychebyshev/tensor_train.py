@@ -2294,9 +2294,9 @@ class ChebyshevTT:
         """Evaluate the interpolant and its derivatives at a single point.
 
         Differentiates the Chebyshev basis exactly, including at the
-        domain endpoints. The first entry in ``derivative_orders`` is typically ``[0, 0, ..., 0]`` for the
-        function value; subsequent entries specify derivative orders
-        per dimension.
+        domain endpoints. The first entry in ``derivative_orders`` is
+        typically ``[0, 0, ..., 0]`` for the function value; subsequent
+        entries specify derivative orders per dimension.
 
         Parameters
         ----------
@@ -2321,6 +2321,7 @@ class ChebyshevTT:
             negative or greater than 2.
         """
         self._check_built()
+        derivative_orders = [list(orders) for orders in derivative_orders]
         for orders in derivative_orders:
             if len(orders) != self.num_dimensions:
                 raise ValueError(
@@ -2345,7 +2346,7 @@ class ChebyshevTT:
             ]
         else:
             point_storage = list(point)
-            derivs_storage = [list(d) for d in derivative_orders]
+            derivs_storage = derivative_orders
 
         return [
             self._eval_storage_frame(point_storage, d_storage)

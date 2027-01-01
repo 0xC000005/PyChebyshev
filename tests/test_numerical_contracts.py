@@ -298,3 +298,19 @@ def test_binary_save_resolves_parent_relative_to_physical_directory(
     assert os.readlink(alias) == "real/links"
     assert os.readlink(path) == "../models/fit.pcb"
     assert ChebyshevApproximation.load(target).eval([0.25], [0]) == pytest.approx(0.25)
+
+
+@pytest.mark.parametrize(
+    "kind", [ChebyshevApproximation, ChebyshevSpline, ChebyshevSlider, ChebyshevTT]
+)
+def test_derivative_orders_accept_a_generator(kind):
+    opts = {
+        ChebyshevSpline: {"knots": [[], []]},
+        ChebyshevSlider: {"partition": [[0], [1]], "pivot_point": [0, 0]},
+    }
+    fit = kind(lambda p, _: p[0] ** 2 + p[1], 2, [[-1, 1]] * 2, [4, 4], **opts.get(kind, {}))
+    fit.build(verbose=False)
+    evaluate = getattr(fit, "eval_multi", None) or fit.vectorized_eval_multi
+    orders = ([0, 0], [1, 0], [2, 0])
+    actual = evaluate([0.5, 0.25], (order for order in orders))
+    assert actual == pytest.approx([0.5, 1, 2])
