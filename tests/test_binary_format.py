@@ -759,6 +759,20 @@ class TestCorruption:
         with pytest.raises(ValueError, match="unexpected EOF"):
             ChebyshevApproximation.load(path)
 
+    def test_count_is_checked_before_reading(self):
+        class Stream(io.BytesIO):
+            def read(self, size=-1):
+                if size > len(self.getbuffer()):
+                    raise MemoryError
+                return super().read(size)
+
+        buf = Stream()
+        _binary._write_header(buf, _binary.CLASS_TAG_APPROX)
+        buf.write(struct.pack("<I2dI", 1, 0.0, 1.0, 2**32 - 1))
+        buf.seek(0)
+        with pytest.raises(ValueError, match="unexpected EOF"):
+            _binary.read_approx(buf)
+
     def test_zero_n_nodes(self):
         buf = io.BytesIO()
         _binary._write_header(buf, _binary.CLASS_TAG_APPROX)

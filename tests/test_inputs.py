@@ -247,3 +247,19 @@ def test_slices_fixed_values_and_bounds_reject_nan(kind):
     for bounds in ((nan, 0.5), (0.5, nan)):
         with pytest.raises(ValueError, match="bounds .*nan.* for dim 0"):
             model.integrate(dims=0, bounds=bounds)
+
+
+def test_factories_accept_typed_inputs():
+    domain, n_nodes = Domain([(0, 1)]), Ns([3])
+    for cls, extra in ((ChebyshevApproximation, ()), (ChebyshevSpline, ([[]],)), (ChebyshevTT, ())):
+        cls.nodes(1, domain, n_nodes, *extra)
+        values = [np.ones(3)] if cls is ChebyshevSpline else np.ones(3)
+        model = cls.from_values(values, 1, domain, n_nodes, *extra)
+        assert model.domain == [[0, 1]]
+        assert model.integrate() == pytest.approx(1.0, abs=1e-15)
+
+
+def test_slider_eval_multi_requires_a_build():
+    slider = ChebyshevSlider(bilinear, 2, [[0, 1], [0, 1]], [3, 3], [[0], [1]], [0, 0])
+    with pytest.raises(RuntimeError, match="build"):
+        slider.eval_multi([0, 0], [[0, 0]])

@@ -256,13 +256,15 @@ class ChebyshevSpline:
         self.n_nodes = n_nodes
         if knots is None:
             knots = [[] for _ in range(num_dimensions)]
-        # _intervals[d] = [(lo, k1), (k1, k2), ..., (kn, hi)]
-        self.knots, self._intervals = _own_knots(self.domain, knots)
+        self.knots, intervals = _own_knots(self.domain, knots)
         self.max_derivative_order = max_derivative_order
         self.additional_data = additional_data
         self._derivative_id_registry: dict[tuple[int, ...], int] = {}
         self._derivative_id_to_orders: list[tuple[int, ...]] = []
         self.descriptor: str = ""
+
+        # _intervals[d] = [(lo, k1), (k1, k2), ..., (kn, hi)]
+        self._intervals = intervals
 
         # Shape: per-dimension piece counts
         self._shape = tuple(len(intervals) for intervals in self._intervals)
@@ -1137,6 +1139,7 @@ class ChebyshevSpline:
         >>> info['pieces'][0]['sub_domain']
         [(-1, 0.0)]
         """
+        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
         if _is_nested_n_nodes(n_nodes):
             raise NotImplementedError(
                 "ChebyshevSpline.nodes() accepts only flat n_nodes "
@@ -1145,7 +1148,6 @@ class ChebyshevSpline:
                 "but not yet via the nodes()/from_values() workflow. "
                 "See docs/user-guide/special-points.md."
             )
-        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
         knots, intervals = _own_knots(domain, knots)
 
         piece_shape = tuple(len(ivs) for ivs in intervals)
@@ -1221,6 +1223,7 @@ class ChebyshevSpline:
             If the number of pieces does not match, or any piece has
             the wrong shape or contains NaN/Inf.
         """
+        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
         if _is_nested_n_nodes(n_nodes):
             raise NotImplementedError(
                 "ChebyshevSpline.from_values() accepts only flat n_nodes "
@@ -1229,7 +1232,6 @@ class ChebyshevSpline:
                 "but not yet via the nodes()/from_values() workflow. "
                 "See docs/user-guide/special-points.md."
             )
-        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
         knots, intervals = _own_knots(domain, knots)
 
         piece_shape = tuple(len(ivs) for ivs in intervals)
