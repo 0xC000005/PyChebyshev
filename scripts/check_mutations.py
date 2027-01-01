@@ -9,6 +9,7 @@ from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = (
+    "derived_models",
     "numerical_references",
     "numerical_contracts",
     "kernel_references",
@@ -230,6 +231,18 @@ MUTATIONS = [
         "for shift in (0, 1):",
         "for shift in (0,):",
         "aliased_modes_are_not_accepted",
+    ),
+    (
+        "tensor_train",
+        "_raw_func(self._user_point(point), _data)",
+        "_raw_func(point, _data)",
+        "rebound_function_uses_the_callers_axis_order",
+    ),
+    (
+        "barycentric",
+        "if self.weights is not None:",
+        "if False:",
+        "loading_repairs_overflowed_weights",
     ),
 ]
 

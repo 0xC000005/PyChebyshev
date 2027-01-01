@@ -322,10 +322,11 @@ def write_spline(f: BinaryIO, spline) -> None:
         )
 
     from pychebyshev.spline import _is_nested_n_nodes
-    if _is_nested_n_nodes(spline.n_nodes):
+    counts = {tuple(p.n_nodes) for p in spline._pieces}
+    if _is_nested_n_nodes(spline.n_nodes) or len(counts) > 1:
         raise NotImplementedError(
             "binary format requires flat n_nodes (shared across pieces); "
-            "use format='pickle' for nested-n_nodes splines"
+            "use format='pickle' when pieces have different or nested n_nodes"
         )
 
     _write_header(f, CLASS_TAG_SPLINE)
@@ -338,7 +339,8 @@ def write_spline(f: BinaryIO, spline) -> None:
     _write_f64_array(f, domain_lo)
     _write_f64_array(f, domain_hi)
 
-    n_nodes = np.array(spline.n_nodes, dtype=np.uint32)
+    (shared,) = counts
+    n_nodes = np.array(shared, dtype=np.uint32)
     _write_u32_array(f, n_nodes)
 
     num_knots = np.array(
@@ -359,7 +361,7 @@ def write_spline(f: BinaryIO, spline) -> None:
     _write_u32(f, num_pieces)
 
     for piece in spline._pieces:
-        if piece.tensor_values.shape != tuple(spline.n_nodes):
+        if piece.tensor_values.shape != shared:
             raise ValueError("Piece tensor shape does not match n_nodes")
         flat = np.ascontiguousarray(
             piece.tensor_values, dtype=np.float64

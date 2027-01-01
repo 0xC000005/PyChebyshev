@@ -21,6 +21,8 @@ with the original function and re-save before relying on those results.
 - TT-Cross requires a finite, positive tolerance. Passing `tolerance=0`
   now raises `ValueError` during the cross build.
 
+- **Compatibility change.** All constructors reject reversed, empty, infinite
+  or NaN domain bounds with `ValueError`, as the factory methods already did.
 - **Compatibility change.** Arithmetic and TT inner products now use the same
   domain comparison. Endpoint differences must be at most both 8ε times
   the largest absolute endpoint and √ε times the smaller interval width,
@@ -43,6 +45,18 @@ with the original function and re-save before relying on those results.
 
 ### Fixed
 
+- Rebuilding a reordered or auto-ordered `ChebyshevTT` after assigning
+  `function` passed coordinates in storage order and returned wrong values.
+  `build()` and `run_completion()` now use the caller's axis order.
+  After `with_auto_order()`, `function` is the original callable.
+- Loading a pickled model recomputes its weights. Files saved by 0.21.1 could
+  return NaN or inaccurate values on very narrow, very wide or large grids.
+- `sobol_indices()` returns zeros for a constant. Rounding noise could
+  previously be reported as up to 100% sensitivity.
+- Splines with automatic or per-piece node counts can be added and subtracted.
+  Automatic splines whose pieces share one size can be saved as binary.
+- Models made by arithmetic, slicing, extrusion or integration no longer raise
+  `AttributeError` from `get_error_threshold()` or when rebuilt.
 - `ChebyshevTT.eval_multi()` differentiates the interpolant exactly instead of
   using finite differences. Rounding error could previously swamp high-order
   mixed derivatives, and points near the domain edge were shifted inward.

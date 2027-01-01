@@ -1,0 +1,155 @@
+"""Models that were reordered, combined or loaded must stay correct."""
+
+import math
+import pickle
+
+import numpy as np
+import pytest
+
+from pychebyshev import (
+    ChebyshevApproximation,
+    ChebyshevSlider,
+    ChebyshevSpline,
+    ChebyshevTT,
+)
+from pychebyshev.barycentric import compute_barycentric_weights
+
+BOX = [[-1, 1], [0, 3]]
+
+
+def smooth(x, _):
+    return math.exp(0.5 * x[0]) + x[1] ** 2
+
+
+def built(model):
+    model.build(verbose=False)
+    return model
+
+
+def mixed(x, _):
+    return math.exp(0.5 * x[0] * x[2]) * (1 + x[1] ** 2)
+
+
+def reordered():
+    tt = built(ChebyshevTT(mixed, 3, [[-1, 1], [0, 3], [1, 2]], [7, 8, 9]))
+    return tt.reorder([2, 0, 1])
+
+
+def auto_ordered():
+    # Only x0 and x2 interact, so storing them next to each other lowers the rank.
+    return ChebyshevTT.with_auto_order(
+        mixed, 3, [[-1, 1], [0, 3], [1, 2]], [7, 8, 9]
+    )
+
+
+@pytest.mark.parametrize("make", [reordered, auto_ordered])
+@pytest.mark.parametrize("action", ["build", "run_completion"])
+def test_rebound_function_uses_the_callers_axis_order(make, action):
+    tt = make()
+    order = tt.dim_order
+    tt.function = mixed
+    getattr(tt, action)(verbose=False)
+    point = [0.3, 2.0, 1.5]
+    assert tt.dim_order == order
+    assert tt.eval(point) == pytest.approx(mixed(point, None), abs=1e-5)
+
+
+def test_auto_order_keeps_the_callers_function():
+    tt = auto_ordered()
+    assert tt.dim_order != [0, 1, 2]
+    assert tt.function is mixed
+
+
+@pytest.mark.parametrize("domain,n", [([0, 1e-6], 60), ([0, 1e30], 12), ([0, 1e6], 60)])
+def test_loading_repairs_overflowed_weights(domain, n):
+    lo, hi = domain
+    model = built(
+        ChebyshevApproximation(lambda x, _: math.exp((x[0] - lo) / (hi - lo)), 1, [domain], [n])
+    )
+    # 0.21.1 stored the unscaled products, which leave the double range here.
+    with np.errstate(all="ignore"):
+        model.weights = [compute_barycentric_weights(model.nodes[0])]
+    model.diff_matrices = [np.full((n, n), np.nan)]
+    loaded = pickle.loads(pickle.dumps(model))
+    x = lo + 0.3 * (hi - lo)
+    assert loaded.vectorized_eval([x], [0]) == pytest.approx(math.exp(0.3), abs=1e-12)
+    slope = loaded.vectorized_eval([x], [1]) * (hi - lo)
+    assert slope == pytest.approx(math.exp(0.3), rel=1e-9)
+
+
+@pytest.mark.parametrize("value", [0.1, 123.456, 1e6])
+@pytest.mark.parametrize("dim", [1, 2])
+def test_constant_has_no_sobol_sensitivity(value, dim):
+    model = built(ChebyshevApproximation(lambda *_: value, dim, BOX[:dim], [7, 6][:dim]))
+    result = model.sobol_indices()
+    zeros = dict.fromkeys(range(dim), 0.0)
+    assert result == {"first_order": zeros, "total_order": zeros, "variance": 0.0}
+
+
+def test_small_signal_on_an_offset_keeps_its_sensitivity():
+    model = built(ChebyshevApproximation(lambda x, _: 1 + 1e-9 * x[0], 2, BOX, [5, 5]))
+    assert model.sobol_indices()["first_order"][0] == pytest.approx(1, abs=1e-6)
+
+
+def test_derived_models_answer_settings_and_rebuild():
+    dense = built(ChebyshevApproximation(smooth, 2, BOX, error_threshold=1e-6))
+    spline = built(ChebyshevSpline(smooth, 2, BOX, [8, 8], knots=[[0.0], []]))
+    for model in (dense, spline):
+        for derived in (model + model, model * 2, model.slice((0, 0.3)), model.integrate(dims=[0])):
+            assert derived.get_error_threshold() is None
+        combined = model + model
+        combined.function = smooth
+        combined.build(verbose=False)
+        assert combined.eval([0.3, 2.0], [0, 0]) == pytest.approx(
+            smooth([0.3, 2.0], None), abs=1e-5
+        )
+
+
+@pytest.mark.parametrize(
+    "counts,options", [(None, {"error_threshold": 1e-6}), ([[5, 7], [9]], {})]
+)
+def test_splines_with_resolved_or_uneven_counts_combine(counts, options):
+    spline = built(ChebyshevSpline(smooth, 2, BOX, counts, knots=[[0.0], []], **options))
+    total = spline + spline
+    assert total.eval([0.3, 2.0], [0, 0]) == pytest.approx(
+        2 * smooth([0.3, 2.0], None), abs=1e-4
+    )
+
+
+def test_splines_with_different_piece_counts_do_not_combine():
+    def make(counts):
+        return built(ChebyshevSpline(smooth, 2, BOX, counts, knots=[[0.0], []]))
+
+    with pytest.raises(ValueError, match="Node count mismatch"):
+        make([[5, 7], [9]]) + make([[7, 5], [9]])
+
+
+def test_auto_sized_spline_saves_in_the_portable_format(tmp_path):
+    spline = built(ChebyshevSpline(smooth, 2, BOX, knots=[[0.0], []], error_threshold=1e-6))
+    spline.save(tmp_path / "even", format="binary")
+    loaded = ChebyshevSpline.load(tmp_path / "even")
+    assert loaded.eval([0.3, 2.0], [0, 0]) == spline.eval([0.3, 2.0], [0, 0])
+
+    uneven = built(
+        ChebyshevSpline(
+            lambda x, _: math.exp(8 * max(x[0], 0)), 1, [[-1, 1]], knots=[[0.0]],
+            error_threshold=1e-6,
+        )
+    )
+    with pytest.raises(NotImplementedError, match="pickle"):
+        uneven.save(tmp_path / "uneven", format="binary")
+
+
+@pytest.mark.parametrize("bounds", [[1, 0], [1, 1], [0, math.inf], [math.nan, 1]])
+@pytest.mark.parametrize("kind", ["dense", "spline", "slider", "tt"])
+def test_constructors_reject_invalid_bounds(kind, bounds):
+    domain = [[0, 1], bounds]
+    with pytest.raises(ValueError, match=r"domain\[1\]"):
+        if kind == "dense":
+            ChebyshevApproximation(smooth, 2, domain, [4, 4])
+        elif kind == "spline":
+            ChebyshevSpline(smooth, 2, domain, [4, 4])
+        elif kind == "slider":
+            ChebyshevSlider(smooth, 2, domain, [4, 4], [[0], [1]], [0.5, 0.5])
+        else:
+            ChebyshevTT(smooth, 2, domain, [4, 4])
