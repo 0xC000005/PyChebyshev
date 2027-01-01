@@ -49,13 +49,6 @@ Old calls raise an error. The changes in the first list do not, so check those f
 - `ChebyshevSpline.get_used_ns()` returns the node counts of every piece after an automatic
   build, and printing the spline shows their range. Both used to show `None`.
 
-#### Saved files
-
-- **Pickles from 0.21.1 or older raise `ValueError`.** Build the model again. Or load it with the old
-  version and, if it is a dense model or a spline, save it with `format='binary'`. Old `.pcb` files
-  still load. First read the note on automatic node counts above.
-- Releases up to 0.21.1 cannot use new pickles.
-
 #### Removed and renamed
 
 | Old call | New call |
@@ -91,11 +84,18 @@ Old calls raise an error. The changes in the first list do not, so check those f
 | `ChebyshevTT.run_completion()` | Build again with a larger `max_rank` |
 | `pip install pychebyshev[jit]` | `pip install pychebyshev` |
 
+#### Saved files
+
+- **Pickles from 0.21.1 or older raise `ValueError`.** Build the model again. Or load it with the old
+  version and, if it is a dense model or a spline, save it with `format='binary'`. Old `.pcb` files
+  still load. First read the note on automatic node counts above.
+- Releases up to 0.21.1 cannot use new pickles.
+
 ### Added
 
 - All four classes have `eval()`, `eval_batch()`, `eval_multi()` and `get_derivative_id()` with the
   same arguments. New are batches on `ChebyshevSlider`, and derivatives in `eval()` and
-  `eval_batch()` on `ChebyshevTT`. Without a derivative order, the result is the value.
+  `eval_batch()` and derivative IDs on `ChebyshevTT`. Without a derivative order, the result is the value.
 - `eval_batch()` accepts a flat array when the model has one input.
 - `build()` returns the model, so `model = ChebyshevApproximation(f, domain, n_nodes).build()` works.
 - `slice(0, 0.5)` works as well as `slice((0, 0.5))`.

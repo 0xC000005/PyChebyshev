@@ -63,12 +63,6 @@ Alternating Least Squares as a new build method alongside TT-Cross and
 TT-SVD, plus TT-level algebra primitives.
 
 ```python
-tt = ChebyshevTT(f, domain, n_nodes, tolerance=1e-6, max_rank=10)
-tt.build(method='als')
-
-# Refine an existing TT at fixed rank
-tt.run_completion(tolerance=1e-8)
-
 # TT inner product + orthogonalization sweeps
 scalar = tt_a.inner_product(tt_b)
 tt.orth_left(position=2)
