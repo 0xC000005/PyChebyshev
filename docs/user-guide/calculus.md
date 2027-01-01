@@ -15,10 +15,10 @@ The key insight is that the Chebyshev interpolant *is* a polynomial, and
 polynomial integrals, roots, and extrema can be computed exactly from
 the expansion coefficients -- no additional function evaluations needed.
 
-In quantitative finance, this enables computing expected exposures
-($\mathbb{E}[\max(V, 0)]$ via integration), finding break-even levels
-(roots of $V - K$), and locating worst-case scenarios (optimization) --
-all from a single pre-built proxy, without calling the pricing engine again.
+For a pricing proxy, roots of $V - K$ are break-even levels and the minimum is the
+worst case in the domain, both without calling the pricing engine again. An expected
+exposure $\mathbb{E}[\max(V, 0)]$ is not a plain integral of the proxy: it needs the
+probability density of the risk factors, and $\max$ adds a kink at $V = 0$.
 
 !!! tip "Cross-reference"
     See [Chebyshev Algebra](algebra.md) for combining interpolants and

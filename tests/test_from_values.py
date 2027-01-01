@@ -5,11 +5,12 @@ from __future__ import annotations
 import math
 import os
 import tempfile
+import warnings
 
 import numpy as np
 import pytest
 
-from pychebyshev import ChebyshevApproximation, ChebyshevSpline
+from pychebyshev import ChebyshevApproximation, ChebyshevSpline, ChebyshevTT
 
 # ======================================================================
 # Helper: build via both paths and compare
@@ -636,3 +637,17 @@ class TestEdgeCases:
                 [np.ones((10,)), np.ones((8,))],  # second piece wrong shape
                 1, [[-1, 1]], [10], [[0.0]],
             )
+
+
+def test_tt_from_values_allows_ten_ranks_on_a_small_grid():
+    def f(x, _=None):
+        return np.exp(0.5 * (x[0] * x[2] + x[1] * x[3]))
+
+    domain, n_nodes = [[0, 1]] * 4, [5] * 4
+    axes = ChebyshevApproximation.nodes(4, domain, n_nodes)["nodes_per_dim"]
+    values = f(np.meshgrid(*axes, indexing="ij"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        tt = ChebyshevTT.from_values(values, 4, domain, n_nodes)
+    point = [0.9, 0.8, 0.95, 0.85]
+    assert tt.eval(point) == pytest.approx(f(point), abs=1e-5)

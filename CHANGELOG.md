@@ -28,6 +28,7 @@ differences between pieces.
 Requirements and files:
 
 - Python 3.11 or newer is required. CI also tests 3.14 and 3.15.
+- SciPy 1.13 or newer is required. Older versions do not support NumPy 2.
 - **Breaking file format change.** Pickled dense, spline and slider models no longer
   store weights or differentiation matrices, which were already recalculated on load.
   A 200-node model shrinks from 325 KB to 4 KB. Releases up to 0.21.1 cannot use the new
@@ -65,6 +66,8 @@ Results that change:
   against its threshold until it is saved as binary or combined with another.
 - Automatic sizing also checks points between the grid nodes, so builds can choose more nodes and
   call the function more often. `n_evaluations` includes these calls.
+- `ChebyshevTT.from_values()` allows at least 10 ranks by default. The limit used to be the
+  largest node count, which was too low on small grids.
 - TT-Cross gives different fits, ranks and call counts for the same seed.
 - `ChebyshevTT.build()` uses seed 0 by default, so results repeat. Pass
   `seed=None` for a random start.

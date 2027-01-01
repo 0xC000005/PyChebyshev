@@ -2451,7 +2451,7 @@ class ChebyshevTT:
         domain : list[tuple[float, float]] | Domain
         n_nodes : list[int] | Ns
         max_rank : int or None
-            Maximum TT rank.  ``None`` defaults to ``max(n_nodes)``.
+            Maximum TT rank.  ``None`` uses ``max(n_nodes)``, but at least 10.
         tolerance : float
             TT-SVD singular-value truncation tolerance.
         max_derivative_order : int
@@ -2491,7 +2491,7 @@ class ChebyshevTT:
             )
 
         if max_rank is None:
-            max_rank = max(n_nodes)
+            max_rank = max(10, *n_nodes)
 
         # TT-SVD on the value-space tensor
         value_cores, capped = _tt_svd_from_tensor(arr, max_rank=max_rank, tol=tolerance)
