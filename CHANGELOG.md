@@ -82,7 +82,7 @@ with the original function and re-save before relying on those results.
 - `ChebyshevSpline.auto_knots()` scans five lines per dimension when there are two or more
   inputs, and ignores kinks whose position depends on other inputs.
 
-- `ChebyshevSpline.roots()` also reports a knot where the function jumps to the opposite sign.
+- **Breaking change.** `ChebyshevSpline.roots()` also reports a knot where the function jumps to the opposite sign.
 
 ### Removed
 
@@ -108,9 +108,9 @@ with the original function and re-save before relying on those results.
   with `verification_failed`. On one test function, misses fell from 7 to 0 in 100 seeds.
 - The C example reader for `.pcb` files works on very wide and very narrow domains, where it
   printed NaN. It rejects files with wrong node counts instead of crashing.
-- `ChebyshevSpline.get_used_ns()` returns the node counts of every piece after an automatic
+- **Breaking change.** `ChebyshevSpline.get_used_ns()` returns the node counts of every piece after an automatic
   build, and printing the spline shows their range. Both used to show `None`.
-- `ChebyshevSpline.eval_batch()` raises `ValueError` for a derivative along a dimension that
+- **Breaking change.** `ChebyshevSpline.eval_batch()` raises `ValueError` for a derivative along a dimension that
   sits on a knot, as `eval()` does. It used to return the slope on the right.
 - `ChebyshevTT.tt_ranks` is right after `orth_left()` and `orth_right()`, which can lower ranks.
 - Scaling or negating a `ChebyshevSlider` that is not built raises `RuntimeError`. The result

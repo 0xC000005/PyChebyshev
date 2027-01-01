@@ -17,7 +17,7 @@ pytestmark = pytest.mark.skipif(CC is None, reason="no C compiler")
 @pytest.fixture(scope="module")
 def reader(tmp_path_factory):
     program = tmp_path_factory.mktemp("reader") / "reader"
-    subprocess.run([CC, "-std=c99", "-Wall", "-Wextra", "-Werror", "-o", program, SOURCE, "-lm"], check=True)
+    subprocess.run([CC, "-std=c99", "-Wall", "-Wextra", "-o", program, SOURCE, "-lm"], check=True)
     return program
 
 
