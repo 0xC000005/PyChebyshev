@@ -12,6 +12,8 @@ import math
 
 import numpy as np
 
+from pychebyshev.tensor_train import _orth_left_core, _orth_right_core
+
 # Variance this far below the squared mean is rounding noise from a constant.
 # ChebyshevSharp uses the same floor.
 _NOISE_FLOOR = 1e-28
@@ -227,50 +229,35 @@ def _compute_sobol_from_tt_cores(cores: list) -> dict:
         where keys are storage-frame dim indices (0..len(cores)-1).
     """
     d = len(cores)
-    n_per_dim = [c.shape[1] for c in cores]
-    w_full = []
-    for n_k in n_per_dim:
-        w = np.full(n_k, 0.5)
-        w[0] = 1.0
-        w_full.append(w)
+    # Fold the square root of each Chebyshev norm into the cores, so energies are
+    # plain sums of squares.
+    cores = [core.copy() for core in cores]
+    for core in cores:
+        core[:, 1:, :] *= math.sqrt(0.5)
+    # Orthonormal cores on the right keep the energy in the remaining core. Summing
+    # squares there never cancels a large constant, unlike products of Gram matrices.
+    for k in range(d - 1, 0, -1):
+        cores[k - 1], cores[k] = _orth_right_core(cores[k - 1], cores[k])
 
-    # L and R contract unrestricted prefixes and suffixes, respectively.
-    # Build L[0..d]
-    L = [None] * (d + 1)
-    L[0] = np.array([[1.0]])
-    for k in range(d):
-        A_k = cores[k]
-        Aw_k = A_k * w_full[k][None, :, None]
-        L[k + 1] = np.einsum("ij,ipa,jpb->ab", L[k], Aw_k, A_k)
-
-    # Cache the all-zero suffix alongside the unrestricted contraction.
-    right = [None] * (d + 1)
-    right[d] = np.array([1.0])
-    R = [None] * (d + 1)
-    R[d] = np.array([[1.0]])
-    for k in range(d - 1, -1, -1):
-        A_k = cores[k]
-        Aw_k = A_k * w_full[k][None, :, None]
-        right[k] = A_k[:, 0, :] @ right[k + 1]
-        R[k] = np.einsum("ab,ipa,jpb->ij", R[k + 1], Aw_k, A_k)
+    # Chains of degree-zero slices to the right of each axis.
+    right = [np.array([1.0])]
+    for core in reversed(cores):
+        right.insert(0, core[:, 0, :] @ right[0])
 
     first_order_energy = {}
     total_order_energy = {}
-
     variance = 0.0
     left = np.array([1.0])
+    center = cores[0]
     for j, core in enumerate(cores):
         # Partition nonconstant coefficients by their first positive degree.
-        # This avoids subtracting a potentially huge squared mean.
-        active = core[:, 1:, :]
-        projected = np.einsum("i,ipa->pa", left, active)
-        variance += 0.5 * float(np.einsum("pa,pb,ab->", projected, projected, R[j + 1]))
-
-        first_order_energy[j] = 0.5 * float(np.sum((projected @ right[j + 1]) ** 2))
-        total_order_energy[j] = 0.5 * float(
-            np.einsum("ij,ipa,jpb,ab->", L[j], active, active, R[j + 1])
-        )
+        projected = np.einsum("i,ipa->pa", left, core[:, 1:, :])
+        variance += float(np.sum(projected**2))
+        first_order_energy[j] = float(np.sum((projected @ right[j + 1]) ** 2))
+        total_order_energy[j] = float(np.sum(center[:, 1:, :] ** 2))
         left = left @ core[:, 0, :]
+        if j + 1 < d:
+            _, center = _orth_left_core(center, cores[j + 1])
 
     if variance <= _NOISE_FLOOR * float(left[0]) ** 2:
         return {
