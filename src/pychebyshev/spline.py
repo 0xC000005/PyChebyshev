@@ -57,9 +57,9 @@ def _own_knots(domain, knots):
                     f"Knot {k} for dimension {d} is not strictly inside domain [{lo}, {hi}]"
                 )
         if inner != sorted(inner):
-            raise ValueError(f"Knots for dimension {d} must be sorted")
+            raise ValueError(f"Knots for dimension {d} must be sorted, got {inner}")
         if len(inner) != len(set(inner)):
-            raise ValueError(f"Knots for dimension {d} contain duplicates")
+            raise ValueError(f"Knots for dimension {d} contain duplicates: {inner}")
         intervals.append(list(itertools.pairwise([lo, *inner, hi])))
     return knots, intervals
 

@@ -237,66 +237,6 @@ def _validate_counts(counts):
         raise ValueError("Expected positive int n_nodes entries for fixed axes")
 
 
-def _validate_special_points_shape(
-    special_points: list[list[float]],
-    n_nodes: list[int | None] | list[list[int | None]] | None,
-    num_dimensions: int,
-    domain: list[tuple[float, float]],
-) -> None:
-    """Validate special_points and nested n_nodes shape (v0.12).
-
-    Called from ``ChebyshevApproximation.__new__`` before dispatching to
-    ``ChebyshevSpline``.  Raises ValueError on any shape or content
-    violation; returns None on success.
-
-    The outer length check (``len(special_points) == num_dimensions``)
-    and per-dim list-ness are handled by ``__new__`` so that typos like
-    ``special_points=[0.0]`` or an all-empty-but-wrong-length input fail
-    loudly before reaching this helper.
-    """
-    for d in range(num_dimensions):
-        lo, hi = domain[d]
-        pts = list(special_points[d])
-        for k in pts:
-            if not (lo < k < hi):
-                raise ValueError(
-                    f"Special point {k} for dimension {d} is not strictly "
-                    f"inside domain [{lo}, {hi}]"
-                )
-        if pts != sorted(pts):
-            raise ValueError(
-                f"special_points for dimension {d} must be sorted"
-            )
-        if len(set(pts)) != len(pts):
-            raise ValueError(
-                f"Coinciding special points in dimension {d}"
-            )
-
-    if n_nodes is None:
-        return  # auto-N per piece is fine; spline will handle
-
-    any_nested = any(isinstance(x, (list, tuple)) for x in n_nodes)
-    all_nested = all(isinstance(x, (list, tuple)) for x in n_nodes)
-    if any_nested and not all_nested:
-        raise ValueError(
-            f"n_nodes must be fully nested (all dims as lists) when any "
-            f"dim is nested; got mixed form {n_nodes!r}"
-        )
-    if not all_nested:
-        raise ValueError(
-            f"n_nodes must be nested as List[List[int]] when special_points "
-            f"is present; got {n_nodes!r}"
-        )
-    for d in range(num_dimensions):
-        expected = len(special_points[d]) + 1
-        got = len(n_nodes[d])
-        if got != expected:
-            raise ValueError(
-                f"n_nodes[{d}] must have {expected} entries "
-                f"(one per sub-interval); got {got}"
-            )
-
-
 class ChebyshevApproximation:
     """Multi-dimensional Chebyshev approximation using barycentric interpolation.
 
@@ -412,9 +352,11 @@ class ChebyshevApproximation:
             if any(len(sp) > 0 for sp in special_points):
                 from pychebyshev.spline import ChebyshevSpline
                 domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
-                _validate_special_points_shape(
-                    special_points, n_nodes, num_dimensions, domain
-                )
+                if n_nodes is not None and not any(isinstance(n, list) for n in n_nodes):
+                    raise ValueError(
+                        "n_nodes must be nested as List[List[int]] when special_points "
+                        f"is present; got {n_nodes!r}"
+                    )
                 return ChebyshevSpline(
                     function,
                     num_dimensions,
