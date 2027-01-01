@@ -277,6 +277,6 @@ def test_slider_survives_a_function_that_changes_its_point():
 
 def test_an_unbuilt_slider_cannot_be_scaled():
     slider = ChebyshevSlider(bilinear, 2, [[0, 1], [0, 1]], [3, 3], [[0], [1]], [0, 0])
-    for scale in (lambda s: 2 * s, lambda s: s / 2, lambda s: -s):
+    for scale in (lambda s: 2 * s, lambda s: s / 2, lambda s: -s, lambda s: s.__imul__(2)):
         with pytest.raises(RuntimeError, match="build"):
             scale(slider)
