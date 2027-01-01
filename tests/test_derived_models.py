@@ -27,7 +27,8 @@ def built(model):
 
 
 def mixed(x, _):
-    return math.exp(0.5 * x[0] * x[2]) * (1 + x[1] ** 2)
+    # Low exact ranks, so a random TT-Cross start cannot change the best order.
+    return (1 + x[0] * x[2]) * (1 + x[1] ** 2)
 
 
 def reordered():
