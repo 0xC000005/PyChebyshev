@@ -181,12 +181,12 @@ def test_nonfinite_pivot_cannot_replace_good_slider(invalid):
         return invalid if bad and p[0] == p[1] == 0 else 2 + p[0] - 3 * p[1]
 
     fit = make_fit("slider", sample)
-    with pytest.raises(ValueError, match="pivot"):
+    with pytest.raises(ValueError, match="non-finite"):
         fit.build(verbose=False)
     assert not fit.built
     bad = False
     fit.build(verbose=False)
     bad = True
-    with pytest.raises(ValueError, match="pivot"):
+    with pytest.raises(ValueError, match="non-finite"):
         fit.build(verbose=False)
     assert fit.eval([0.25, -0.5], [0, 0]) == pytest.approx(3.75)

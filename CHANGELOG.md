@@ -107,6 +107,7 @@ Old calls raise an error. The changes in the first list do not, so check those f
 - `ChebyshevSpline.nodes()` and `from_values()` accept different node counts on each side of a knot.
 - `ChebyshevTT.with_auto_order()` takes a `seed`.
 - Printing a model shows its `descriptor`.
+- When your function returns NaN or infinity, the error names the point.
 - `ChebyshevTT.cross_diagnostics` records the residuals of a TT-Cross build and why it stopped.
 - `ChebyshevTT` gives a `RuntimeWarning` when a build misses its tolerance. So do
   `build(method='svd')` and `from_values()` when `max_rank` is too small for the tolerance.

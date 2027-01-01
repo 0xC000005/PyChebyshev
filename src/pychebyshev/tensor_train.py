@@ -31,6 +31,7 @@ from numpy.typing import ArrayLike
 from scipy.fft import dct, idct
 
 from pychebyshev._algebra import _same_domain
+from pychebyshev._parallel import _finite
 from pychebyshev._progress import _maybe_progress
 from pychebyshev._types import DomainLike, NodesLike
 from pychebyshev.barycentric import (
@@ -95,9 +96,8 @@ def _maxvol(A: np.ndarray, tol: float = 1.05, max_iters: int = 100) -> np.ndarra
         return np.arange(m, dtype=np.intp)
 
     # Phase 1: Initialize via column-pivoted QR on A^T.
-    # A^T has shape (r, m). Column pivoting selects the m columns of A^T
-    # (= rows of A) that are most linearly independent — a good starting
-    # set for iterative refinement.
+    # A^T has shape (r, m). Each step picks the row of A with the
+    # largest part not yet explained by the rows already picked.
     _, _, piv = scipy_qr(A.T, pivoting=True)
     idx = piv[:r].copy().astype(np.intp)
 
@@ -204,8 +204,8 @@ def _tt_cross(
 ) -> tuple[list[np.ndarray], int, CrossDiagnostics]:
     """Build TT cores from a callable via alternating TT-Cross.
 
-    Uses the DMRG-style cross approximation algorithm with maxvol pivot
-    selection (Oseledets & Tyrtyshnikov 2010). The algorithm alternates
+    Uses one-site cross approximation with maxvol pivot selection
+    (Oseledets & Tyrtyshnikov 2010). The algorithm alternates
     left-to-right and right-to-left sweeps, building TT cores via cross
     interpolation and refining the index sets via maxvol.
 
@@ -233,8 +233,8 @@ def _tt_cross(
         than the spot price dimension.
 
     **Half-sweep convergence** (skip unnecessary R→L):
-        Error is checked after the L→R half-sweep. If the TT already
-        reproduces the function within ``tolerance``, the R→L sweep is
+        Error is checked after the L→R half-sweep. If the
+        error on the test points is within ``tolerance``, the R→L sweep is
         skipped entirely. For separable functions, this means convergence
         in a single L→R pass.
 
@@ -998,7 +998,8 @@ class ChebyshevTT(_Interpolant):
         function = self.function
 
         def storage_function(point):
-            return function(self._user_point(point))
+            point = self._user_point(point)
+            return _finite(function(point), point)
 
         if method == "cross":
             if verbose:

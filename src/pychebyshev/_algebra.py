@@ -188,9 +188,9 @@ def _tt_round_cores(cores, max_rank, tolerance=1e-12):
 def _tt_swap_adjacent(cores, i, max_rank, tolerance=1e-12):
     """Swap adjacent storage axes ``i`` and ``i+1`` of a TT in coefficient space.
 
-    Operates directly on coefficient cores (the swap is linear; coefficient-
-    space and value-space results agree because each axis transforms
-    independently under the DCT-II basis).
+    Operates directly on coefficient cores. Without truncation this equals
+    swapping value cores. With truncation it differs slightly, because the SVD
+    then ranks modes by coefficient size.
 
     Parameters
     ----------

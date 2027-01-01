@@ -1,10 +1,21 @@
 """Parallel function evaluation at build time via ProcessPoolExecutor."""
 from __future__ import annotations
 
+import math
 import os
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
+
+
+def _finite(value, point):
+    """Return what the function gave at ``point`` as a float. NaN and infinity are errors."""
+    value = float(value)
+    if not math.isfinite(value):
+        raise ValueError(
+            f"the function returned a non-finite value ({value}) at {[float(x) for x in point]}"
+        )
+    return value
 
 
 def _normalize_n_workers(n_workers):
@@ -52,9 +63,10 @@ def _evaluate_in_parallel(function, points, n_workers):
     """
     points_list = [list(p) for p in points]
     if n_workers is None or n_workers == 1:
-        return np.array([float(function(p)) for p in points_list], dtype=np.float64)
+        return np.array([_finite(function(p), p) for p in points_list], dtype=np.float64)
     # Slow points are often neighbours. Small chunks spread them over the workers.
     chunksize = max(1, len(points_list) // (32 * n_workers))
     with ProcessPoolExecutor(max_workers=n_workers) as pool:
         results = pool.map(function, points_list, chunksize=chunksize)
-        return np.array([float(y) for y in results], dtype=np.float64)
+        values = [_finite(y, p) for y, p in zip(results, points_list, strict=True)]
+    return np.array(values, dtype=np.float64)

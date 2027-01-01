@@ -27,6 +27,7 @@ from numpy.polynomial.chebyshev import chebpts1
 from numpy.typing import ArrayLike
 from scipy.fft import dct
 
+from pychebyshev._parallel import _finite
 from pychebyshev._types import (
     AutoNodesLike,
     Domain,
@@ -878,7 +879,7 @@ class ChebyshevApproximation(_Interpolant):
                 (1 - t) * lo + t * hi
                 for t, (lo, hi) in zip(weights, self.domain, strict=True)
             ]
-            expected = float(self.function(list(probe)))
+            expected = _finite(self.function(list(probe)), probe)
             diff = residual(expected, self._evaluate(probe, [[0] * self.num_dimensions])[0])
             calls += 1
             if diff > self.error_threshold:
@@ -996,7 +997,7 @@ class ChebyshevApproximation(_Interpolant):
             tensor_values = np.zeros(self.n_nodes)
             for idx in np.ndindex(*self.n_nodes):
                 point = [self.node_arrays[d][idx[d]] for d in range(self.num_dimensions)]
-                tensor_values[idx] = float(self.function(point))
+                tensor_values[idx] = _finite(self.function(point), point)
         else:
             # Parallel path: build points list, dispatch to pool, reshape
             from pychebyshev._parallel import _evaluate_in_parallel
@@ -1008,14 +1009,6 @@ class ChebyshevApproximation(_Interpolant):
                 self.function, points, self.n_workers
             )
             tensor_values = flat.reshape(self.n_nodes)
-
-        # Guard: reject NaN / Inf before proceeding with weight computation.
-        if not np.isfinite(tensor_values).all():
-            n_bad = int(np.sum(~np.isfinite(tensor_values)))
-            raise ValueError(
-                f"function returned non-finite values at {n_bad} grid point(s); "
-                "build cannot proceed with NaN/Inf in tensor_values"
-            )
 
         weights, diff_matrices = _axis_operators(self.node_arrays)
 
