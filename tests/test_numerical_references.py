@@ -1,5 +1,7 @@
 """Closed-form checks independent of the other implementation."""
 
+import math
+
 import pytest
 
 from pychebyshev import (
@@ -72,8 +74,11 @@ def test_spline_gate_with_unequal_pieces_and_node_counts():
     assert result["total_order"] == pytest.approx({0: 1, 1: 0.75}, abs=1e-12)
 
 
-def test_constant_spline_has_zero_variance():
-    s = ChebyshevSpline(lambda x, _: 1e8, 1, [[-1, 1]], [5], [[0.25]])
+@pytest.mark.parametrize(
+    "constant", [lambda x, _: 1e8, lambda x, _: math.sin(3 * x[0]) ** 2 + math.cos(3 * x[0]) ** 2]
+)
+def test_constant_spline_has_zero_variance(constant):
+    s = ChebyshevSpline(constant, 1, [[-1, 1]], [12], [[0.25]])
     s.build(verbose=False)
     assert s.sobol_indices() == {
         "variance": 0,

@@ -174,6 +174,8 @@ def _piecewise_sobol(pieces, shape):
         c.flat[0] -= mean
     # Centering only the constant mode retains both within- and between-piece energy.
     energy = math.fsum(v * np.sum(c * c) for _, v, c in blocks)
+    if energy <= _NOISE_FLOOR * mass * (offset + mean) ** 2:
+        energy = 0.0
 
     def conditional_energy(keep):
         # Integrating out an axis selects its constant mode. Average across

@@ -166,8 +166,8 @@ with the original function and re-save before relying on those results.
   After `with_auto_order()`, `function` is the original callable.
 - Loading a pickled model recomputes its weights. Files saved by 0.21.1 could
   return NaN or inaccurate values on very narrow, very wide or large grids.
-- `sobol_indices()` returns zeros for a constant. Rounding noise could
-  previously be reported as up to 100% sensitivity.
+- `sobol_indices()` returns zeros for a constant, on dense models and splines. Rounding noise
+  could previously be reported as up to 100% sensitivity.
 - Splines with automatic or per-piece node counts can be added and subtracted.
   Automatic splines whose pieces share one size can be saved as binary.
 - Models made by arithmetic, slicing, extrusion or integration no longer raise
