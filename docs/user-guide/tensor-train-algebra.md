@@ -9,7 +9,11 @@ orthogonalization. For `+`, `-`, `*` and `/`, see [Tensor Train](tensor-train.md
 tt_a.inner_product(tt_b)    # -> float
 ```
 
-Exact core-by-core contraction. Both TTs must share the same `domain`
+It is the sum of the products of matching Chebyshev coefficients. Use it to compare two models. It
+is not the integral of $f \cdot g$: it ignores the size of the domain and the integral of each
+polynomial. For $f = g = x - 1$ on $[0, 2] \times [0, 3]$ it returns 1, while the integral is 2.
+
+Both TTs must share the same `domain`
 and `n_nodes`; mismatches raise `ValueError`. Complexity:
 O(d · n · r_a² · r_b²) ops, O(r_a · r_b) extra memory.
 

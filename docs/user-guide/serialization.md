@@ -125,6 +125,8 @@ before using it.
 
 ## Limitations
 
+- **A saved model does not keep a pricing function secret.** Anyone with the file can evaluate it.
+
 - **The original function is not saved.** After loading, `obj.function`
   is `None`.
 
