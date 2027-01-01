@@ -247,9 +247,15 @@ MUTATIONS = [
     ),
     (
         "barycentric",
-        "if self.weights is not None:",
-        "if False:",
+        "if self.weights is not None:\n            self.weights,",
+        "if False:\n            self.weights,",
         "loading_repairs_overflowed_weights",
+    ),
+    (
+        "barycentric",
+        'state["weights"] = state["diff_matrices"] = []',
+        "pass",
+        "saved_files_leave_out_what_loading_recomputes",
     ),
     (
         "tensor_train",

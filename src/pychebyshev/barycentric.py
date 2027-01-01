@@ -1576,6 +1576,9 @@ class ChebyshevApproximation:
         state = self.__dict__.copy()
         state["function"] = None
         state["_pychebyshev_version"] = __version__
+        # Loading recomputes these from the nodes. The matrices can dwarf the samples.
+        if self.weights is not None:
+            state["weights"] = state["diff_matrices"] = []
         return state
 
     def __setstate__(self, state: dict) -> None:
@@ -1595,8 +1598,8 @@ class ChebyshevApproximation:
         self.__dict__.update(state)
         self.function = None
 
-        # 0.21.1 stored unscaled weights, which overflow or underflow on some
-        # grids. They depend only on the nodes, so recompute them.
+        # Files from 0.21.1 hold unscaled weights, which overflow or underflow on
+        # some grids, so ignore any that were saved.
         if self.weights is not None:
             self.weights, self.diff_matrices = _axis_operators(self.nodes)
 

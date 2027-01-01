@@ -50,6 +50,11 @@ with the original function and re-save before relying on those results.
   using the largest sampled residual on later sweeps. A fixed seed can produce
   a different fit and evaluation count than in earlier versions.
 
+- **Breaking file format change.** Pickled dense, spline and slider models no longer
+  store weights or differentiation matrices, which were already recalculated on load.
+  A 200-node model shrinks from 325 KB to 4 KB. Releases up to 0.21.1 cannot use
+  the new files.
+
 ### Removed
 
 - `fast_eval()` and the optional Numba support (`pychebyshev[jit]`), deprecated

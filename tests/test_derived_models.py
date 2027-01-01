@@ -76,14 +76,41 @@ def test_loading_repairs_overflowed_weights(domain, n):
         ChebyshevApproximation(lambda x, _: math.exp((x[0] - lo) / (hi - lo)), 1, [domain], [n])
     )
     # 0.21.1 stored the unscaled products, which leave the double range here.
+    state = model.__getstate__()
     with np.errstate(all="ignore"):
-        model.weights = [compute_barycentric_weights(model.nodes[0])]
-    model.diff_matrices = [np.full((n, n), np.nan)]
-    loaded = pickle.loads(pickle.dumps(model))
+        state["weights"] = [compute_barycentric_weights(model.nodes[0])]
+    state["diff_matrices"] = [np.full((n, n), np.nan)]
+    loaded = ChebyshevApproximation.__new__(ChebyshevApproximation)
+    loaded.__setstate__(state)
     x = lo + 0.3 * (hi - lo)
     assert loaded.vectorized_eval([x], [0]) == pytest.approx(math.exp(0.3), abs=1e-12)
     slope = loaded.vectorized_eval([x], [1]) * (hi - lo)
     assert slope == pytest.approx(math.exp(0.3), rel=1e-9)
+
+
+@pytest.mark.parametrize("kind", ["dense", "spline", "slider"])
+def test_saved_files_leave_out_what_loading_recomputes(kind):
+    def f(x, _):
+        return math.sin(x[0])
+
+    if kind == "dense":
+        model = ChebyshevApproximation(f, 1, [[-1, 1]], [200])
+    elif kind == "spline":
+        model = ChebyshevSpline(f, 1, [[-1, 1]], [200], [[0.0]])
+    else:
+        model = ChebyshevSlider(f, 2, [[-1, 1]] * 2, [200, 200], [[0], [1]], [0.0, 0.0])
+    data = pickle.dumps(built(model))
+    assert len(data) < 12_000  # One 200-node matrix alone is 320,000 bytes.
+    point = [0.3] * model.num_dimensions
+    loaded = pickle.loads(data)
+    for order in ([0] * len(point), [1] + [0] * (len(point) - 1)):
+        assert loaded.eval(point, order) == model.eval(point, order)
+
+
+def test_saved_grid_without_values_keeps_its_matrices():
+    grid = ChebyshevApproximation(None, 1, [[-1, 1]], [8], defer_build=True)
+    loaded = pickle.loads(pickle.dumps(grid))
+    assert np.array_equal(loaded.diff_matrices[0], grid.diff_matrices[0])
 
 
 @pytest.mark.parametrize("value", [0.1, 123.456, 1e6])
