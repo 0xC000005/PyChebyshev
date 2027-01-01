@@ -77,7 +77,7 @@ def test_loading_repairs_overflowed_weights(domain, n):
     # 0.21.1 stored the unscaled products, which leave the double range here.
     state = model.__getstate__()
     with np.errstate(all="ignore"):
-        state["weights"] = [compute_barycentric_weights(model.nodes[0])]
+        state["weights"] = [compute_barycentric_weights(model.node_arrays[0])]
     state["diff_matrices"] = [np.full((n, n), np.nan)]
     loaded = ChebyshevApproximation.__new__(ChebyshevApproximation)
     loaded.__setstate__(state)

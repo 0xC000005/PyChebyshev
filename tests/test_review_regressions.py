@@ -38,7 +38,7 @@ def test_extruded_timestamp_weights_annihilate_linear_polynomial():
     a.build(verbose=False)
     b = a.extrude((1, (EPOCH, EPOCH + 1), 16))
     weights = b.weights[1]
-    moment = weights @ (b.nodes[1] - EPOCH)
+    moment = weights @ (b.node_arrays[1] - EPOCH)
     assert abs(moment) <= 1e-13 * np.sum(np.abs(weights))
 
 

@@ -184,7 +184,7 @@ class TestApproxSlice:
     def test_slice_exact_node(self, extrude_cheb_2d):
         """Slice at exact Chebyshev node (fast path via np.take)."""
         # Get a node value from dim 1
-        node_val = extrude_cheb_2d.nodes[1][3]
+        node_val = extrude_cheb_2d.node_arrays[1][3]
         ct1 = extrude_cheb_2d.slice((1, node_val))
         for x in TEST_POINTS_1D:
             exact = extrude_cheb_2d.eval([x, node_val], [0, 0])

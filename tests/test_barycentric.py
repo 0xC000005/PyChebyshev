@@ -129,7 +129,7 @@ class TestEvalMethods:
 
     def test_node_coincidence(self, cheb_bs_5d):
         """Evaluation at exact Chebyshev nodes should not crash."""
-        p = [cheb_bs_5d.nodes[d][5] for d in range(5)]
+        p = [cheb_bs_5d.node_arrays[d][5] for d in range(5)]
         v1 = cheb_bs_5d.eval(p, [0, 0, 0, 0, 0])
         v2 = cheb_bs_5d.eval_batch([p], [0, 0, 0, 0, 0])[0]
         assert abs(v1 - v2) < 1e-12
@@ -184,10 +184,10 @@ class TestSerialization:
         assert len(loaded.weights) == cheb_sin_3d.num_dimensions
         assert loaded.diff_matrices is not None
         assert len(loaded.diff_matrices) == cheb_sin_3d.num_dimensions
-        assert len(loaded.nodes) == cheb_sin_3d.num_dimensions
+        assert len(loaded.node_arrays) == cheb_sin_3d.num_dimensions
         for d in range(cheb_sin_3d.num_dimensions):
             np.testing.assert_array_equal(
-                loaded.nodes[d], cheb_sin_3d.nodes[d]
+                loaded.node_arrays[d], cheb_sin_3d.node_arrays[d]
             )
 
     def test_save_before_build_raises(self, tmp_path):
@@ -501,14 +501,14 @@ class TestVectorizedEvalBatchDerivativeHoist:
             rng.random(shape), [[-1, 1], [0, 2], [5, 6]]
         )
         points = rng.uniform([-1, 0, 5], [1, 2, 6], (7000, 3))
-        points[::3, 0] = cheb.nodes[0][7]
-        points[::5, 2] = cheb.nodes[2][0]
+        points[::3, 0] = cheb.node_arrays[0][7]
+        points[::5, 2] = cheb.node_arrays[2][0]
         batch = cheb.eval_batch(points, order)
         picked = [*range(15), *range(6900, 7000)]
         single = np.array([cheb.eval(points[i], order) for i in picked])
         scale = np.abs(batch).max()
         np.testing.assert_allclose(batch[picked], single, rtol=0, atol=1e-14 * scale)
-        on_grid = np.array(np.meshgrid(*cheb.nodes, indexing="ij")).reshape(3, -1).T
+        on_grid = np.array(np.meshgrid(*cheb.node_arrays, indexing="ij")).reshape(3, -1).T
         assert np.array_equal(
             cheb.eval_batch(on_grid, [0, 0, 0]), cheb.tensor_values.ravel()
         )

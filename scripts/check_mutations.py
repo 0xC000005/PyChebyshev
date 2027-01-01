@@ -151,8 +151,8 @@ MUTATIONS = [
     ),
     (
         "barycentric",
-        "axis = np.setdiff1d(axis[(lo < axis) & (axis < hi)], self.nodes[dim])",
-        "axis = np.setdiff1d(axis, self.nodes[dim])",
+        "axis = np.setdiff1d(axis[(lo < axis) & (axis < hi)], self.node_arrays[dim])",
+        "axis = np.setdiff1d(axis, self.node_arrays[dim])",
         "adaptive_timestamp_probes_stay_inside_domain",
     ),
     (

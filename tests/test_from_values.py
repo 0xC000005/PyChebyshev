@@ -99,7 +99,7 @@ class TestNodesApprox:
 
         info = ChebyshevApproximation.nodes([[-1, 1], [0, 2]], [8, 6])
         for d in range(2):
-            np.testing.assert_allclose(info["nodes_per_dim"][d], cheb.nodes[d])
+            np.testing.assert_allclose(info["nodes_per_dim"][d], cheb.node_arrays[d])
 
     def test_nodes_domain_mismatch_raises(self):
         with pytest.raises(ValueError, match="num_dimensions"):

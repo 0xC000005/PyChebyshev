@@ -93,7 +93,7 @@ def test_spline_pickle_retains_piece_validation_error(tmp_path):
 def test_near_node_linear_reference(scale, n):
     a = ChebyshevApproximation(lambda p: scale * (1 + p[0] / 4), [[-1, 1]], [n])
     a.build(verbose=False)
-    root = a.nodes[0][n // 2]
+    root = a.node_arrays[0][n // 2]
     for x in (root, math.nextafter(root, -1), math.nextafter(root, 1)):
         expected = pytest.approx(1 + x / 4, abs=2e-15)
         assert a.eval([x], [0]) / scale == expected

@@ -128,7 +128,7 @@ def _sum_pieces(pieces):
         for axis, n in enumerate(counts):
             if n != piece.n_nodes[axis]:
                 xs = _make_nodes_for_dim(*piece.domain[axis], n)
-                values = _resample(values, axis, xs, piece.nodes[axis], piece.weights[axis])
+                values = _resample(values, axis, xs, piece.node_arrays[axis], piece.weights[axis])
         total = total + values
     return ChebyshevApproximation.from_values(
         total, pieces[0].domain, max_derivative_order=pieces[0].max_derivative_order
@@ -1424,7 +1424,7 @@ class ChebyshevSpline(_Interpolant):
         best_val, best_loc = float("inf"), 0.0
         for piece in sliced._pieces:
             val, loc = _optimize_1d(
-                piece.tensor_values, piece.nodes[0], piece.weights[0],
+                piece.tensor_values, piece.node_arrays[0], piece.weights[0],
                 piece.diff_matrices[0], piece.domain[0], mode="min",
             )
             if val < best_val:
@@ -1468,7 +1468,7 @@ class ChebyshevSpline(_Interpolant):
         best_val, best_loc = float("-inf"), 0.0
         for piece in sliced._pieces:
             val, loc = _optimize_1d(
-                piece.tensor_values, piece.nodes[0], piece.weights[0],
+                piece.tensor_values, piece.node_arrays[0], piece.weights[0],
                 piece.diff_matrices[0], piece.domain[0], mode="max",
             )
             if val > best_val:
