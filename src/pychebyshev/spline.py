@@ -1450,7 +1450,7 @@ class ChebyshevSpline:
         # Validate values within domain
         for dim_idx, value in sorted_params:
             lo, hi = self.domain[dim_idx]
-            if value < lo or value > hi:
+            if not lo <= value <= hi:
                 raise ValueError(
                     f"Slice value {value} for dim {dim_idx} is outside "
                     f"domain [{lo}, {hi}]"

@@ -91,6 +91,8 @@ with the original function and re-save before relying on those results.
   lists after construction used to change the results.
 - `ChebyshevApproximation.set_original_function_values()` works on a model made without
   `defer_build=True`. It used to leave a model that could not be evaluated or built.
+- `slice()`, `integrate()`, `roots()`, `minimize()` and `maximize()` raise `ValueError` for a NaN
+  value or bound. They used to return NaN or fail with an unrelated error.
 - `roots()`, `minimize()` and `maximize()` never return a location just outside the domain.
 - A slider built with a tuple partition can be combined with one built with lists.
 - `from_values()` and `nodes()` accept `Domain` and `Ns` on every class that has them.

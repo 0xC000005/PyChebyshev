@@ -189,8 +189,8 @@ def _normalize_bounds(dims, bounds, domain, dim_labels=None):
             continue
         lo, hi = bd
         label = dim_labels[i] if dim_labels is not None else dims[i]
-        if lo > hi:
-            raise ValueError(f"bounds lo={lo} > hi={hi} for dim {label}")
+        if not lo <= hi:
+            raise ValueError(f"bounds ({lo}, {hi}) must satisfy lo <= hi for dim {label}")
         d = dims[i]
         dom_lo, dom_hi = domain[d]
         if lo < dom_lo - 1e-14 or hi > dom_hi + 1e-14:
@@ -344,7 +344,7 @@ def _validate_calculus_args(ndim, dim, fixed, domain):
     slice_params = []
     for d, v in fixed.items():
         lo, hi = domain[d]
-        if v < lo or v > hi:
+        if not lo <= v <= hi:
             raise ValueError(
                 f"Fixed value {v} for dim {d} outside domain [{lo}, {hi}]"
             )

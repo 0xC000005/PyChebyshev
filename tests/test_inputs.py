@@ -230,3 +230,20 @@ def test_roots_and_extrema_at_the_edge_stay_in_the_domain():
     (root,) = model.roots()
     assert root == hi
     assert model.eval([root], [0]) == pytest.approx(0.0, abs=1e-15)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_slices_fixed_values_and_bounds_reject_nan(kind):
+    model = make(kind, [[0, 1], [0, 1]], [3, 3])
+    nan = np.nan
+    for call in (
+        lambda: model.slice((0, nan)),
+        lambda: model.roots(dim=0, fixed={1: nan}),
+        lambda: model.minimize(dim=0, fixed={1: nan}),
+        lambda: model.maximize(dim=0, fixed={1: nan}),
+    ):
+        with pytest.raises(ValueError, match="(?i)value nan for dim . (is )?outside domain"):
+            call()
+    for bounds in ((nan, 0.5), (0.5, nan)):
+        with pytest.raises(ValueError, match="bounds .*nan.* for dim 0"):
+            model.integrate(dims=0, bounds=bounds)

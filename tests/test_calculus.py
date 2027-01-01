@@ -695,7 +695,7 @@ class TestSubIntervalIntegrateApprox:
         def f(x, _): return x[0]
         cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
         cheb.build(verbose=False)
-        with pytest.raises(ValueError, match="lo=.*> hi="):
+        with pytest.raises(ValueError, match="lo <= hi"):
             cheb.integrate(bounds=(0.5, -0.5))
 
     def test_bounds_length_mismatch_raises(self):

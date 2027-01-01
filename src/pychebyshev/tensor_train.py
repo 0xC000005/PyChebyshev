@@ -1746,7 +1746,7 @@ class ChebyshevTT:
                 dim_idx if identity else self._dim_order.index(dim_idx)
             )
             lo, hi = self.domain[storage_pos]
-            if value < lo or value > hi:
+            if not lo <= value <= hi:
                 raise ValueError(
                     f"Slice value {value} for dim {dim_idx} is outside "
                     f"domain [{lo}, {hi}]"
