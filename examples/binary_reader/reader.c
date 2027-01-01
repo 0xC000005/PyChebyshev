@@ -46,31 +46,22 @@ static double *read_f64_array(FILE *f, size_t count) {
     return arr;
 }
 
-/* Chebyshev first-kind nodes scaled to [a, b], sorted ascending.
- * Matches PyChebyshev's _make_nodes_for_dim. */
+/* Chebyshev first-kind nodes on [a, b], ascending, as PyChebyshev stores them. */
 static void make_nodes(double a, double b, uint32_t n, double *out) {
-    /* chebpts1 (Type 1, first-kind nodes): x_k = cos((2k+1)pi / (2n)) */
     for (uint32_t k = 0; k < n; k++) {
-        double theta = (2.0 * k + 1.0) * M_PI / (2.0 * n);
-        double std = cos(theta);
-        out[k] = 0.5 * (a + b) + 0.5 * (b - a) * std;
-    }
-    /* Insertion sort — n is small (typically <= 64). */
-    for (uint32_t i = 1; i < n; i++) {
-        double v = out[i];
-        int j = (int)i - 1;
-        while (j >= 0 && out[j] > v) { out[j+1] = out[j]; j--; }
-        out[j+1] = v;
+        double x = sin((2.0 * k + 1.0 - n) * M_PI / (2.0 * n));
+        out[k] = 0.5 * (a + b) + 0.5 * (b - a) * x;
     }
 }
 
-/* Barycentric weights from node positions: w_k = 1 / prod(nodes[k] - nodes[j], j != k).
- * Matches PyChebyshev's compute_barycentric_weights. */
-static void compute_weights(const double *nodes, uint32_t n, double *w) {
+/* Barycentric weights: w_k = 1 / prod(4 * (x_k - x_j) / (b - a), j != k).
+ * The factor 4 / (b - a) cancels in bary_1d. Without it the product overflows
+ * or underflows on wide or narrow domains. */
+static void compute_weights(double a, double b, const double *nodes, uint32_t n, double *w) {
     for (uint32_t k = 0; k < n; k++) {
         double prod = 1.0;
         for (uint32_t j = 0; j < n; j++) {
-            if (j != k) prod *= (nodes[k] - nodes[j]);
+            if (j != k) prod *= 4.0 * ((nodes[k] - nodes[j]) / (b - a));
         }
         w[k] = 1.0 / prod;
     }
@@ -159,11 +150,26 @@ int main(int argc, char **argv) {
     if (!n_nodes) { fprintf(stderr, "out of memory\n"); goto cleanup; }
     for (uint32_t i = 0; i < d; i++) {
         READ_OR_FAIL(read_u32(f, &n_nodes[i]), "n_nodes[i]");
+        if (!(isfinite(lo[i]) && isfinite(hi[i]) && lo[i] < hi[i])) {
+            fprintf(stderr, "invalid domain\n");
+            goto cleanup;
+        }
     }
 
     {
+        /* Bound the element count by the bytes left, so it cannot overflow. */
+        long start = ftell(f);
+        if (start < 0 || fseek(f, 0, SEEK_END) != 0) { perror("fseek"); goto cleanup; }
+        size_t available = (size_t)(ftell(f) - start) / sizeof(double);
+        if (fseek(f, start, SEEK_SET) != 0) { perror("fseek"); goto cleanup; }
         size_t total = 1;
-        for (uint32_t i = 0; i < d; i++) total *= n_nodes[i];
+        for (uint32_t i = 0; i < d; i++) {
+            if (n_nodes[i] == 0 || total > available / n_nodes[i]) {
+                fprintf(stderr, "invalid n_nodes\n");
+                goto cleanup;
+            }
+            total *= n_nodes[i];
+        }
         vals = read_f64_array(f, total);
         if (!vals) { fprintf(stderr, "EOF reading tensor_values\n"); goto cleanup; }
 
@@ -178,7 +184,7 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "out of memory\n"); goto cleanup;
             }
             make_nodes(lo[i], hi[i], n_nodes[i], nodes_arr[i]);
-            compute_weights(nodes_arr[i], n_nodes[i], w_arr[i]);
+            compute_weights(lo[i], hi[i], nodes_arr[i], n_nodes[i], w_arr[i]);
         }
 
         /* Parse query point. */

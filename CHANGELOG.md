@@ -92,6 +92,8 @@ with the original function and re-save before relying on those results.
 
 ### Fixed
 
+- The C example reader for `.pcb` files works on very wide and very narrow domains, where it
+  printed NaN. It rejects files with wrong node counts instead of crashing.
 - `ChebyshevSpline.get_used_ns()` returns the node counts of every piece after an automatic
   build, and printing the spline shows their range. Both used to show `None`.
 - `ChebyshevSpline.eval_batch()` raises `ValueError` for a derivative along a dimension that
