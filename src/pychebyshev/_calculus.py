@@ -110,10 +110,13 @@ def _compute_sub_interval_weights(n: int, t_lo: float,
 
 
 def _integration_dims(dims, count):
-    """Keep the first occurrence of each axis so bounds stay in caller order."""
+    """Return dims as a list. Each dimension may appear once, and not all of them."""
     if dims is None:
         return list(range(count))
-    dims = [dims] if isinstance(dims, int) else list(dict.fromkeys(dims))
+    dims = [dims] if isinstance(dims, int) else list(dims)
+    for i, dim in enumerate(dims):
+        if dim in dims[:i]:
+            raise ValueError(f"dim {dim} is given more than once")
     if set(dims) >= set(range(count)):
         raise ValueError(
             "dims holds every dimension. For the number, call integrate() or "

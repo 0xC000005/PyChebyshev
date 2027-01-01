@@ -145,13 +145,13 @@ def test_issue_24_sparse_build_and_dense_limits(monkeypatch):
         tt.build(method="svd", verbose=False)
 
 
-def test_duplicate_axes_with_distinct_domains():
+def test_bounds_pair_with_dims_as_given():
     a = ChebyshevApproximation(lambda p: p[0] + p[1], [[0, 1], [2, 4], [5, 6]], [4, 4, 3])
     a.build(verbose=False)
-    axes = [1, 0, 1]
+    axes = [1, 0]
     bounds = [(2, 3), (0, 0.5)]
     assert a.integrate(axes, bounds).eval([5.5]) == pytest.approx(1.375, abs=1e-12)
-    assert axes == [1, 0, 1]
+    assert axes == [1, 0]
     assert bounds == [(2, 3), (0, 0.5)]
     with pytest.raises(ValueError, match="bounds length"):
         a.integrate(axes, bounds[:1])
