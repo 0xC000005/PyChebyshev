@@ -31,7 +31,7 @@ Requirements and files:
 - **Breaking file format change.** Pickled dense, spline and slider models no longer
   store weights or differentiation matrices, which were already recalculated on load.
   A 200-node model shrinks from 325 KB to 4 KB. Releases up to 0.21.1 cannot use the new
-  files. They also cannot open a `ChebyshevTT` pickle built with TT-Cross.
+  files, or new `ChebyshevTT` pickles.
 
 Inputs that now raise an error:
 
