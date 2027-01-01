@@ -75,14 +75,14 @@ import math
 from pychebyshev import ChebyshevApproximation
 
 # Two functions on the same grid
-def f(x, _):
+def f(x):
     return math.sin(x[0]) + math.sin(x[1])
 
-def g(x, _):
+def g(x):
     return math.cos(x[0]) * math.cos(x[1])
 
-a = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
-b = ChebyshevApproximation(g, 2, [[-1, 1], [-1, 1]], [11, 11])
+a = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11])
+b = ChebyshevApproximation(g, [[-1, 1], [-1, 1]], [11, 11])
 a.build(); b.build()
 
 # Combine into a portfolio proxy
@@ -90,9 +90,9 @@ portfolio = 0.6 * a + 0.4 * b
 
 # Evaluate price and Greeks at any point
 point = [0.5, 0.3]
-price = portfolio.vectorized_eval(point, [0, 0])
-delta = portfolio.vectorized_eval(point, [1, 0])
-gamma = portfolio.vectorized_eval(point, [2, 0])
+price = portfolio.eval(point)
+delta = portfolio.eval(point, [1, 0])
+gamma = portfolio.eval(point, [2, 0])
 
 print(portfolio)
 ```
@@ -104,13 +104,12 @@ ChebyshevApproximation (2D, built)
   Nodes:       [11, 11] (121 total)
   Domain:      [-1, 1] x [-1, 1]
   Build:       0.000s, 0 evaluations
-  Error est:   4.22e-10
+  Error est:   1.26e-08
   Derivatives: up to order 2
 ```
 
-The combined `portfolio` is a regular `ChebyshevApproximation` -- all existing
-evaluation methods (`eval`, `vectorized_eval`, `vectorized_eval_multi`,
-`vectorized_eval_batch`) work unchanged.
+The combined `portfolio` is a regular `ChebyshevApproximation`, with the same evaluation
+methods: `eval()`, `eval_batch()` and `eval_multi()`.
 
 ## Supported Operations
 
@@ -147,8 +146,8 @@ A `ValueError` is raised if any of these conditions are not met.
 !!! example "Checking compatibility"
     ```python
     # These will raise ValueError:
-    a = ChebyshevApproximation(f, 2, [[0, 1], [0, 1]], [10, 10])
-    b = ChebyshevApproximation(g, 2, [[0, 1], [0, 2]], [10, 10])  # different domain
+    a = ChebyshevApproximation(f, [[0, 1], [0, 1]], [10, 10])
+    b = ChebyshevApproximation(g, [[0, 1], [0, 2]], [10, 10])  # different domain
     a.build(); b.build()
     c = a + b  # ValueError: domain mismatch
     ```
@@ -168,10 +167,10 @@ put.build()
 portfolio = 0.6 * call + 0.4 * put
 
 # Delta of the portfolio = 0.6 * delta_call + 0.4 * delta_put
-delta = portfolio.vectorized_eval(point, [1, 0, 0])
+delta = portfolio.eval(point, [1, 0, 0])
 
 # Gamma works too
-gamma = portfolio.vectorized_eval(point, [2, 0, 0])
+gamma = portfolio.eval(point, [2, 0, 0])
 ```
 
 This follows directly from the linearity of the spectral differentiation matrices
@@ -201,7 +200,7 @@ portfolio = 0.6 * call + 0.4 * put
 portfolio.save("portfolio.pkl")
 
 loaded = ChebyshevApproximation.load("portfolio.pkl")
-loaded.vectorized_eval(point, [0, 0])  # works identically
+loaded.eval(point)  # works identically
 ```
 
 ## Spline and Slider Examples
@@ -214,24 +213,24 @@ Two splines with the **same knots** can be combined:
 import math
 from pychebyshev import ChebyshevSpline
 
-def call_like(x, _):
+def call_like(x):
     return max(x[0] - 100.0, 0.0) * math.exp(-0.05 * x[1])
 
-def put_like(x, _):
+def put_like(x):
     return max(100.0 - x[0], 0.0) * math.exp(-0.05 * x[1])
 
 spline_a = ChebyshevSpline(
-    call_like, 2, [[80, 120], [0.25, 1.0]], [15, 15],
+    call_like, [[80, 120], [0.25, 1.0]], [15, 15],
     knots=[[100.0], []],
 )
 spline_b = ChebyshevSpline(
-    put_like, 2, [[80, 120], [0.25, 1.0]], [15, 15],
+    put_like, [[80, 120], [0.25, 1.0]], [15, 15],
     knots=[[100.0], []],
 )
 spline_a.build(); spline_b.build()
 
 combined = spline_a + spline_b
-price = combined.eval([110.0, 0.5], [0, 0])  # 10 * exp(-0.025) = 9.7531
+price = combined.eval([110.0, 0.5])  # 10 * exp(-0.025) = 9.7531
 ```
 
 Each piece is combined independently -- the combined spline has the same knot
@@ -245,19 +244,19 @@ Two sliders with the **same partition and pivot point** can be combined:
 from pychebyshev import ChebyshevSlider
 
 slider_a = ChebyshevSlider(
-    f, 5, domain, [11] * 5,
+    f, domain, [11] * 5,
     partition=[[0, 1], [2, 3, 4]],
     pivot_point=[0.0] * 5,
 )
 slider_b = ChebyshevSlider(
-    g, 5, domain, [11] * 5,
+    g, domain, [11] * 5,
     partition=[[0, 1], [2, 3, 4]],
     pivot_point=[0.0] * 5,
 )
 slider_a.build(); slider_b.build()
 
 combined = slider_a + slider_b
-val = combined.eval([0.5] * 5, [0] * 5)
+val = combined.eval([0.5] * 5)
 ```
 
 Each slide is combined independently, preserving the additive decomposition structure.
@@ -274,7 +273,7 @@ grid refinement step and is not supported.
 
 !!! note "Workaround for products"
     If you need to approximate $f \cdot g$, build a single Chebyshev interpolant
-    for the product function directly: define `h(x, aux) = f(x) * g(x)` and call
+    for the product function directly: define `h(x) = f(x) * g(x)` and call
     `ChebyshevApproximation(h, ...).build()`.
 
 ## Limitations

@@ -88,24 +88,22 @@ import math
 from pychebyshev import ChebyshevSpline
 
 # European call payoff max(S - K, 0) * exp(-rT) with kink at K = 100
-def payoff(x, _):
+def payoff(x):
     return max(x[0] - 100.0, 0.0) * math.exp(-0.05 * x[1])
 
 # Place a knot at S = 100 (the strike), no knots in the T dimension
 spline = ChebyshevSpline(
     payoff,
-    num_dimensions=2,
     domain=[[80, 120], [0.25, 1.0]],
     n_nodes=[15, 15],
     knots=[[100.0], []],   # knot at S=K, none in T
-)
-spline.build()
+).build()
 
 # Evaluate in-the-money
-price_itm = spline.eval([110.0, 0.5], [0, 0])
+price_itm = spline.eval([110.0, 0.5])
 
 # Evaluate out-of-the-money
-price_otm = spline.eval([90.0, 0.5], [0, 0])
+price_otm = spline.eval([90.0, 0.5])
 
 # Delta (dV/dS) on the in-the-money side
 delta = spline.eval([110.0, 0.5], [1, 0])
@@ -157,7 +155,7 @@ Place knots at the locations where the function is **non-smooth**:
 # Two knots in dimension 0: at x = -1 and x = 1
 # This creates 3 pieces in dimension 0
 spline = ChebyshevSpline(
-    my_func, 1,
+    my_func,
     domain=[[-3, 3]],
     n_nodes=[15],
     knots=[[-1.0, 1.0]],
@@ -173,7 +171,7 @@ is the Cartesian product of per-dimension intervals:
 # 2D: 2 knots in dim 0, 1 knot in dim 1
 # Pieces: (2+1) x (1+1) = 3 x 2 = 6
 spline = ChebyshevSpline(
-    my_func, 2,
+    my_func,
     domain=[[0, 10], [0, 5]],
     n_nodes=[15, 15],
     knots=[[3.0, 7.0], [2.5]],
@@ -187,7 +185,7 @@ Use an empty list `[]` for dimensions where the function is smooth:
 ```python
 # Knot at S = 100 in price dimension, none in time or vol
 spline = ChebyshevSpline(
-    bs_func, 3,
+    bs_func,
     domain=[[80, 120], [0.25, 1.0], [0.15, 0.35]],
     n_nodes=[15, 15, 15],
     knots=[[100.0], [], []],
@@ -236,7 +234,7 @@ and `eval_batch()`:
 spline.eval([100.0, 0.5], [1, 0])
 
 # Function values are fine at knots:
-spline.eval([100.0, 0.5], [0, 0])  # OK
+spline.eval([100.0, 0.5])  # OK
 
 # So are derivatives along other dimensions. They come from the right-hand piece:
 spline.eval([100.0, 0.5], [0, 1])  # OK
@@ -294,7 +292,7 @@ points = np.column_stack([
     np.random.uniform(80, 120, 1000),
     np.random.uniform(0.25, 1.0, 1000),
 ])
-values = spline.eval_batch(points, [0, 0])
+values = spline.eval_batch(points)
 ```
 
 Points that fall in the same piece are batched together for efficient evaluation.
@@ -310,7 +308,7 @@ spline.save("payoff_spline.pkl")
 # Load (no rebuild needed)
 from pychebyshev import ChebyshevSpline
 loaded = ChebyshevSpline.load("payoff_spline.pkl")
-val = loaded.eval([110.0, 0.5], [0, 0])
+val = loaded.eval([110.0, 0.5])
 ```
 
 The original function is **not** saved -- only the numerical data needed for

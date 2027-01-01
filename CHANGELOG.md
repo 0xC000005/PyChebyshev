@@ -7,17 +7,101 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**Rebuild automatically sized models from 0.21.1.** Automatic grid selection
-could accept an inaccurate fit and report zero error, especially for even
-or odd functions. Loading a saved model keeps the old samples. Rebuild
-with the original function and re-save before relying on those results.
+### Upgrading
 
-**Recompute two kinds of saved results.** `integrate()` paired explicit bounds with the
-wrong dimensions when `dims` was not sorted. `ChebyshevSpline.sobol_indices()` ignored
-differences between pieces.
+Most methods changed their arguments or names, so that all four classes work the same way.
+Old calls raise an error. The changes in the first list do not, so check those first.
+
+#### Different results without an error
+
+- **Rebuild models with automatic node counts.** Version 0.21.1 could accept an inaccurate fit and
+  report zero error, especially for even or odd functions. A `.pcb` file keeps the old samples,
+  so loading one does not help. Builds can now choose more nodes and call the function more often.
+  `n_evaluations` includes the calls that check the fit.
+- **Recompute integrals with unsorted `dims` and `bounds`.** `integrate()` paired the bounds with
+  the wrong dimensions. They now pair in the order you give them.
+- **Recompute Sobol results.** The variance is now that of inputs that follow the arcsine
+  distribution on each interval. To convert old dense or TT variances, divide by π^d for d
+  dimensions. For a spline with one piece, also divide by the domain volume. For splines with
+  several pieces the indices change too, because they ignored differences between pieces.
+- `n_nodes` and `domain` of a `ChebyshevTT` from `reorder()` or `with_auto_order()` are in your order
+  of the dimensions. They used to be in the order of `dim_order`. `get_evaluation_points()`
+  lists its rows in your order too, as `to_dense()` does.
+- `build()` prints nothing by default. Pass `verbose=True` to see its progress.
+- The function gets the point only. If its second parameter has a default, it now keeps that
+  default. Setting `model.additional_data` has no effect.
+- `error_estimate()` uses the larger of the last two coefficients. It was close to
+  zero for even and odd functions on some grids, whatever the true error. It is
+  now higher for many smooth functions. An automatic model keeps the estimate that was checked
+  against its threshold until it is saved as binary or combined with another.
+- TT-Cross gives different fits, ranks and call counts for the same seed. `ChebyshevTT.build()` uses
+  seed 0 by default, so results repeat. Pass `seed=None` for a random start.
+- `ChebyshevTT.eval_multi()` differentiates the interpolant exactly instead of
+  using finite differences. Rounding error could previously swamp high-order
+  mixed derivatives, and points near the domain edge were shifted inward.
+- `ChebyshevTT.from_values()` allows at least 10 ranks by default. The limit used to be the
+  largest node count, which was too low on small grids.
+- `ChebyshevTT.with_auto_order()` searches on a finished model, so it needs two or three builds
+  instead of one per trial. It can choose another order than before.
+- `ChebyshevSpline.auto_knots()` scans five lines per dimension when there are two or more
+  inputs, and ignores kinks whose position depends on other inputs.
+- `ChebyshevSpline.roots()` also reports a knot where the function jumps to the opposite sign.
+- `ChebyshevSpline.get_used_ns()` returns the node counts of every piece after an automatic
+  build, and printing the spline shows their range. Both used to show `None`.
+
+#### Saved files
+
+- **Pickles from 0.21.1 or older raise `ValueError`.** Build the model again. Or load it with the old
+  version and, if it is a dense model or a spline, save it with `format='binary'`. Old `.pcb` files
+  still load. First read the note on automatic node counts above.
+- Releases up to 0.21.1 cannot use new pickles.
+
+#### Removed and renamed
+
+| Old call | New call |
+|---|---|
+| `def f(x, data)` | `def f(x)` |
+| `additional_data=data` | `functools.partial(f, data=data)` or a closure as the function |
+| `ChebyshevApproximation(f, 2, domain, n_nodes)`, and the same on the other classes | `ChebyshevApproximation(f, domain, n_nodes)` |
+| `num_dimensions=2` | Leave it out. It is the length of `domain`, and stays as a property |
+| Options by position, such as `ChebyshevTT(f, 5, domain, n_nodes, 15)` | By name: `ChebyshevTT(f, domain, n_nodes, max_rank=15)` |
+| `build(False)`, `build(True)` | `build()`, `build(verbose=True)` |
+| `vectorized_eval(x, order)` | `eval(x, order)`, or `eval(x)` for the value |
+| `vectorized_eval_batch(points, order)` | `eval_batch(points, order)`, or `eval_batch(points)` |
+| `vectorized_eval_multi(x, orders)` | `eval_multi(x, orders)` |
+| `fast_eval(x, order)` | `eval(x, order)` |
+| `barycentric.barycentric_derivative_analytical(...)` | `eval(x, order)` |
+| `nodes(2, domain, n_nodes)` | `nodes(domain, n_nodes)` |
+| `ChebyshevSpline.nodes(2, domain, n_nodes, knots)` | `ChebyshevSpline.nodes(domain, n_nodes, knots)` |
+| `from_values(tensor_values, 2, domain, n_nodes)` | `from_values(values, domain)` |
+| `ChebyshevSpline.from_values(piece_values, 2, domain, n_nodes, knots)` | `ChebyshevSpline.from_values(values, domain, knots)` |
+| `ChebyshevSpline.auto_knots(f, 2, domain)` | `ChebyshevSpline.auto_knots(f, domain)` |
+| `ChebyshevTT.with_auto_order(f, 5, domain, n_nodes)` | `ChebyshevTT.with_auto_order(f, domain, n_nodes)` |
+| `with_auto_order(..., method=...)` | Leave it out. There is one search |
+| `integrate(dims=[0, 1])` with every dimension | `integrate()` |
+| `integrate(dims=[0, 1], bounds=bounds)` with every dimension | `integrate(bounds=bounds)`, with one entry per dimension in order |
+| `model.nodes`, the node arrays of a dense model | `model.node_arrays` |
+| `get_descriptor()` | `descriptor` |
+| `set_descriptor("text")` | `descriptor = "text"` |
+| `get_max_derivative_order()` | `max_derivative_order` |
+| `get_error_threshold()` | `error_threshold` |
+| `is_construction_finished()` | `built` |
+| `get_used_ns()` on dense models, sliders and tensor trains | `n_nodes` |
+| `ChebyshevTT.build(method='als')` | `build(method='svd')`, which is much faster and about as accurate |
+| `ChebyshevTT.run_completion()` | Build again with a larger `max_rank` |
+| `pip install pychebyshev[jit]` | `pip install pychebyshev` |
 
 ### Added
 
+- All four classes have `eval()`, `eval_batch()`, `eval_multi()` and `get_derivative_id()` with the
+  same arguments. New are batches on `ChebyshevSlider`, and derivatives in `eval()` and
+  `eval_batch()` on `ChebyshevTT`. Without a derivative order, the result is the value.
+- `eval_batch()` accepts a flat array when the model has one input.
+- `build()` returns the model, so `model = ChebyshevApproximation(f, domain, n_nodes).build()` works.
+- `slice(0, 0.5)` works as well as `slice((0, 0.5))`.
+- `ChebyshevSpline.nodes()` and `from_values()` accept different node counts on each side of a knot.
+- `ChebyshevTT.with_auto_order()` takes a `seed`.
+- Printing a model shows its `descriptor`.
 - `ChebyshevTT.cross_diagnostics` records the residuals of a TT-Cross build and why it stopped.
 - `ChebyshevTT` gives a `RuntimeWarning` when a build misses its tolerance. So do
   `build(method='svd')` and `from_values()` when `max_rank` is too small for the tolerance.
@@ -29,10 +113,9 @@ Requirements and files:
 
 - Python 3.11 or newer is required. CI also tests 3.14 and 3.15.
 - SciPy 1.13 or newer is required. Older versions do not support NumPy 2.
-- **Breaking file format change.** Pickled dense, spline and slider models no longer
+- Pickled dense, spline and slider models no longer
   store weights or differentiation matrices, which were already recalculated on load.
-  A 200-node model shrinks from 325 KB to 4 KB. Releases up to 0.21.1 cannot use the new
-  files, or new `ChebyshevTT` pickles.
+  A 200-node model shrinks from 325 KB to 4 KB.
 
 Inputs that now raise an error:
 
@@ -42,6 +125,8 @@ Inputs that now raise an error:
   knots or pivot do not have one entry per dimension, and when a knot is repeated.
 - **Breaking change.** Every evaluation method raises `ValueError` for a point that is outside
   the domain, not finite or of the wrong length. Such points used to be extrapolated.
+- **Breaking change.** `ChebyshevSpline.eval_batch()` raises `ValueError` for a derivative along a
+  dimension that sits on a knot, as `eval()` does. It used to return the slope on the right.
 - **Breaking change.** Every evaluation method raises `ValueError` for a derivative order that is
   not an integer from 0 to `max_derivative_order`. Negative orders used to return the function
   value. To use orders above 2, pass a larger `max_derivative_order` to the constructor. After
@@ -54,41 +139,13 @@ Inputs that now raise an error:
 - **Breaking change.** Arithmetic and TT inner products accept two domains only when they are
   equal up to rounding. Use identical bounds for models you want to combine.
 
-Results that change:
-
-- **Breaking numerical change.** Sobol variance is now the variance for inputs that follow the
-  arcsine distribution on each interval. To convert old dense or TT results, divide by π^d for d
-  dimensions. For a spline with one piece, also divide by the domain volume. Recompute splines with
-  several pieces. Apart from those splines, the indices themselves do not change.
-- `error_estimate()` uses the larger of the last two coefficients. It was close to
-  zero for even and odd functions on some grids, whatever the true error. It is
-  now higher for many smooth functions. An automatic model keeps the estimate that was checked
-  against its threshold until it is saved as binary or combined with another.
-- Automatic sizing also checks points between the grid nodes, so builds can choose more nodes and
-  call the function more often. `n_evaluations` includes these calls.
-- `ChebyshevTT.from_values()` allows at least 10 ranks by default. The limit used to be the
-  largest node count, which was too low on small grids.
-- TT-Cross gives different fits, ranks and call counts for the same seed.
-- `ChebyshevTT.build()` uses seed 0 by default, so results repeat. Pass
-  `seed=None` for a random start.
-- **Breaking change.** `ChebyshevTT.with_auto_order()` no longer takes `method`.
-  The random option is gone because the new search found better orders in tests. It runs on
-  a finished model, so it needs two or three builds instead of one per trial. It takes a `seed`.
-- `ChebyshevSpline.auto_knots()` scans five lines per dimension when there are two or more
-  inputs, and ignores kinks whose position depends on other inputs.
-- **Breaking change.** `ChebyshevSpline.roots()` also reports a knot where the function jumps to the opposite sign.
-- **Breaking change.** `ChebyshevSpline.get_used_ns()` returns the node counts of every piece after an automatic
-  build, and printing the spline shows their range. Both used to show `None`.
-- **Breaking change.** `ChebyshevSpline.eval_batch()` raises `ValueError` for a derivative along a dimension that
-  sits on a knot, as `eval()` does. It used to return the slope on the right.
-
 Faster:
 
-- `vectorized_eval_batch()` and `ChebyshevSpline.eval_batch()` evaluate points together. They are
+- `eval_batch()` evaluates points together on dense models and splines. It is
   about 20 times faster with up to three inputs, and 3 times faster on an 11⁵ grid. A batch of
   one point is slower than before, so use `eval()` for single points.
-- `ChebyshevApproximation.eval()` is now the same as `vectorized_eval()`. It is much faster and
-  supports orders above 2. `ChebyshevTT.eval_multi()` supports them too.
+- `eval()` on a dense model is as fast as `vectorized_eval()` was, and supports orders above 2.
+  So does `ChebyshevTT.eval_multi()`.
 - Dense `sobol_indices()` is 20 to 50 times faster on grids of more than 100,000 points.
 - Dense `error_estimate()` is about 100 times faster for five inputs with 11 nodes each.
 - Automatic sizing checks a fit faster.
@@ -100,18 +157,11 @@ Faster:
 
 ### Removed
 
-- `pychebyshev.barycentric.barycentric_derivative_analytical()`. Use `eval()`.
+The table under [Upgrading](#upgrading) lists the removed methods and arguments. Also gone are:
+
+- The optional Numba support, deprecated since 0.3.0.
 - The MoCaX comparison and baseline scripts at the repository root. They remain in the
   Git history at commit `606015b`. Matching MoCaX is no longer a goal.
-- `ChebyshevTT.build(method='als')` and `ChebyshevTT.run_completion()`. Both needed the full
-  grid. Use `method='svd'`, which is much faster there and about as accurate, or rebuild with a
-  larger `max_rank`.
-- `fast_eval()` and the optional Numba support (`pychebyshev[jit]`), deprecated
-  since 0.3.0. Use `vectorized_eval()`, which takes the same arguments.
-- Loading no longer fills in fields missing from pickles saved before 0.21.1.
-  Such files still give a version warning, but can fail with `AttributeError`.
-  Rebuild and re-save those models. Files from 0.21.1 still evaluate correctly, but
-  in an extruded slider the added slide lacks its descriptor and derivative IDs.
 
 ### Fixed
 
@@ -120,8 +170,6 @@ Dense models and splines:
 - Evaluation next to a node no longer gives NaN or infinity. Nor do grids with many nodes on a very
   narrow or very wide interval, such as 128 nodes on [0, 0.001].
 - On narrow intervals, points close to a node or a knot are no longer treated as if they were on it.
-- Loading a pickled model recomputes its weights. Files saved by 0.21.1 could
-  return NaN or inaccurate values on very narrow, very wide or large grids.
 - `ChebyshevSpline.integrate()` over some of the axes works when automatic pieces
   have different node counts. It used to raise `ValueError`.
 - Splines with automatic or per-piece node counts can be added and subtracted.
@@ -140,8 +188,6 @@ Sliders:
   given. The pivot itself could move.
 - Scaling a sliced or extruded slider, or an empty slice of a spline, no longer changes its parent.
 - A slider build raises `ValueError` for a non-finite pivot value before it samples the slides.
-- The slide that `ChebyshevSlider.extrude()` adds no longer raises `AttributeError`
-  from `get_descriptor()`, `get_special_points()` or `get_derivative_id()`.
 - A slider built with a tuple partition can be combined with one built with lists.
 - Printing a slider shows the exact size of the full grid, however large.
 
@@ -152,9 +198,6 @@ Tensor trains:
 - TT-Cross finds more functions with weak interactions between inputs, and uses its remaining
   sweeps when the final check rejects a fit. On one test function, misses fell from 7 to 0 in
   100 seeds.
-- `ChebyshevTT.eval_multi()` differentiates the interpolant exactly instead of
-  using finite differences. Rounding error could previously swamp high-order
-  mixed derivatives, and points near the domain edge were shifted inward.
 - `ChebyshevTT.with_auto_order()` could return a smaller model that had missed the
   tolerance instead of an accurate one.
 - `ChebyshevTT.reorder()` keeps the accuracy of the fit when the rank cap is active.
@@ -164,8 +207,6 @@ Tensor trains:
 - Rebuilding a reordered or auto-ordered `ChebyshevTT` after assigning `function` uses the
   caller's axis order. It used to return wrong values. After `with_auto_order()`, `function` is
   the original callable.
-- `ChebyshevTT.get_evaluation_points()` lists points in the same order as `to_dense()` after
-  `reorder()`. Function values sampled on those points gave a wrong model in `from_values()`.
 - Adding or subtracting `ChebyshevTT` models keeps small terms. The left model's tolerance
   set what was dropped, so `a + b` could lose a derivative that `b + a` kept.
 - `ChebyshevTT.error_estimate()` scales with the function. It could be far too large
@@ -181,16 +222,14 @@ All models:
 
 - Automatic sizing no longer grows to `max_n` with a false warning when the function changes the
   point it is given.
-- `integrate()` pairs each bound with its dimension in the order you give them.
 - `sobol_indices()` returns zeros for a constant, on dense models and splines. Rounding noise
   could previously be reported as up to 100% sensitivity.
-- Spline Sobol indices include the differences between pieces.
 - Models copy the domain, node counts, knots, partition and values you pass in. Changing those
   lists after construction used to change the results.
 - When the function fails during a rebuild with fixed node counts, the model keeps its previous
   fit. A failed automatic build leaves the model unbuilt.
-- Models made by arithmetic, slicing, extrusion or integration no longer raise
-  `AttributeError` from `get_error_threshold()` or when rebuilt.
+- Models made by arithmetic, slicing, extrusion or integration can be rebuilt after you assign
+  `function`. They used to raise `AttributeError`.
 - Scaling or negating a model that is not built raises `RuntimeError`. A scaled `ChebyshevSlider`
   claimed to be built but could not be evaluated; dense models and splines failed with an
   unrelated error.
@@ -198,7 +237,8 @@ All models:
   value or bound. They used to return NaN or fail with an unrelated error.
 - `roots()`, `minimize()` and `maximize()` never return a location just outside the domain.
 - `roots()` keeps close roots apart on narrow domains.
-- `from_values()` and `nodes()` accept `Domain` and `Ns` on every class that has them.
+- `from_values()` accepts a `Domain`, and `nodes()` a `Domain` and an `Ns`, on every class that
+  has them.
 - Type hints accept what the guides use: lists or tuples for domains, node counts, points and
   derivative orders, and `Domain`, `Ns` and `SpecialPoints` where they work.
 - `plot_2d_contour(ax=...)` no longer opens an extra empty figure.

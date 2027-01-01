@@ -11,16 +11,16 @@ with knots placed at them:
 import math
 from pychebyshev import ChebyshevSpline
 
-def f(x, _):
+def f(x):
     return abs(x[0] - 0.3) + math.sin(x[0])
 
 spl = ChebyshevSpline.auto_knots(
-    f, 1, [[-1, 1]],
+    f, [[-1, 1]],
     max_knots_per_dim=5,
     n_scan_points=200,
     threshold_factor=5.0,
 )
-spl.eval([0.3], [0])  # works without you specifying knots=[[0.3]]
+spl.eval([0.3])  # works without you specifying knots=[[0.3]]
 ```
 
 Each dimension is scanned along several lines, because a kink may not show on all
@@ -52,11 +52,10 @@ from spectral coefficients (no Monte Carlo, no extra function evals):
 ```python
 from pychebyshev import ChebyshevApproximation
 
-def g(x, _):
+def g(x):
     return x[0] * x[1] + 0.5 * x[2]
 
-cheb = ChebyshevApproximation(g, 3, [[-1, 1]] * 3, [5, 5, 5])
-cheb.build(verbose=False)
+cheb = ChebyshevApproximation(g, [[-1, 1]] * 3, [5, 5, 5]).build()
 
 result = cheb.sobol_indices()
 # Rounded:
@@ -94,7 +93,7 @@ to each other. `with_auto_order` searches for a better order than the one you ga
 ```python
 from pychebyshev import ChebyshevTT
 
-tt = ChebyshevTT.with_auto_order(f, 5, domain, n_nodes=[10] * 5, max_rank=10)
+tt = ChebyshevTT.with_auto_order(f, domain, n_nodes=[10] * 5, max_rank=10)
 tt.eval([s, k, t, r, sigma])  # original dim order — permutation is transparent
 print(tt.dim_order)            # e.g. [4, 0, 2, 1, 3]
 ```
@@ -125,17 +124,17 @@ blow-up). Use `reorder()` to opt into the alignment cost explicitly:
 import numpy as np
 from pychebyshev import ChebyshevTT
 
-def f(p, _):
+def f(p):
     return np.sin(p[0] * p[2]) + p[1]
 
-def g(p, _):
+def g(p):
     return np.sin(p[0] * p[1]) + p[2]
 
 a = ChebyshevTT.with_auto_order(
-    f, 3, [[-1, 1]] * 3, [11] * 3, tolerance=1e-8
+    f, [[-1, 1]] * 3, [11] * 3, tolerance=1e-8
 )
 b = ChebyshevTT.with_auto_order(
-    g, 3, [[-1, 1]] * 3, [11] * 3, tolerance=1e-8
+    g, [[-1, 1]] * 3, [11] * 3, tolerance=1e-8
 )
 
 # a + b  →  ValueError if a.dim_order != b.dim_order
@@ -154,17 +153,17 @@ control truncation.
 ### Full TT surface under non-identity `dim_order`
 
 Every `ChebyshevTT` method works with any `dim_order`. Users always work in the original-dim
-numbering; PyChebyshev translates at the API boundary.
+numbering, and `domain` and `n_nodes` follow it too. Only `dim_order` shows how the cores are stored.
 
 ```python
 tt = ChebyshevTT.with_auto_order(
-    f, 3, [[-1, 1]] * 3, [11] * 3, tolerance=1e-8
+    f, [[-1, 1]] * 3, [11] * 3, tolerance=1e-8
 )
 # tt.dim_order may be e.g. [2, 0, 1] — storage is permuted internally.
 
 tt.eval([0.3, -0.7, 0.5])              # original-dim order; works
 tt.eval_multi([0.3, -0.7, 0.5], [[1, 0, 0]])  # 1st-derivative wrt orig dim 0
-tt.slice((1, 0.0))                     # slice original dim 1 at 0
+tt.slice(1, 0.0)                       # slice original dim 1 at 0
 tt.extrude((0, (-2, 2), 5))            # insert new dim at result-position 0
 tt.integrate(dims=[2])                 # partial integrate original dim 2
 tt.to_dense()                          # axes returned in original-dim order
@@ -178,7 +177,7 @@ Combine auto-knots + Sobol to understand and simplify complex models:
 
 ```python
 # 1. Auto-discover kinks
-spl = ChebyshevSpline.auto_knots(f, 5, domain, max_knots_per_dim=3)
+spl = ChebyshevSpline.auto_knots(f, domain, max_knots_per_dim=3)
 
 # 2. Compute Sobol indices
 sobol = spl.sobol_indices()

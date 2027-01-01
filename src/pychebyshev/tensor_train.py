@@ -867,6 +867,8 @@ class ChebyshevTT(_Interpolant):
         Convergence tolerance for TT-Cross. Default is 1e-6.
     max_sweeps : int, optional
         Maximum number of TT-Cross sweeps. Default is 10.
+    max_derivative_order : int, optional
+        Highest derivative order per dimension. Default is 2.
 
     Examples
     --------
@@ -1212,7 +1214,8 @@ class ChebyshevTT(_Interpolant):
             Dimensions to integrate out, but not every one. Without them, the
             result is the integral over all dimensions, a number.
         bounds : list of (lo, hi), (lo, hi), or None
-            Bounds in the order of the distinct entries in ``dims``. ``None``
+            Bounds in the order of the distinct entries in ``dims``, or of all
+            dimensions without ``dims``. ``None``
             means each dim's full domain. Individual ``None`` entries also
             mean full domain for that dim.
 

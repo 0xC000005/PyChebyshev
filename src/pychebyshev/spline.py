@@ -195,9 +195,9 @@ class ChebyshevSpline(_Interpolant):
     >>> def f(x):
     ...     return abs(x[0])
     >>> sp = ChebyshevSpline(f, [[-1, 1]], [15], [[0.0]]).build()
-    >>> round(sp.eval([0.5], [0]), 10)
+    >>> round(sp.eval([0.5]), 10)
     0.5
-    >>> round(sp.eval([-0.3], [0]), 10)
+    >>> round(sp.eval([-0.3]), 10)
     0.3
     """
 
@@ -1197,7 +1197,8 @@ class ChebyshevSpline(_Interpolant):
             integrates over the full domain of each dimension.  A single
             tuple ``(lo, hi)`` applies to a single *dims* entry.  A list
             of tuples/``None`` provides per-dimension bounds with
-            positional correspondence to *dims*.
+            positional correspondence to *dims*, or to every dimension
+            without *dims*.
 
         Returns
         -------

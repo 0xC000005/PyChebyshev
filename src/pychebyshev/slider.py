@@ -680,7 +680,8 @@ class ChebyshevSlider(_Interpolant):
             Sub-interval bounds for integration.  ``None`` (default)
             integrates over the full domain of each integrated dimension.
             A list of tuples/``None`` provides per-dim bounds with
-            positional correspondence to *dims* in caller order.
+            positional correspondence to *dims* in caller order, or to
+            every dimension without *dims*.
 
         Returns
         -------

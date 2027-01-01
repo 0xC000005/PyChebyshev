@@ -22,13 +22,12 @@ support `save()` and `load()`. The default format is pickle.
 import math
 from pychebyshev import ChebyshevApproximation
 
-def my_func(x, _):
+def my_func(x):
     return math.sin(x[0]) * math.exp(-x[1])
 
 cheb = ChebyshevApproximation(
-    my_func, 2, [[-1, 1], [0, 2]], [15, 15]
-)
-cheb.build()
+    my_func, [[-1, 1], [0, 2]], [15, 15]
+).build()
 
 # Save to disk
 cheb.save("interpolant.pkl")
@@ -40,11 +39,10 @@ For a `ChebyshevSlider`:
 from pychebyshev import ChebyshevSlider
 
 slider = ChebyshevSlider(
-    my_func, 2, [[-1, 1], [0, 2]], [15, 15],
+    my_func, [[-1, 1], [0, 2]], [15, 15],
     partition=[[0], [1]],
     pivot_point=[0.0, 1.0],
-)
-slider.build()
+).build()
 
 slider.save("slider.pkl")
 ```
@@ -54,8 +52,7 @@ For a [`ChebyshevTT`](tensor-train.md):
 ```python
 from pychebyshev import ChebyshevTT
 
-tt = ChebyshevTT(my_func, 2, [[-1, 1], [0, 2]], [15, 15], max_rank=10)
-tt.build()
+tt = ChebyshevTT(my_func, [[-1, 1], [0, 2]], [15, 15], max_rank=10).build()
 tt.save("tt_model.pkl")
 ```
 
@@ -78,21 +75,18 @@ from pychebyshev import ChebyshevApproximation, ChebyshevSlider, ChebyshevTT
 
 # Load and evaluate immediately
 cheb = ChebyshevApproximation.load("interpolant.pkl")
-value = cheb.vectorized_eval([0.5, 1.0], [0, 0])
+value = cheb.eval([0.5, 1.0])
 
 # Works the same for sliders
 slider = ChebyshevSlider.load("slider.pkl")
-value = slider.eval([0.5, 1.0], [0, 0])
+value = slider.eval([0.5, 1.0])
 
 # And for Tensor Train
 tt = ChebyshevTT.load("tt_model.pkl")
 value = tt.eval([0.5, 1.0])
 ```
 
-The loaded `ChebyshevApproximation` supports all evaluation methods
-(`vectorized_eval`, `vectorized_eval_multi`, `vectorized_eval_batch`).
-The loaded `ChebyshevSlider` supports `eval` and `eval_multi`.
-The loaded `ChebyshevTT` supports `eval`, `eval_batch`, and `eval_multi`.
+A loaded model supports `eval()`, `eval_batch()` and `eval_multi()`, like the original.
 
 ## Inspecting Objects
 
@@ -132,7 +126,7 @@ before using it.
 ## Limitations
 
 - **The original function is not saved.** After loading, `obj.function`
-  is `None`. Pickle saves include `additional_data`, which must be picklable.
+  is `None`.
 
 - **Calling `build()` on a loaded object requires reassigning a function first:**
 
@@ -145,6 +139,7 @@ before using it.
 - **Version compatibility.** Loading a pickle saved by a different version of
   PyChebyshev emits a warning. Before 1.0, pickles may not work in other releases:
   rebuild the model, or use the [binary format](binary-format.md) where it is supported.
+  A pickle from 0.21.1 or older raises `ValueError`.
 
 !!! warning "Security"
 

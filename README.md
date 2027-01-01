@@ -69,9 +69,7 @@ The plots track price and theta errors as the interpolation grid grows from 4×4
 - **Special points in the core API** — declare kinks directly on `ChebyshevApproximation` via `special_points=[[...]]`; auto-dispatches to a piecewise Chebyshev spline.
 - **Portable `.pcb` binary format** for cross-language model sharing (C, Rust,
   Julia consumers can read PyChebyshev interpolants without Python).
-- **MoCaX-style ergonomics (v0.15)**: `additional_data=` ctor kwarg,
-  descriptor, derivative-id registry, and introspection (`get_used_ns`,
-  `get_constructor_type`, `is_construction_finished`).
+- **The same evaluation methods on all four classes** — `eval()`, `eval_batch()` and `eval_multi()`, for values and derivatives
 - **Pure Python** — NumPy + SciPy only, no compiled extensions needed
 
 ## Acknowledgments
@@ -97,25 +95,23 @@ import math
 from pychebyshev import ChebyshevApproximation
 
 # Approximate any smooth function
-def my_func(x, _):
+def my_func(x):
     return math.sin(x[0]) * math.exp(-x[1])
 
 cheb = ChebyshevApproximation(
     my_func,
-    num_dimensions=2,
     domain=[[-1, 1], [0, 2]],
     n_nodes=[15, 15],
-)
-cheb.build()
+).build()
 
 # Evaluate function value
-value = cheb.vectorized_eval([0.5, 1.0], [0, 0])
+value = cheb.eval([0.5, 1.0])
 
 # Analytical first derivative w.r.t. x[0]
-dfdx = cheb.vectorized_eval([0.5, 1.0], [1, 0])
+dfdx = cheb.eval([0.5, 1.0], [1, 0])
 
 # Price + all derivatives at once (shared weights, ~25% faster)
-results = cheb.vectorized_eval_multi(
+results = cheb.eval_multi(
     [0.5, 1.0],
     [[0, 0], [1, 0], [0, 1], [2, 0]],
 )
@@ -129,12 +125,11 @@ For 5+ dimensional functions where full tensor grids are too expensive, use `Che
 from pychebyshev import ChebyshevTT
 
 tt = ChebyshevTT(
-    my_func, num_dimensions=5,
+    my_func,
     domain=[[-1, 1]] * 5,
     n_nodes=[11] * 5,
     max_rank=10,
-)
-tt.build()
+).build()
 val = tt.eval([0.5] * 5)
 
 # Batch evaluation (much faster per point)
@@ -153,14 +148,13 @@ For functions that decompose additively, use `ChebyshevSlider`:
 from pychebyshev import ChebyshevSlider
 
 slider = ChebyshevSlider(
-    my_func, num_dimensions=10,
+    my_func,
     domain=[[-1, 1]] * 10,
     n_nodes=[11] * 10,
     partition=[[0, 1], [2, 3], [4, 5], [6, 7], [8, 9]],
     pivot_point=[0.0] * 10,
-)
-slider.build()
-val = slider.eval([0.5] * 10, [0] * 10)
+).build()
+val = slider.eval([0.5] * 10)
 ```
 
 See the [documentation](https://0xc000005.github.io/PyChebyshev/) for full API reference and usage guides.
@@ -184,7 +178,7 @@ PyChebyshev uses **Chebyshev tensor interpolation** to pre-compute fast approxim
 
 **Barycentric interpolation** (`ChebyshevApproximation`): The barycentric formula separates *node positions* from *function values* — weights $w_i = 1/\prod_{j \neq i}(x_i - x_j)$ depend only on nodes and can be fully pre-computed. Each query then needs only tensor contractions, and **analytical derivatives** come from spectral differentiation matrices, with no finite differences.
 
-**Tensor Train decomposition** (`ChebyshevTT`): TT-Cross builds a chain of small 3D cores by sampling selected grid points. The [seeded 5D Black–Scholes example](docs/user-guide/tensor-train.md) uses 18,777 evaluations out of 161,051 grid points. Counts depend on the function, seed and build settings.
+**Tensor Train decomposition** (`ChebyshevTT`): TT-Cross builds a chain of small 3D cores by sampling selected grid points. The [seeded 5D Black–Scholes example](docs/user-guide/tensor-train.md) uses 11,030 evaluations out of 161,051 grid points. Counts depend on the function, seed and build settings.
 
 **BLAS vectorization**: All evaluation paths route tensor contractions through optimized BLAS routines (`numpy.dot`, `numpy.einsum`), achieving ~150x speedup over scalar loops.
 

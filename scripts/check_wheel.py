@@ -5,7 +5,7 @@ from pychebyshev import ChebyshevApproximation
 
 if __name__ == "__main__":
     model = ChebyshevApproximation(lambda x: x[0], [[-1, 1]], [3])
-    model.build(verbose=False)
+    model.build()
     if not abs(model.eval([0.25], derivative_order=[0]) - 0.25) < 1e-12:
         raise SystemExit("Installed wheel failed the linear interpolation check")
     print("Verified pychebyshev", version("pychebyshev"))

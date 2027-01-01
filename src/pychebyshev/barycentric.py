@@ -1893,7 +1893,8 @@ class ChebyshevApproximation(_Interpolant):
             integrates over the full domain of each dimension.  A single
             tuple ``(lo, hi)`` applies to a single *dims* entry.  A list
             of tuples/``None`` provides per-dimension bounds with
-            positional correspondence to *dims*.
+            positional correspondence to *dims*, or to every dimension
+            without *dims*.
 
         Returns
         -------

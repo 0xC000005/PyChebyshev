@@ -28,10 +28,9 @@ cheb = ChebyshevApproximation(
     function=lambda pt: pt[0] + pt[1],
     domain=[(-1.0, 1.0), (-1.0, 1.0)],
     n_nodes=[3, 3],
-)
-cheb.build()
+).build()
 cheb.save("test.pcb", format='binary')
-print("Python eval:", cheb.eval([0.3, 0.4], [0, 0]))
+print("Python eval:", cheb.eval([0.3, 0.4]))
 ```
 
 Then read it from C:

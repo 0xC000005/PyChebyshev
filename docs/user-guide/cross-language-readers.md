@@ -128,11 +128,10 @@ Save the model in the binary format. The default is pickle, which the readers re
 ```python
 from pychebyshev import ChebyshevApproximation
 
-def f(x, _):
+def f(x):
     return x[0] * x[1]
 
-cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [10, 10])
-cheb.build()
+cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [10, 10]).build()
 cheb.save("model.pcb", format="binary")
 ```
 

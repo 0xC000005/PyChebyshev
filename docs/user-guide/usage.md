@@ -15,27 +15,29 @@ from pychebyshev import ChebyshevApproximation
 def normal_cdf(x):
     return 0.5 * math.erfc(-x / math.sqrt(2))
 
-def black_scholes_call(x, _):
+def black_scholes_call(x):
     S, K, T, sigma, r = x
     d1 = (math.log(S / K) + (r + 0.5 * sigma**2) * T) / (sigma * math.sqrt(T))
     d2 = d1 - sigma * math.sqrt(T)
     return S * normal_cdf(d1) - K * math.exp(-r * T) * normal_cdf(d2)
 
 cheb = ChebyshevApproximation(
-    black_scholes_call, 5,
+    black_scholes_call,
     domain=[[80, 120], [90, 110], [0.25, 1.0], [0.15, 0.35], [0.01, 0.08]],
     n_nodes=[11, 11, 11, 11, 11],
-)
-cheb.build()
-result = cheb.vectorized_eval([100, 100, 1.0, 0.25, 0.05], [0, 0, 0, 0, 0])
+).build()
+result = cheb.eval([100, 100, 1.0, 0.25, 0.05])
 ```
 
 ## Evaluation Methods
 
-| Method | Speed | Use when |
-|--------|-------|----------|
-| `vectorized_eval()` or `eval()` | Fastest | **Default choice**. The two are the same |
-| `vectorized_eval_multi()` | Fastest for several outputs | Price and Greeks at the same point |
+| Method | Use it for |
+|--------|------------|
+| `eval(point)` | The value, or one derivative, at one point |
+| `eval_batch(points)` | The value, or one derivative, at many points |
+| `eval_multi(point, orders)` | Several derivatives at one point, such as a price and its Greeks |
+
+All four classes have these methods, with the same arguments.
 
 Every evaluation method, on all four classes, raises `ValueError` if a point lies outside the
 domain, is not finite or has the wrong number of coordinates. There is no tolerance at the edges.
@@ -45,35 +47,19 @@ set it in the constructor. Models from `auto_knots()`, `with_auto_order()` or a 
 
 Simultaneous evaluations of a built fit are safe: each call uses its own temporary arrays.
 
-### `vectorized_eval()` — Recommended
+### `eval()`
 
-Uses one BLAS matrix-vector product per dimension:
-
-```python
-price = cheb.vectorized_eval([100, 100, 1.0, 0.25, 0.05], [0, 0, 0, 0, 0])
-```
-
-### `vectorized_eval_multi()` — Best for multiple derivatives
-
-Pre-computes normalized barycentric weights once, reuses across all derivative orders:
+Without a derivative order, the result is the value. An order has one entry per dimension:
 
 ```python
-results = cheb.vectorized_eval_multi(
-    [100, 100, 1.0, 0.25, 0.05],
-    [
-        [0, 0, 0, 0, 0],  # price
-        [1, 0, 0, 0, 0],  # delta (dV/dS)
-        [2, 0, 0, 0, 0],  # gamma (d²V/dS²)
-        [0, 0, 0, 1, 0],  # vega  (dV/dσ)
-        [0, 0, 0, 0, 1],  # rho   (dV/dr)
-    ],
-)
-price, delta, gamma, vega, rho = results
+point = [100, 100, 1.0, 0.25, 0.05]
+price = cheb.eval(point)
+delta = cheb.eval(point, [1, 0, 0, 0, 0])
 ```
 
-## Batch Evaluation
+### `eval_batch()`
 
-For evaluating at many points:
+Takes one row per point. A model with one input also accepts a flat array:
 
 ```python
 import numpy as np
@@ -83,21 +69,38 @@ points = np.array([
     [110, 100, 1.0, 0.25, 0.05],
     [90, 100, 1.0, 0.25, 0.05],
 ])
-prices = cheb.vectorized_eval_batch(points, [0, 0, 0, 0, 0])
+prices = cheb.eval_batch(points)
+deltas = cheb.eval_batch(points, [1, 0, 0, 0, 0])
+```
+
+For a single point, `eval()` is faster.
+
+### `eval_multi()`
+
+Shares the work that the derivatives have in common:
+
+```python
+price, delta, gamma, vega, rho = cheb.eval_multi(point, [
+    [0, 0, 0, 0, 0],  # price
+    [1, 0, 0, 0, 0],  # delta (dV/dS)
+    [2, 0, 0, 0, 0],  # gamma (d²V/dS²)
+    [0, 0, 0, 1, 0],  # vega  (dV/dσ)
+    [0, 0, 0, 0, 1],  # rho   (dV/dr)
+])
 ```
 
 ## Function Signature
 
-The function passed to `ChebyshevApproximation` must accept:
-
-- `point` — a list of floats (one per dimension)
-- `data` — arbitrary additional data (use `None` if not needed)
+The function takes one argument, a list with one float per dimension, and returns a number:
 
 ```python
-def my_func(point, data):
+def my_func(point):
     x, y, z = point
     return x**2 + y * z
 ```
+
+If it needs other data, see
+[Passing data to your function](ergonomics.md#passing-data-to-your-function).
 
 ## Next Steps
 

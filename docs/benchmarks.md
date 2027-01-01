@@ -20,7 +20,7 @@ For each output, the table gives the maximum absolute difference divided by the 
 
 ### Timing
 
-One run on an Intel Core i7-12700K with Python 3.13, NumPy 2.3.4 and SciPy 1.16.2. Query times are means across 1,000 points (seed 99). PyChebyshev shares work across derivatives with `vectorized_eval_multi`. The MoCaX wrapper makes six calls per point for the combined query.
+One run on an Intel Core i7-12700K with Python 3.13, NumPy 2.3.4 and SciPy 1.16.2. Query times are means across 1,000 points (seed 99). PyChebyshev shares work across derivatives with `eval_multi()`. The MoCaX wrapper makes six calls per point for the combined query.
 
 | Method | Build | Price | Price and five Greeks |
 |---|---:|---:|---:|
@@ -33,14 +33,12 @@ These figures came from [`compare_methods_time_accuracy.py`](https://github.com/
 
 The following timings are from a separate run.
 
-Within PyChebyshev, multiple evaluation paths exist:
-
 | Method | Price Only | Price + 5 Greeks | Notes |
 |--------|-----------|------------------|-------|
-| `vectorized_eval()` | 0.065 ms | 0.39 ms | **Recommended** — BLAS GEMV |
-| `vectorized_eval_multi()` | — | 0.29 ms | Shared weights across derivatives |
+| `eval()` | 0.065 ms | 0.39 ms | One call per derivative |
+| `eval_multi()` | — | 0.29 ms | Shared weights across derivatives |
 
-`vectorized_eval()` is the recommended default, and `eval()` is the same thing. Use `vectorized_eval_multi()` when computing multiple derivatives at the same point.
+Use `eval()` for one result and `eval_multi()` for several derivatives at the same point.
 
 ## Tensor Train (TT) vs MoCaX Extend
 

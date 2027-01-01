@@ -41,10 +41,9 @@ reader, anything else to the pickle reader.
 - **`ChebyshevApproximation`** — full support.
 - **`ChebyshevSpline`** — full support, with one restriction: the spline
   must use **flat** `n_nodes` (a single `int` per dim, shared across pieces).
-  Splines built with nested per-piece `n_nodes` (the `[[n00, n01], …]` form
-  introduced for special points) cannot be saved as `.pcb` because the
-  underlying `ChebyshevSpline.from_values()` factory does not yet support
-  that shape; use pickle for those.
+  Splines with nested per-piece `n_nodes` (the `[[n00, n01], …]` form
+  introduced for special points) cannot be saved as `.pcb`, because the format
+  stores one count per dimension; use pickle for those.
 - **`ChebyshevSlider`**, **`ChebyshevTT`** — pickle only in v0.14.
 
 ## Format specification (v1)
@@ -128,12 +127,10 @@ Python side:
 from pychebyshev import ChebyshevApproximation
 
 cheb = ChebyshevApproximation(
-    function=lambda pt, _: pt[0] + pt[1],
-    num_dimensions=2,
+    function=lambda pt: pt[0] + pt[1],
     domain=[(-1.0, 1.0), (-1.0, 1.0)],
     n_nodes=[3, 3],
-)
-cheb.build()
+).build()
 cheb.save("xy.pcb", format='binary')
 ```
 
@@ -160,7 +157,7 @@ make
 Python prints fewer digits:
 
 ```python
-cheb.eval([0.3, 0.4], [0, 0])  # 0.7
+cheb.eval([0.3, 0.4])  # 0.7
 ```
 
 Both strings stand for the same `float64` here. At other points the two
@@ -172,13 +169,11 @@ can differ in the last digits, because they round in a different order.
 from pychebyshev import ChebyshevSpline
 
 s = ChebyshevSpline(
-    function=lambda pt, _: abs(pt[0]),
-    num_dimensions=1,
+    function=lambda pt: abs(pt[0]),
     domain=[(-1.0, 1.0)],
     n_nodes=[3],
     knots=[[0.0]],
-)
-s.build()
+).build()
 s.save("abs.pcb", format='binary')
 ```
 
@@ -228,7 +223,6 @@ These fields are dropped on `format='binary'`:
 | `_cached_error_estimate` | recomputed lazily |
 | `build_time`, `n_evaluations`, `method` | not preserved (use pickle for full fidelity) |
 | `max_derivative_order` | resets to default `2` on load — re-set manually after `load()` if you need higher orders |
-| `additional_data` | binary save raises `NotImplementedError` if non-`None`; pass `format='pickle'` instead |
 | `descriptor` | silently dropped on binary save; restored as `""` on load — pickle preserves |
 | Derivative-id registry | not stored; reset to empty on binary load — pickle preserves |
 

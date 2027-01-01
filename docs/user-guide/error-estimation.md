@@ -19,11 +19,10 @@ This is useful for:
 from pychebyshev import ChebyshevApproximation
 import math
 
-def f(x, _):
+def f(x):
     return math.sin(x[0]) * math.cos(x[1])
 
-cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [15, 15])
-cheb.build(verbose=False)
+cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [15, 15]).build()
 print(f"Error estimate: {cheb.error_estimate():.2e}")
 ```
 
@@ -157,18 +156,16 @@ the error estimates from each individual slide:
 import math
 from pychebyshev import ChebyshevSlider
 
-def f(x, _):
+def f(x):
     return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
 
 slider = ChebyshevSlider(
     function=f,
-    num_dimensions=3,
     domain=[[-1, 1], [-1, 1], [-1, 1]],
     n_nodes=[11, 11, 11],
     partition=[[0], [1], [2]],
     pivot_point=[0.0, 0.0, 0.0],
-)
-slider.build()
+).build()
 print(f"Slider error estimate: {slider.error_estimate():.2e}")
 ```
 
@@ -196,8 +193,7 @@ full tensor.
 ```python
 from pychebyshev import ChebyshevTT
 
-tt = ChebyshevTT(my_func, 5, domain, [11]*5, max_rank=10)
-tt.build()
+tt = ChebyshevTT(my_func, domain, [11]*5, max_rank=10).build()
 print(f"TT error estimate: {tt.error_estimate():.2e}")
 ```
 
@@ -226,14 +222,13 @@ import math
 import numpy as np
 from pychebyshev import ChebyshevApproximation
 
-def f(x, _):
+def f(x):
     return math.exp(x[0])
 
 for n in [5, 8, 10, 12]:
-    cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [n])
-    cheb.build(verbose=False)
+    cheb = ChebyshevApproximation(f, [[-1, 1]], [n]).build()
     points = np.linspace(-1, 1, 1001)[:, None]
-    error = np.max(np.abs(cheb.vectorized_eval_batch(points, [0]) - np.exp(points[:, 0])))
+    error = np.max(np.abs(cheb.eval_batch(points) - np.exp(points[:, 0])))
     print(f"n={n:2d}: estimate {cheb.error_estimate():.1e}, true error {error:.1e}")
 ```
 

@@ -32,20 +32,20 @@ def main():
     fixtures_dir.mkdir(parents=True, exist_ok=True)
 
     cheb = ChebyshevApproximation(f_2d, [[-1, 1], [-1, 1]], [4, 4])
-    cheb.build(verbose=False)
+    cheb.build()
     cheb.save(str(fixtures_dir / "approx_2d_simple.pcb"), format="binary")
 
     # Different node counts and domains show when a reader swaps the axes.
     axes = ChebyshevApproximation(f_axes, [[0, 1], [2, 4]], [2, 5])
-    axes.build(verbose=False)
+    axes.build()
     axes.save(str(fixtures_dir / "approx_2d_axes.pcb"), format="binary")
 
     cheb_5d = ChebyshevApproximation(f_5d_bs, [[-1, 1]] * 5, [6] * 5)
-    cheb_5d.build(verbose=False)
+    cheb_5d.build()
     cheb_5d.save(str(fixtures_dir / "approx_5d_bs.pcb"), format="binary")
 
     spl = ChebyshevSpline(f_kink, [[-1, 1]], knots=[[0.0]], n_nodes=[8])
-    spl.build(verbose=False)
+    spl.build()
     spl.save(str(fixtures_dir / "spline_1d_kink.pcb"), format="binary")
 
     print("Generated fixtures:")
