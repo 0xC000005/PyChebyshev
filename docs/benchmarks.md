@@ -27,11 +27,7 @@ One run on an Intel Core i7-12700K with Python 3.13, NumPy 2.3.4 and SciPy 1.16.
 | PyChebyshev | 0.381 s | 0.0766 ms | 0.4642 ms |
 | MoCaX Standard | 1.065 s | 0.4898 ms | 2.9443 ms |
 
-Run from the repository root with the locked dependencies. The comparison requires a local MoCaX installation. Without it the script reports only PyChebyshev.
-
-```bash
-OPENBLAS_NUM_THREADS=1 N_SAMPLES=200 uv run --locked python compare_methods_time_accuracy.py
-```
+These figures came from [`compare_methods_time_accuracy.py`](https://github.com/0xC000005/PyChebyshev/blob/606015b/compare_methods_time_accuracy.py), which is no longer in the repository. To rerun it, check out commit `606015b`.
 
 ### Earlier evaluation method comparison
 
@@ -48,7 +44,8 @@ Within PyChebyshev, multiple evaluation paths exist:
 
 ## Tensor Train (TT) vs MoCaX Extend
 
-The PyChebyshev column comes from `compare_tensor_train.py` on Python 3.13
+The PyChebyshev column comes from [`compare_tensor_train.py`](https://github.com/0xC000005/PyChebyshev/blob/606015b/compare_tensor_train.py)
+at commit `606015b`, run on Python 3.13
 with 11 nodes per dimension, rank cap 15, cross seed 42 and dividend yield
 0.02. The [quick start](user-guide/tensor-train.md#quick-start) uses zero
 dividends and a looser tolerance, so its evaluation count differs. The MoCaX column records
@@ -85,6 +82,3 @@ differ, so these figures do not establish a speedup at equal cost.
 |-------|-----------------------|-----------------|
 | Delta | 0.0010% | 0.379% |
 | Gamma | 0.0058% | 1.604% |
-
-To reproduce: `uv run --with tqdm --with blackscholes python compare_tensor_train.py`
-(requires MoCaX C++ library; PyChebyshev results are shown regardless).

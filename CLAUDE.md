@@ -24,10 +24,6 @@ uv build
 # Build and preview docs locally
 uv run mkdocs serve          # http://127.0.0.1:8000
 uv run mkdocs build --strict # Verify docs build
-
-
-# Run benchmark scripts (not part of library)
-uv run python compare_methods_time_accuracy.py
 ```
 
 ## Architecture
@@ -87,24 +83,6 @@ The installable package. Public classes: `ChebyshevApproximation`, `ChebyshevSpl
   Perf: vectorized `_optimize_1d` and `vectorized_eval_batch` derivative
   hoist. Adds `ChebyshevTT.sobol_indices()` parity (native TT contraction).
 
-### Benchmark Scripts (project root)
-
-Not part of the library. Compare Chebyshev barycentric against alternative methods:
-
-- `chebyshev_baseline.py` — NumPy polynomial coefficient approach
-- `fdm_baseline.py` — Finite difference PDE solver
-- `mocax_baseline.py`, `mocax_tt.py`, `mocax_sliding.py` — MoCaX C++ library tests (require `mocaxextend_lib/`)
-- `compare_methods_time_accuracy.py` — Fair time/accuracy comparison across all methods
-- `compare_tensor_train.py` — PyChebyshev TT vs MoCaX TT comparison (requires `mocaxextend_lib/`)
-- `compare_tensor_train_als.py` — PyChebyshev TT ALS + algebra (ALS build, `run_completion`, `inner_product`, `orth_left`/`orth_right`) vs MoCaX TT comparison (requires `mocaxextend_lib/`)
-- `compare_spline.py` — PyChebyshev ChebyshevSpline vs MoCaX spine comparison (requires `mocaxextend_lib/`)
-- `compare_algebra.py` — PyChebyshev Chebyshev algebra vs MoCaX comparison (requires `mocaxextend_lib/`)
-- `compare_extrude_slice.py` — PyChebyshev extrusion/slicing vs MoCaX comparison (requires `mocaxextend_lib/`)
-- `compare_from_values.py` — PyChebyshev nodes()/from_values() vs MoCaX Extend comparison (requires `mocaxextend_lib/`)
-- `compare_special_points.py` — PyChebyshev special_points vs MoCaX MocaxSpecialPoints + MocaxNs comparison (requires `mocax_lib/`)
-- `compare_v016_polish.py` — PyChebyshev v0.16 polish surface vs MoCaX 4.3.1 cosmetic API (requires `mocaxpy`; gracefully skips MoCaX side if not installed)
-- `compare_v018_tt_parity.py` — PyChebyshev v0.18 TT surface (extrude/slice/algebra/from_values/to_dense) vs MoCaX 4.3.1
-
 ### Tests (`tests/`)
 
 - `conftest.py` — Shared fixtures (`cheb_sin_3d`, `cheb_bs_3d`, `cheb_bs_5d`, `tt_sin_3d`, `tt_bs_5d`, `spline_abs_1d`, `spline_bs_2d`, `algebra_cheb_f`, `algebra_cheb_g`, `algebra_spline_f`, `algebra_spline_g`, `algebra_slider_f`, `algebra_slider_g`, plus extrude/slice fixtures) and analytical Black-Scholes functions (reimplemented via `scipy.stats.norm` to avoid external deps). Helper functions are imported as `from conftest import ...` (pytest auto-import, NOT `from tests.conftest`).
@@ -162,7 +140,7 @@ MkDocs + Material theme, deployed to GitHub Pages. KaTeX for math rendering, mkd
 ## Key Technical Constraints
 
 - **Python >=3.11**: Uses `from __future__ import annotations` for modern type hints.
-- **Core deps are only numpy and scipy**: pytest, matplotlib, blackscholes etc. belong in dev/optional groups only.
+- **Core deps are only numpy and scipy**: pytest, matplotlib etc. belong in dev/optional groups only.
 - **README images must use absolute GitHub URLs**: PyPI renders README but can't serve local files. Use `https://raw.githubusercontent.com/0xC000005/PyChebyshev/main/...` for all `<img src>`.
 - **Version in one place**: `src/pychebyshev/_version.py`; `pyproject.toml` reads it at build time.
 

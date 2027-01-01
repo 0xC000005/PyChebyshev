@@ -63,7 +63,6 @@ ignore = ["PYI034", "TRY004"]
 
 [dependency-groups]
 dev = [
-    "blackscholes>=0.2.0",
     "matplotlib>=3.10",
     "mkdocs-material>=9.7.1",
     "mkdocstrings[python]>=1.0.3",

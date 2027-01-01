@@ -1,9 +1,8 @@
 # Roadmap
 
-PyChebyshev is on a path to **MoCaX Intelligence 4.3.1 feature parity** at **v1.0.0**.
-
-Each release ships a coherent set of features, comprehensive tests, and full
-documentation. Target: production-stable v1.0.0.
+Version 1.0 means a small, stable API: the same method names on every class and no
+breaking changes without a major version. Matching the names or features of MoCaX
+was an earlier goal and no longer is. Older entries below still mention it.
 
 | Status | Meaning |
 |---|---|
@@ -200,15 +199,10 @@ PyChebyshev-unique.
   `ChebyshevTT` (1-D-at-a-time + Brent's method bracket where no closed
   form exists)
 
-## v1.0.0 — Parity Announcement :material-clock-outline:
+## v1.0.0 — Stable API :material-clock-outline:
 
-Feature-complete against MoCaX Intelligence 4.3.1, plus the beyond-MoCaX
-extensions from v0.16–v0.21. No new code — this release is:
-
-- Status bump `Beta` → `Production/Stable`
-- API stability commitment going forward
-- Summary CHANGELOG entry covering the parity arc + extensions
-- Refreshed README with the final performance comparison
+No new features. The release marks the API as stable and changes the package status
+from Beta to Production/Stable.
 
 ---
 
@@ -218,8 +212,6 @@ Every release on this roadmap follows the same template:
 
 - **Python correctness tests** in `tests/test_<feature>.py` — runs in CI on
   Python 3.11–3.15
-- **MoCaX value-match benchmark**, where MoCaX has an equivalent, in
-  `compare_<feature>.py` at the repo root — local-only, not in CI (MoCaX libraries are proprietary and gitignored)
 - **User guide page** at `docs/user-guide/<feature>.md` — motivation,
   mathematical justification with citations, API reference, usage examples
 - **CHANGELOG.md** entry under a new version heading
@@ -233,11 +225,9 @@ CHANGELOG entry capture everything users need at release time.
 
 ## Non-goals
 
-- **Not a drop-in MoCaX API replacement.** APIs are PyChebyshev-idiomatic;
-  capabilities are equivalent.
+- **Not matching MoCaX.** A name or option is added because it is useful here.
 - **Not pursuing** GPU acceleration, multi-threading, AAD, or log/reciprocal
-  domain transforms — none are offered by MoCaX either, per the MoCaX 4.3.1
-  manuals.
+  domain transforms.
 - **Not replacing pickle serialization** — `.pcb` is additive, pickle stays
   the Python-to-Python default.
 
@@ -245,9 +235,7 @@ CHANGELOG entry capture everything users need at release time.
 
 ## Post-v1.0.0
 
-Open to community-driven additions. The roadmap above covers documented MoCaX
-capabilities. Post-parity priorities will be user-driven — file an issue if
-there's a feature you need.
+New features will follow what users need. File an issue if something is missing.
 
 Planned for v0.21 but not built:
 

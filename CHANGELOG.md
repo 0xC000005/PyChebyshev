@@ -98,6 +98,8 @@ Faster:
 ### Removed
 
 - `pychebyshev.barycentric.barycentric_derivative_analytical()`. Use `eval()`.
+- The MoCaX comparison and baseline scripts at the repository root. They remain in the
+  Git history at commit `606015b`. Matching MoCaX is no longer a goal.
 - `ChebyshevTT.build(method='als')` and `ChebyshevTT.run_completion()`. Both needed the full
   grid. Use `method='svd'`, which is much faster there and about as accurate, or rebuild with a
   larger `max_rank`.

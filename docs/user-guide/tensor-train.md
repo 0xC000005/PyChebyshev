@@ -457,21 +457,6 @@ use a dividend yield of 0.02. This changes the function and the samples
 selected by TT-Cross. The seeded benchmark used 17,567 evaluations, while
 the zero-dividend quick start used 18,777.
 
-### Reproducing the comparison
-
-The comparison script `compare_tensor_train.py` in the repository root runs
-all the benchmarks above. It requires the MoCaX C++ library (not publicly
-available); PyChebyshev results are shown regardless.
-
-```bash
-# Run the comparison (MoCaX portion is skipped if unavailable)
-uv run --with tqdm --with blackscholes python compare_tensor_train.py
-```
-
-If you have MoCaX installed, ensure the `mocaxextend_lib/` directory with
-`shared_libs/` (containing `libtensorvals.so` and `libhommat.so`) is in the
-repository root.
-
 !!! note "MoCaX results are nondeterministic"
     MoCaX uses a random subgrid for its ALS optimization, so its accuracy
     varies between runs. The benchmark page identifies the historical MoCaX run.
