@@ -38,8 +38,7 @@ Sliding does **not** work well when:
 !!! tip "Alternative: Tensor Train"
     For general (non-separable) high-dimensional functions, consider
     [`ChebyshevTT`](tensor-train.md) instead. TT-Cross captures cross-variable
-    coupling that the sliding decomposition misses, at the cost of using finite
-    differences for derivatives instead of analytical spectral differentiation.
+    coupling that the sliding decomposition misses. Its derivatives are also analytical.
 
 !!! tip "Choosing the partition"
     Group variables that have strong non-linear interactions together. For example, if \(f = x_1^3 x_2^2 + x_3\), group \((x_1, x_2)\) in one slide and \(x_3\) in another.
@@ -134,7 +133,14 @@ This is mathematically correct for the sliding approximation, but may differ fro
 
 ### Accuracy degrades far from pivot
 
-The sliding approximation is most accurate near the pivot point. As the evaluation point moves away from the pivot in multiple dimensions simultaneously, cross-coupling errors accumulate. For strongly coupled functions like Black-Scholes, errors of 20--50% at domain boundaries have been observed in numerical experiments (see `compare_methods_time_accuracy.py` in the repository).
+The sliding approximation is most accurate near the pivot point. As the evaluation point moves away from the pivot in multiple dimensions simultaneously, cross-coupling errors accumulate.
+
+For example, take a Black-Scholes call on \(S \in [80, 120]\), \(K \in [90, 110]\), \(T \in [0.25, 1]\), \(\sigma \in [0.15, 0.35]\) and \(r \in [0.01, 0.08]\), with 11 nodes per dimension, one dimension per group and the pivot at \((100, 100, 0.6, 0.25, 0.045)\). Far from the pivot the slider can return a negative price:
+
+| \((S, K, T, \sigma, r)\) | Exact | Slider |
+|---|---|---|
+| \((80, 110, 0.25, 0.15, 0.01)\) | 0.00002 | -10.18 |
+| \((90, 105, 0.4, 0.2, 0.02)\) | 0.751 | -2.209 |
 
 ## References
 
