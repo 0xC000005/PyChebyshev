@@ -1,5 +1,6 @@
 """Reference projections and adaptive sampling contracts."""
 
+import math
 import warnings
 
 import numpy as np
@@ -85,6 +86,34 @@ def test_selected_axis_reuses_its_own_samples(weight):
     assert fit.n_nodes == [6, 6]
     assert fit.eval([1, -1], [0, 0]) == pytest.approx(1 + weight, abs=1e-9)
     assert fit.n_evaluations == 9 + 36 + 72 + 144 + 1
+
+
+def t24(x):
+    return math.cos(24 * math.acos(min(1, max(-1, x))))
+
+
+@pytest.mark.parametrize(
+    "f,dim",
+    [
+        # T24 equals 1 at every root of T3 and T6, so both grids see a constant.
+        (lambda x: t24(x[0]), 1),
+        (lambda x: t24(x[0]) * t24(x[1]), 2),
+        # Zero on both grids and at the first irregular probe.
+        (lambda x: (x[0] + 0.357998918959666) * (t24(x[0]) - 1), 1),
+    ],
+)
+def test_aliased_modes_are_not_accepted(f, dim):
+    fit = ChebyshevApproximation(
+        lambda p, _: f([(a - 4) / 2 for a in p]),
+        dim,
+        [[2, 6]] * dim,
+        error_threshold=1e-6,
+        max_n=48,
+    )
+    fit.build(verbose=False)
+    for x in (-0.9, 0.1, 0.55):
+        expected = f([x] * dim)
+        assert fit.eval([4 + 2 * x] * dim, [0] * dim) == pytest.approx(expected, abs=1e-5)
 
 
 def test_mixed_probe_refines_smaller_grid_first():
