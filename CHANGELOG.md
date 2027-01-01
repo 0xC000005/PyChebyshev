@@ -82,7 +82,8 @@ Results that change:
 Faster:
 
 - `vectorized_eval_batch()` and `ChebyshevSpline.eval_batch()` evaluate points together. They are
-  about 20 times faster with up to three inputs, and 3 times faster on an 11⁵ grid.
+  about 20 times faster with up to three inputs, and 3 times faster on an 11⁵ grid. A batch of
+  one point is slower than before, so use `eval()` for single points.
 - `ChebyshevApproximation.eval()` is now the same as `vectorized_eval()`. It is much faster and
   supports orders above 2. `ChebyshevTT.eval_multi()` supports them too.
 - Dense `sobol_indices()` is 20 to 50 times faster on grids of more than 100,000 points.
