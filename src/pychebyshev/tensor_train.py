@@ -1593,7 +1593,7 @@ class ChebyshevTT(_Interpolant):
         Returns
         -------
         ChebyshevTT
-            TT over ``(num_dimensions - len(params))`` dims.
+            TT over the other dimensions.
 
         Raises
         ------

@@ -471,7 +471,7 @@ class _Interpolant:
         if "num_dimensions" in state:  # Now a property, so only older versions store it.
             raise ValueError(
                 f"This model was pickled by pychebyshev {saved_version or '(unknown version)'}, "
-                f"and {__version__} cannot read it. Build it again. Or load it with the old "
+                "which stored other fields. Build it again. Or load it with the old "
                 "version and, if it is a dense model or a spline, save it with "
                 "format='binary'. Those files still load."
             )
