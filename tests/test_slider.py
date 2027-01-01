@@ -33,8 +33,7 @@ class TestAdditivelySeparable:
     @pytest.fixture
     def slider_sin_3d(self):
         slider = ChebyshevSlider(
-            sin_sum_3d, 3,
-            [[-1, 1], [-1, 1], [1, 3]],
+            sin_sum_3d, [[-1, 1], [-1, 1], [1, 3]],
             [12, 10, 10],
             partition=[[0], [1], [2]],
             pivot_point=[0.0, 0.0, 2.0],
@@ -82,8 +81,7 @@ class TestPartiallyCoupled:
     @pytest.fixture
     def slider_coupled(self):
         slider = ChebyshevSlider(
-            coupled_2d_plus_1d, 3,
-            [[-2, 2], [-2, 2], [-2, 2]],
+            coupled_2d_plus_1d, [[-2, 2], [-2, 2], [-2, 2]],
             [12, 12, 8],
             partition=[[0, 1], [2]],
             pivot_point=[0.0, 0.0, 0.0],
@@ -125,8 +123,7 @@ class TestHighDimensional:
     @pytest.fixture
     def slider_5d(self):
         slider = ChebyshevSlider(
-            polynomial_5d, 5,
-            [[-1, 1]] * 5,
+            polynomial_5d, [[-1, 1]] * 5,
             [6] * 5,
             partition=[[0], [1], [2], [3], [4]],
             pivot_point=[0.0] * 5,
@@ -174,8 +171,7 @@ class TestCrossGroupDerivatives:
     @pytest.fixture
     def slider_3d(self):
         slider = ChebyshevSlider(
-            sin_sum_3d, 3,
-            [[-1, 1], [-1, 1], [1, 3]],
+            sin_sum_3d, [[-1, 1], [-1, 1], [1, 3]],
             [10, 10, 10],
             partition=[[0], [1], [2]],
             pivot_point=[0.0, 0.0, 2.0],
@@ -202,8 +198,7 @@ class TestMultiDimSlideDerivative:
     @pytest.fixture
     def slider_grouped(self):
         slider = ChebyshevSlider(
-            coupled_2d_plus_1d, 3,
-            [[-2, 2], [-2, 2], [-2, 2]],
+            coupled_2d_plus_1d, [[-2, 2], [-2, 2], [-2, 2]],
             [12, 12, 8],
             partition=[[0, 1], [2]],
             pivot_point=[0.0, 0.0, 0.0],
@@ -229,8 +224,7 @@ class TestValidation:
     def test_invalid_partition_missing_dim(self):
         with pytest.raises(ValueError, match="Partition must cover"):
             ChebyshevSlider(
-                sin_sum_3d, 3,
-                [[-1, 1]] * 3,
+                sin_sum_3d, [[-1, 1]] * 3,
                 [5] * 3,
                 partition=[[0], [1]],  # missing dim 2
                 pivot_point=[0.0] * 3,
@@ -239,8 +233,7 @@ class TestValidation:
     def test_invalid_partition_duplicate_dim(self):
         with pytest.raises(ValueError, match="Partition must cover"):
             ChebyshevSlider(
-                sin_sum_3d, 3,
-                [[-1, 1]] * 3,
+                sin_sum_3d, [[-1, 1]] * 3,
                 [5] * 3,
                 partition=[[0, 1], [1, 2]],  # dim 1 appears twice
                 pivot_point=[0.0] * 3,
@@ -248,8 +241,7 @@ class TestValidation:
 
     def test_eval_before_build(self):
         slider = ChebyshevSlider(
-            sin_sum_3d, 3,
-            [[-1, 1]] * 3,
+            sin_sum_3d, [[-1, 1]] * 3,
             [5] * 3,
             partition=[[0], [1], [2]],
             pivot_point=[0.0] * 3,
@@ -273,8 +265,7 @@ class TestBlackScholesSliding:
             return _bs_call_price(S=x[0], K=K, T=x[1], r=r, sigma=x[2], q=q)
 
         slider = ChebyshevSlider(
-            bs, 3,
-            [[50, 150], [0.1, 2.0], [0.1, 0.5]],
+            bs, [[50, 150], [0.1, 2.0], [0.1, 0.5]],
             [15, 12, 10],
             partition=[[0], [1], [2]],
             pivot_point=[100.0, 1.0, 0.3],
@@ -321,8 +312,7 @@ class TestSliderSerialization:
     @pytest.fixture
     def slider_sin_3d(self):
         slider = ChebyshevSlider(
-            sin_sum_3d, 3,
-            [[-1, 1], [-1, 1], [1, 3]],
+            sin_sum_3d, [[-1, 1], [-1, 1], [1, 3]],
             [12, 10, 10],
             partition=[[0], [1], [2]],
             pivot_point=[0.0, 0.0, 2.0],
@@ -373,8 +363,7 @@ class TestSliderSerialization:
 
     def test_save_before_build_raises(self, tmp_path):
         slider = ChebyshevSlider(
-            sin_sum_3d, 3,
-            [[-1, 1]] * 3,
+            sin_sum_3d, [[-1, 1]] * 3,
             [5] * 3,
             partition=[[0], [1], [2]],
             pivot_point=[0.0] * 3,
@@ -400,8 +389,7 @@ class TestSliderRepr:
     @pytest.fixture
     def slider_built(self):
         slider = ChebyshevSlider(
-            sin_sum_3d, 3,
-            [[-1, 1], [-1, 1], [1, 3]],
+            sin_sum_3d, [[-1, 1], [-1, 1], [1, 3]],
             [12, 10, 10],
             partition=[[0], [1], [2]],
             pivot_point=[0.0, 0.0, 2.0],
@@ -411,8 +399,7 @@ class TestSliderRepr:
 
     def test_repr_unbuilt(self):
         slider = ChebyshevSlider(
-            sin_sum_3d, 3,
-            [[-1, 1]] * 3,
+            sin_sum_3d, [[-1, 1]] * 3,
             [11, 11, 11],
             partition=[[0], [1], [2]],
             pivot_point=[0.0] * 3,
@@ -430,8 +417,7 @@ class TestSliderRepr:
 
     def test_str_unbuilt(self):
         slider = ChebyshevSlider(
-            sin_sum_3d, 3,
-            [[-1, 1], [-1, 1], [1, 3]],
+            sin_sum_3d, [[-1, 1], [-1, 1], [1, 3]],
             [11, 11, 11],
             partition=[[0], [1], [2]],
             pivot_point=[0.0, 0.0, 2.0],
@@ -461,8 +447,7 @@ class TestSliderErrorEstimation:
     def test_slider_error_estimate_separable(self):
         """Separable sin sum with partition [[0],[1],[2]] should have tiny error."""
         slider = ChebyshevSlider(
-            sin_sum_3d, 3,
-            [[-1, 1], [-1, 1], [-1, 1]],
+            sin_sum_3d, [[-1, 1], [-1, 1], [-1, 1]],
             [12, 12, 12],
             partition=[[0], [1], [2]],
             pivot_point=[0.0, 0.0, 0.0],
@@ -475,8 +460,7 @@ class TestSliderErrorEstimation:
     def test_slider_error_estimate_coupled(self):
         """Coupled polynomial with appropriate partition should have small error."""
         slider = ChebyshevSlider(
-            coupled_2d_plus_1d, 3,
-            [[-1, 1], [-1, 1], [-1, 1]],
+            coupled_2d_plus_1d, [[-1, 1], [-1, 1], [-1, 1]],
             [12, 12, 6],
             partition=[[0, 1], [2]],
             pivot_point=[0.0, 0.0, 0.0],
@@ -489,8 +473,7 @@ class TestSliderErrorEstimation:
     def test_slider_error_estimate_equals_slide_sum(self):
         """Slider error_estimate() should equal sum of individual slide estimates."""
         slider = ChebyshevSlider(
-            sin_sum_3d, 3,
-            [[-1, 1], [-1, 1], [-1, 1]],
+            sin_sum_3d, [[-1, 1], [-1, 1], [-1, 1]],
             [12, 12, 12],
             partition=[[0], [1], [2]],
             pivot_point=[0.0, 0.0, 0.0],
@@ -503,8 +486,7 @@ class TestSliderErrorEstimation:
     def test_slider_error_estimate_not_built(self):
         """error_estimate() should raise RuntimeError if not built."""
         slider = ChebyshevSlider(
-            sin_sum_3d, 3,
-            [[-1, 1]] * 3,
+            sin_sum_3d, [[-1, 1]] * 3,
             [5] * 3,
             partition=[[0], [1], [2]],
             pivot_point=[0.0] * 3,
@@ -522,8 +504,7 @@ class TestCoverageGaps:
     def test_verbose_build(self, capsys):
         """Build with verbose=True should print progress messages."""
         slider = ChebyshevSlider(
-            sin_sum_3d, 3,
-            [[-1, 1]] * 3,
+            sin_sum_3d, [[-1, 1]] * 3,
             [5] * 3,
             partition=[[0], [1], [2]],
             pivot_point=[0.0] * 3,
@@ -549,8 +530,7 @@ class TestCoverageGaps:
         import warnings
 
         slider = ChebyshevSlider(
-            sin_sum_3d, 3,
-            [[-1, 1]] * 3,
+            sin_sum_3d, [[-1, 1]] * 3,
             [5] * 3,
             partition=[[0], [1], [2]],
             pivot_point=[0.0] * 3,
@@ -573,8 +553,7 @@ class TestCoverageGaps:
             return sum(x)
 
         slider = ChebyshevSlider(
-            f, 8,
-            [[-1, 1]] * 8,
+            f, [[-1, 1]] * 8,
             [3] * 8,
             partition=[[0], [1], [2], [3], [4], [5], [6], [7]],
             pivot_point=[0.0] * 8,

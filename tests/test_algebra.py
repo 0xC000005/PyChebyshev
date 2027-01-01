@@ -284,7 +284,7 @@ class TestSplineArithmetic:
     def test_different_knots_raises(self, algebra_spline_f):
         """Splines with different knots cannot be combined."""
         def h(x): return x[0] ** 2
-        s2 = ChebyshevSpline(h, 1, [[-1, 1]], [15], [[0.5]])
+        s2 = ChebyshevSpline(h, [[-1, 1]], [15], [[0.5]])
         s2.build(verbose=False)
         with pytest.raises(ValueError, match="[Kk]not"):
             _ = algebra_spline_f + s2
@@ -388,7 +388,7 @@ class TestSliderArithmetic:
 
     def test_different_partition_raises(self, algebra_slider_f):
         def h(x): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
-        s2 = ChebyshevSlider(h, 3, [[-1, 1]] * 3, [8] * 3,
+        s2 = ChebyshevSlider(h, [[-1, 1]] * 3, [8] * 3,
                              [[0, 1], [2]], [0, 0, 0])
         s2.build(verbose=False)
         with pytest.raises(ValueError, match="[Pp]artition"):
@@ -396,7 +396,7 @@ class TestSliderArithmetic:
 
     def test_different_pivot_raises(self, algebra_slider_f):
         def h(x): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
-        s2 = ChebyshevSlider(h, 3, [[-1, 1]] * 3, [8] * 3,
+        s2 = ChebyshevSlider(h, [[-1, 1]] * 3, [8] * 3,
                              [[0], [1], [2]], [0.5, 0, 0])
         s2.build(verbose=False)
         with pytest.raises(ValueError, match="[Pp]ivot"):
@@ -537,16 +537,16 @@ class TestCompatibility:
 
     def test_different_n_nodes_raises(self):
         def f(x): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
-        b = ChebyshevApproximation(f, 1, [[-1, 1]], [15])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11])
+        b = ChebyshevApproximation(f, [[-1, 1]], [15])
         a.build(verbose=False); b.build(verbose=False)
         with pytest.raises(ValueError, match="[Nn]ode"):
             _ = a + b
 
     def test_different_domain_raises(self):
         def f(x): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
-        b = ChebyshevApproximation(f, 1, [[-2, 2]], [11])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11])
+        b = ChebyshevApproximation(f, [[-2, 2]], [11])
         a.build(verbose=False); b.build(verbose=False)
         with pytest.raises(ValueError, match="[Dd]omain"):
             _ = a + b
@@ -554,49 +554,49 @@ class TestCompatibility:
     def test_different_dimensions_raises(self):
         def f1(x): return math.sin(x[0])
         def f2(x): return math.sin(x[0]) + math.sin(x[1])
-        a = ChebyshevApproximation(f1, 1, [[-1, 1]], [11])
-        b = ChebyshevApproximation(f2, 2, [[-1, 1], [-1, 1]], [11, 11])
+        a = ChebyshevApproximation(f1, [[-1, 1]], [11])
+        b = ChebyshevApproximation(f2, [[-1, 1], [-1, 1]], [11, 11])
         a.build(verbose=False); b.build(verbose=False)
         with pytest.raises(ValueError, match="[Dd]imension"):
             _ = a + b
 
     def test_different_max_derivative_order_raises(self):
         def f(x): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11], max_derivative_order=2)
-        b = ChebyshevApproximation(f, 1, [[-1, 1]], [11], max_derivative_order=3)
+        a = ChebyshevApproximation(f, [[-1, 1]], [11], max_derivative_order=2)
+        b = ChebyshevApproximation(f, [[-1, 1]], [11], max_derivative_order=3)
         a.build(verbose=False); b.build(verbose=False)
         with pytest.raises(ValueError, match="max_derivative_order"):
             _ = a + b
 
     def test_unbuilt_left_raises(self):
         def f(x): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
-        b = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11])
+        b = ChebyshevApproximation(f, [[-1, 1]], [11])
         b.build(verbose=False)
         with pytest.raises(RuntimeError, match="not built"):
             _ = a + b
 
     def test_unbuilt_right_raises(self):
         def f(x): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
-        b = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11])
+        b = ChebyshevApproximation(f, [[-1, 1]], [11])
         a.build(verbose=False)
         with pytest.raises(RuntimeError, match="not built"):
             _ = a + b
 
     def test_unbuilt_spline_raises(self):
         def f(x): return abs(x[0])
-        a = ChebyshevSpline(f, 1, [[-1, 1]], [15], knots=[[0.0]])
-        b = ChebyshevSpline(f, 1, [[-1, 1]], [15], knots=[[0.0]])
+        a = ChebyshevSpline(f, [[-1, 1]], [15], knots=[[0.0]])
+        b = ChebyshevSpline(f, [[-1, 1]], [15], knots=[[0.0]])
         b.build(verbose=False)
         with pytest.raises(RuntimeError, match="not built"):
             _ = a + b
 
     def test_unbuilt_slider_raises(self):
         def f(x): return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
-        a = ChebyshevSlider(f, 3, [[-1, 1]] * 3, [8] * 3,
+        a = ChebyshevSlider(f, [[-1, 1]] * 3, [8] * 3,
                             [[0], [1], [2]], [0, 0, 0])
-        b = ChebyshevSlider(f, 3, [[-1, 1]] * 3, [8] * 3,
+        b = ChebyshevSlider(f, [[-1, 1]] * 3, [8] * 3,
                             [[0], [1], [2]], [0, 0, 0])
         b.build(verbose=False)
         with pytest.raises(RuntimeError, match="not built"):
@@ -604,16 +604,16 @@ class TestCompatibility:
 
     def test_mul_non_scalar_returns_not_implemented(self):
         def f(x): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11])
         a.build(verbose=False)
         with pytest.raises(TypeError):
             _ = a * "hello"
 
     def test_add_cross_type_raises(self):
         def f(x): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11])
         a.build(verbose=False)
-        s = ChebyshevSpline(f, 1, [[-1, 1]], [11], knots=[[0.0]])
+        s = ChebyshevSpline(f, [[-1, 1]], [11], knots=[[0.0]])
         s.build(verbose=False)
         with pytest.raises(TypeError):
             _ = a + s
@@ -621,8 +621,8 @@ class TestCompatibility:
     def test_mul_two_chebs_raises(self):
         """cheb * cheb is not supported (not element-wise)."""
         def f(x): return math.sin(x[0])
-        a = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
-        b = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        a = ChebyshevApproximation(f, [[-1, 1]], [11])
+        b = ChebyshevApproximation(f, [[-1, 1]], [11])
         a.build(verbose=False); b.build(verbose=False)
         with pytest.raises(TypeError):
             _ = a * b
@@ -641,9 +641,9 @@ class TestPortfolioUseCase:
         domain = [[0.0, 1.0], [0.0, 1.0]]
         ns = [20, 12]
 
-        c = ChebyshevApproximation(call_like, 2, domain, ns)
-        p = ChebyshevApproximation(put_like, 2, domain, ns)
-        s = ChebyshevApproximation(straddle, 2, domain, ns)
+        c = ChebyshevApproximation(call_like, domain, ns)
+        p = ChebyshevApproximation(put_like, domain, ns)
+        s = ChebyshevApproximation(straddle, domain, ns)
         c.build(verbose=False); p.build(verbose=False); s.build(verbose=False)
         return c, p, s
 
@@ -707,8 +707,8 @@ class TestMixedDomainSyntax:
         """ChebyshevApproximation: tuple domain + list domain combine OK."""
         def f(x): return x[0]
         def g(x): return -x[0]
-        cheb_tuple = ChebyshevApproximation(f, 1, [(-1, 1)], [5])
-        cheb_list = ChebyshevApproximation(g, 1, [[-1, 1]], [5])
+        cheb_tuple = ChebyshevApproximation(f, [(-1, 1)], [5])
+        cheb_list = ChebyshevApproximation(g, [[-1, 1]], [5])
         cheb_tuple.build(verbose=False)
         cheb_list.build(verbose=False)
         h = cheb_tuple + cheb_list
@@ -720,11 +720,11 @@ class TestMixedDomainSyntax:
         def f(x): return x[0]
         def g(x): return -x[0]
         s_f = ChebyshevSlider(
-            f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5],
+            f, domain=[(-1, 1)], n_nodes=[5],
             partition=[[0]], pivot_point=[0.0],
         )
         s_g = ChebyshevSlider(
-            g, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5],
+            g, domain=[(-1, 1)], n_nodes=[5],
             partition=[[0]], pivot_point=[0.0],
         )
         s_f.build(verbose=False)
@@ -738,8 +738,8 @@ class TestMixedDomainSyntax:
     def test_n_nodes_int_vs_list_difference_still_fails(self):
         """Sanity: legitimate n_nodes mismatch still raises."""
         def f(x): return x[0]
-        cheb_5 = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
-        cheb_7 = ChebyshevApproximation(f, 1, [[-1, 1]], [7])
+        cheb_5 = ChebyshevApproximation(f, [[-1, 1]], [5])
+        cheb_7 = ChebyshevApproximation(f, [[-1, 1]], [7])
         cheb_5.build(verbose=False)
         cheb_7.build(verbose=False)
         with pytest.raises(ValueError, match="[Nn]ode"):

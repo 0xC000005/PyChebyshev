@@ -28,12 +28,13 @@ from pychebyshev.barycentric import (
     ChebyshevApproximation,
     _check_orders,
     _check_point,
+    _Interpolant,
     _own_grid,
     _validate_length,
 )
 
 
-class ChebyshevSlider:
+class ChebyshevSlider(_Interpolant):
     """Chebyshev Sliding approximation for high-dimensional functions.
 
     Decomposes f(x_1, ..., x_n) into a sum of low-dimensional Chebyshev
@@ -54,8 +55,6 @@ class ChebyshevSlider:
     function : callable
         Function to approximate. Signature: ``f(point) -> float``
         where ``point`` is a list of floats.
-    num_dimensions : int
-        Total number of input dimensions.
     domain : list of (float, float)
         Bounds [lo, hi] for each dimension.
     n_nodes : list of int
@@ -75,7 +74,7 @@ class ChebyshevSlider:
     >>> def f(x):
     ...     return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
     >>> slider = ChebyshevSlider(
-    ...     f, 3, [[-1,1], [-1,1], [-1,1]], [11,11,11],
+    ...     f, [[-1,1], [-1,1], [-1,1]], [11,11,11],
     ...     partition=[[0], [1], [2]],
     ...     pivot_point=[0.0, 0.0, 0.0],
     ... )
@@ -87,16 +86,16 @@ class ChebyshevSlider:
     def __init__(
         self,
         function: Callable,
-        num_dimensions: int,
         domain: DomainLike,
         n_nodes: NodesLike,
         partition: Sequence[Sequence[int]],
         pivot_point: PointLike,
+        *,
         max_derivative_order: int = 2,
     ):
         self.function = function
-        self.num_dimensions = num_dimensions
-        self.domain, self.n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        self.domain, self.n_nodes = _own_grid(domain, n_nodes)
+        num_dimensions = len(self.domain)
         self.partition = partition = [list(group) for group in partition]
         self.pivot_point = list(pivot_point)
         _validate_length("pivot_point", self.pivot_point, num_dimensions)
@@ -155,7 +154,6 @@ class ChebyshevSlider:
         for slide_idx, group in enumerate(
             _maybe_progress(self.partition, desc="Building slides", verbose=verbose)
         ):
-            slide_dim = len(group)
             slide_domain = [self.domain[d] for d in group]
             slide_n_nodes = [self.n_nodes[d] for d in group]
 
@@ -172,7 +170,6 @@ class ChebyshevSlider:
 
             slide = ChebyshevApproximation(
                 make_slide_func(group, pivot),
-                slide_dim,
                 slide_domain,
                 slide_n_nodes,
                 max_derivative_order=self.max_derivative_order,
@@ -582,7 +579,6 @@ class ChebyshevSlider:
         """Create a new slider sharing grid metadata from *source* with new *slides* and *pivot_value*."""
         obj = object.__new__(cls)
         obj.function = None
-        obj.num_dimensions = source.num_dimensions
         obj.domain = [list(bounds) for bounds in source.domain]
         obj.n_nodes = list(source.n_nodes)
         obj.max_derivative_order = source.max_derivative_order
@@ -661,7 +657,8 @@ class ChebyshevSlider:
                         group[i] += 1
 
             new_slide = ChebyshevApproximation.from_values(
-                np.full(n, self.pivot_value), 1, [[lo, hi]], [n], self.max_derivative_order
+                np.full(n, self.pivot_value), [[lo, hi]],
+                max_derivative_order=self.max_derivative_order,
             )
 
             # Add new group and slide
@@ -673,8 +670,6 @@ class ChebyshevSlider:
             n_nodes.insert(dim_idx, n)
             pivot_point.insert(dim_idx, 0.5 * (lo + hi))
 
-        new_ndim = self.num_dimensions + len(sorted_params)
-
         # Rebuild _dim_to_slide
         dim_to_slide = {}
         for slide_idx, group in enumerate(partition):
@@ -683,7 +678,6 @@ class ChebyshevSlider:
 
         obj = object.__new__(ChebyshevSlider)
         obj.function = None
-        obj.num_dimensions = new_ndim
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj.max_derivative_order = self.max_derivative_order
@@ -807,8 +801,6 @@ class ChebyshevSlider:
             del n_nodes[dim_idx]
             del pivot_point[dim_idx]
 
-        new_ndim = self.num_dimensions - len(sorted_params)
-
         # Rebuild _dim_to_slide
         dim_to_slide = {}
         for si, group in enumerate(partition):
@@ -817,7 +809,6 @@ class ChebyshevSlider:
 
         obj = object.__new__(ChebyshevSlider)
         obj.function = None
-        obj.num_dimensions = new_ndim
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj.max_derivative_order = self.max_derivative_order
@@ -1039,7 +1030,6 @@ class ChebyshevSlider:
         # ------------------------------------------------------------------
         # Reconstruct slider metadata for surviving dims.
         # ------------------------------------------------------------------
-        new_ndim = len(survive)
         new_domain = [list(self.domain[d]) for d in survive]
         new_n_nodes = [self.n_nodes[d] for d in survive]
         new_pivot_point = [self.pivot_point[d] for d in survive]
@@ -1076,7 +1066,6 @@ class ChebyshevSlider:
 
         obj = object.__new__(ChebyshevSlider)
         obj.function = None
-        obj.num_dimensions = new_ndim
         obj.domain = new_domain
         obj.n_nodes = new_n_nodes
         obj.max_derivative_order = self.max_derivative_order
@@ -1123,12 +1112,7 @@ class ChebyshevSlider:
         values = np.array([
             float(sliced_1d.eval([float(x)], derivative_order=[0])) for x in cheb_nodes
         ])
-        return ChebyshevApproximation.from_values(
-            values,
-            num_dimensions=1,
-            domain=[(float(a), float(b))],
-            n_nodes=[int(n)],
-        )
+        return ChebyshevApproximation.from_values(values, [(float(a), float(b))])
 
     def roots(self, dim=None, fixed=None):
         """Find the roots of the slider along a specified dimension.

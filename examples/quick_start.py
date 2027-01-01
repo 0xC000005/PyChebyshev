@@ -13,7 +13,6 @@ def f(x):
 # Build interpolant
 cheb = ChebyshevApproximation(
     f,
-    num_dimensions=2,
     domain=[[-3, 3], [0, 2]],
     n_nodes=[15, 15],
 )

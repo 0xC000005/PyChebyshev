@@ -38,7 +38,9 @@ from pychebyshev.barycentric import (
     _check_orders,
     _check_point,
     _check_points,
+    _Interpolant,
     _own_grid,
+    _own_values,
     _tail_start,
 )
 
@@ -846,7 +848,7 @@ def _coeff_core_to_value_core(coeff_core: np.ndarray) -> np.ndarray:
 # ChebyshevTT class
 # ======================================================================
 
-class ChebyshevTT:
+class ChebyshevTT(_Interpolant):
     """Chebyshev interpolation in Tensor Train format.
 
     For functions of 5+ dimensions where full tensor interpolation
@@ -858,8 +860,6 @@ class ChebyshevTT:
     function : callable
         Function to approximate. Signature: ``f(point) -> float``
         where ``point`` is a list of floats.
-    num_dimensions : int
-        Number of input dimensions.
     domain : list of (float, float)
         Bounds [(lo, hi), ...] for each dimension.
     n_nodes : list of int
@@ -877,7 +877,7 @@ class ChebyshevTT:
     >>> import math
     >>> def f(x):
     ...     return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
-    >>> tt = ChebyshevTT(f, 3, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11])
+    >>> tt = ChebyshevTT(f, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11])
     >>> tt.build(verbose=False, seed=0)
     >>> round(float(tt.eval([0.5, 0.3, 0.1])), 4)
     0.8748
@@ -888,18 +888,16 @@ class ChebyshevTT:
     def __init__(
         self,
         function: Callable,
-        num_dimensions: int,
         domain: DomainLike,
         n_nodes: NodesLike,
+        *,
         max_rank: int = 10,
         tolerance: float = 1e-6,
         max_sweeps: int = 10,
-        *,
         max_derivative_order: int = 2,
     ):
         self.function = function
-        self.num_dimensions = num_dimensions
-        self.domain, self.n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        self.domain, self.n_nodes = _own_grid(domain, n_nodes)
         self.max_rank = max_rank
         self.tolerance = tolerance
         self.max_sweeps = max_sweeps
@@ -915,7 +913,7 @@ class ChebyshevTT:
         self.method: str | None = None
         # Dimension order: _dim_order[k] = original dim index stored at TT position k.
         # Identity by default; set by with_auto_order() for permuted builds.
-        self._dim_order: list[int] = list(range(num_dimensions))
+        self._dim_order: list[int] = list(range(self.num_dimensions))
 
     def build(
         self,
@@ -1377,7 +1375,6 @@ class ChebyshevTT:
 
         result_tt = self.__class__.__new__(self.__class__)
         result_tt.function = None
-        result_tt.num_dimensions = len(kept_dims)
         result_tt.domain = new_domain
         result_tt.n_nodes = new_n_nodes
         result_tt._coeff_cores = new_coeff_cores
@@ -1419,13 +1416,7 @@ class ChebyshevTT:
         )
 
         values = np.asarray(sliced_1d.to_dense(), dtype=float).reshape(-1)
-        a, b = sliced_1d.domain[0]
-        return ChebyshevApproximation.from_values(
-            values,
-            num_dimensions=1,
-            domain=[(float(a), float(b))],
-            n_nodes=[int(sliced_1d.n_nodes[0])],
-        )
+        return ChebyshevApproximation.from_values(values, sliced_1d.domain)
 
     def _user_frame_domain(self) -> list:
         """Return ``self.domain`` reordered into user-frame indexing.
@@ -1688,7 +1679,6 @@ class ChebyshevTT:
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.num_dimensions = len(new_n_nodes)
         obj.domain = new_domain
         obj.n_nodes = new_n_nodes
         obj.max_rank = self.max_rank
@@ -1798,7 +1788,6 @@ class ChebyshevTT:
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.num_dimensions = len(new_n_nodes)
         obj.domain = new_domain
         obj.n_nodes = new_n_nodes
         obj.max_rank = self.max_rank
@@ -2223,7 +2212,6 @@ class ChebyshevTT:
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.num_dimensions = d
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj.max_rank = max(self.max_rank, eff_max_rank)
@@ -2343,7 +2331,7 @@ class ChebyshevTT:
         """
         self._check_dense_size(self.num_dimensions)
         nodes = self.nodes(
-            self.num_dimensions, self._user_frame_domain(), self._user_point(self.n_nodes)
+            self._user_frame_domain(), self._user_point(self.n_nodes)
         )["nodes_per_dim"]
         grids = np.meshgrid(*nodes, indexing="ij")
         return np.stack([g.ravel() for g in grids], axis=-1)
@@ -2418,10 +2406,9 @@ class ChebyshevTT:
     @classmethod
     def from_values(
         cls,
-        tensor_values: ArrayLike,
-        num_dimensions: int,
+        values: ArrayLike,
         domain: DomainLike,
-        n_nodes: NodesLike,
+        *,
         max_rank: int | None = None,
         tolerance: float = 1e-6,
         max_derivative_order: int = 2,
@@ -2434,14 +2421,12 @@ class ChebyshevTT:
 
         Parameters
         ----------
-        tensor_values : array-like
-            Shape ``tuple(n_nodes)``. Values at the Chebyshev grid returned
-            by ``nodes()``.
-        num_dimensions : int
+        values : array_like
+            Values at the Chebyshev grid returned by ``nodes()``, with one
+            axis per dimension. The shape gives the node counts.
         domain : list[tuple[float, float]] | Domain
-        n_nodes : list[int] | Ns
         max_rank : int or None
-            Maximum TT rank.  ``None`` uses ``max(n_nodes)``, but at least 10.
+            Maximum TT rank.  ``None`` uses the largest node count, but at least 10.
         tolerance : float
             TT-SVD singular-value truncation tolerance.
         max_derivative_order : int
@@ -2457,33 +2442,20 @@ class ChebyshevTT:
         Raises
         ------
         ValueError
-            If ``tensor_values`` has the wrong shape or contains non-finite
-            values.
+            If ``values`` does not have one axis per dimension, or contains
+            non-finite values.
 
         Warns
         -----
         RuntimeWarning
             If ``max_rank`` is too small for ``tolerance``.
         """
-        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
-
-        arr = np.asarray(tensor_values, dtype=np.float64)
-        expected_shape = tuple(n_nodes)
-        if arr.shape != expected_shape:
-            raise ValueError(
-                f"tensor_values shape {arr.shape} does not match expected "
-                f"{expected_shape}"
-            )
-        if not np.isfinite(arr).all():
-            raise ValueError(
-                "tensor_values contains NaN or Inf — all values must be finite"
-            )
-
+        values, domain, n_nodes = _own_values(values, domain)
         if max_rank is None:
             max_rank = max(10, *n_nodes)
 
         # TT-SVD on the value-space tensor
-        value_cores, capped = _tt_svd_from_tensor(arr, max_rank=max_rank, tol=tolerance)
+        value_cores, capped = _tt_svd_from_tensor(values, max_rank=max_rank, tol=tolerance)
         if capped:
             warnings.warn(_cap_warning(max_rank, tolerance), RuntimeWarning, stacklevel=2)
         # Convert each value-core to coefficient-core (DCT-II)
@@ -2492,7 +2464,6 @@ class ChebyshevTT:
         # Factory bypass — skip __init__ / build()
         obj = cls.__new__(cls)
         obj.function = None
-        obj.num_dimensions = num_dimensions
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj.max_rank = max_rank
@@ -2506,14 +2477,13 @@ class ChebyshevTT:
         obj._build_time = 0.0
         obj._total_build_evals = 0
         obj._cached_error_estimate = None
-        obj._dim_order = list(range(num_dimensions))
+        obj._dim_order = list(range(len(domain)))
         return obj
 
     @classmethod
     def with_auto_order(
         cls,
         function: Callable,
-        num_dimensions: int,
         domain: DomainLike,
         n_nodes: NodesLike,
         *,
@@ -2541,8 +2511,6 @@ class ChebyshevTT:
         function : callable
             Function ``f(point) -> float`` in the *original* dimension
             order (i.e., ``point[0]`` is the first user dimension, etc.).
-        num_dimensions : int
-            Number of input dimensions.
         domain : list of (float, float)
             Bounds for each dimension in the original order.
         n_nodes : list of int
@@ -2569,11 +2537,11 @@ class ChebyshevTT:
         the given order misses ``tolerance``, there is also one with at most four nodes
         per dimension and a higher rank limit.
         """
-        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        domain, n_nodes = _own_grid(domain, n_nodes)
 
         def build(order, counts=n_nodes, rank=max_rank):
             tt = cls(
-                function, num_dimensions,
+                function,
                 [domain[d] for d in order], [counts[d] for d in order],
                 max_rank=rank, tolerance=tolerance, max_sweeps=max_sweeps,
             )
@@ -2586,9 +2554,9 @@ class ChebyshevTT:
                 return 0, sum(tt.tt_ranks)
             return 1, _residual(tt.cross_diagnostics)
 
-        given = list(range(num_dimensions))
+        given = list(range(len(domain)))
         best = build(given)
-        if n_trials > 0 and num_dimensions > 2:
+        if n_trials > 0 and len(domain) > 2:
             model, warning = best
             if warning:
                 # Its ranks are not reliable, so search a coarser model with more room.
@@ -2602,13 +2570,12 @@ class ChebyshevTT:
         return tt
 
     @staticmethod
-    def nodes(num_dimensions: int, domain: DomainLike, n_nodes: NodesLike) -> dict:
+    def nodes(domain: DomainLike, n_nodes: NodesLike) -> dict:
         """Return the Chebyshev grid for the given configuration without
         evaluating any function.
 
         Parameters
         ----------
-        num_dimensions : int
         domain : list[tuple[float, float]] | Domain
         n_nodes : list[int] | Ns
 
@@ -2620,10 +2587,9 @@ class ChebyshevTT:
         """
         from pychebyshev._extrude_slice import _make_nodes_for_dim
 
-        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        domain, n_nodes = _own_grid(domain, n_nodes)
         nodes_per_dim = [
-            _make_nodes_for_dim(domain[d][0], domain[d][1], n_nodes[d])
-            for d in range(num_dimensions)
+            _make_nodes_for_dim(lo, hi, n) for (lo, hi), n in zip(domain, n_nodes, strict=True)
         ]
         return {"nodes_per_dim": nodes_per_dim}
 
@@ -2805,7 +2771,6 @@ class ChebyshevTT:
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.num_dimensions = self.num_dimensions
         obj.domain = list(self.domain)
         obj.n_nodes = list(self.n_nodes)
         obj.max_rank = target_rank
@@ -2830,7 +2795,6 @@ class ChebyshevTT:
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.num_dimensions = self.num_dimensions
         obj.domain = list(self.domain)
         obj.n_nodes = list(self.n_nodes)
         obj.max_rank = self.max_rank
@@ -2867,7 +2831,6 @@ class ChebyshevTT:
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
-        obj.num_dimensions = self.num_dimensions
         obj.domain = list(self.domain)
         obj.n_nodes = list(self.n_nodes)
         obj.max_rank = self.max_rank

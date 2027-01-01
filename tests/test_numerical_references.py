@@ -20,7 +20,7 @@ def test_bounds_follow_the_dimension_permutation(kind):
         ChebyshevSpline: {"knots": [[0.3], [0.4]]},
         ChebyshevSlider: {"partition": [[0], [1]], "pivot_point": [0.5, 0.5]},
     }
-    model = kind(lambda x: x[0], 2, [[0, 1]] * 2, [5, 5], **options.get(kind, {}))
+    model = kind(lambda x: x[0], [[0, 1]] * 2, [5, 5], **options.get(kind, {}))
     model.build(verbose=False, **({"method": "svd"} if kind is ChebyshevTT else {}))
     # Integral of x over [0,1] x [0,1/2] = (1/2)(1/2).
     for dims, bounds in [([0, 1], [(0, 1), (0, 0.5)]), ([1, 0], [(0, 0.5), (0, 1)])]:
@@ -30,7 +30,7 @@ def test_bounds_follow_the_dimension_permutation(kind):
 @pytest.mark.parametrize("offset", [0.0, 1e8])
 def test_symmetric_product_has_only_interaction_energy(offset):
     s = ChebyshevSpline(
-        lambda x: offset + x[0] * x[1], 2, [[-1, 1]] * 2, [5, 5], [[0], [0]]
+        lambda x: offset + x[0] * x[1], [[-1, 1]] * 2, [5, 5], [[0], [0]]
     )
     s.build(verbose=False)
     result = s.sobol_indices()
@@ -42,7 +42,7 @@ def test_symmetric_product_has_only_interaction_energy(offset):
 
 def test_piecewise_step_has_between_piece_variance():
     # P(X > 0.5) = 1/4. Every individual piece has zero variance.
-    s = ChebyshevSpline(lambda x: float(x[0] > 0.5), 1, [[-1, 1]], [4], [[0.5]])
+    s = ChebyshevSpline(lambda x: float(x[0] > 0.5), [[-1, 1]], [4], [[0.5]])
     s.build(verbose=False)
     result = s.sobol_indices()
     assert result["variance"] == pytest.approx(3 / 16)
@@ -55,7 +55,7 @@ def test_piecewise_step_has_between_piece_variance():
 def test_weak_input_keeps_its_total_sensitivity(weight, knots, variance):
     # Var(Y) = 1/8 on [0, 1]. With a knot at 1/2 it is 1/32 within and 1/16 between the halves.
     s = ChebyshevSpline(
-        lambda x: math.sin(x[0]) + weight * x[1], 2, [[0, 1]] * 2, [8, 8], [[], knots]
+        lambda x: math.sin(x[0]) + weight * x[1], [[0, 1]] * 2, [8, 8], [[], knots]
     )
     s.build(verbose=False)
     result = s.sobol_indices()
@@ -66,7 +66,7 @@ def test_weak_input_keeps_its_total_sensitivity(weight, knots, variance):
 
 def test_cross_build_survives_unfolding_larger_than_int64():
     # 8^21 columns on the first bond. All unfoldings are rank one.
-    tt = ChebyshevTT(lambda x: 1 + x[0], 22, [[-1, 1]] * 22, [8] * 22, max_rank=1)
+    tt = ChebyshevTT(lambda x: 1 + x[0], [[-1, 1]] * 22, [8] * 22, max_rank=1)
     tt.build(verbose=False, seed=42)
     assert tt.eval([0.25] * 22) == pytest.approx(1.25, abs=1e-10)
     assert tt.get_num_evaluation_points() == 8**22
@@ -77,7 +77,6 @@ def test_spline_gate_with_unequal_pieces_and_node_counts():
     # Var(E[f|X])/Var(f) = p²/p, Var(E[f|Y]) = 0.
     s = ChebyshevSpline(
         lambda x: x[0] if x[1] > 0.5 else 0.0,
-        2,
         [[-1, 1]] * 2,
         [[5], [3, 6]],
         [[], [0.5]],
@@ -92,7 +91,7 @@ def test_spline_gate_with_unequal_pieces_and_node_counts():
     "constant", [lambda x: 1e8, lambda x: math.sin(3 * x[0]) ** 2 + math.cos(3 * x[0]) ** 2]
 )
 def test_constant_spline_has_zero_variance(constant):
-    s = ChebyshevSpline(constant, 1, [[-1, 1]], [12], [[0.25]])
+    s = ChebyshevSpline(constant, [[-1, 1]], [12], [[0.25]])
     s.build(verbose=False)
     assert s.sobol_indices() == {
         "variance": 0,
@@ -102,7 +101,7 @@ def test_constant_spline_has_zero_variance(constant):
 
 
 def test_partial_integral_keeps_the_middle_coordinate():
-    tt = ChebyshevTT(lambda x: x[0] + x[1], 3, [[0, 1]] * 3, [4] * 3)
+    tt = ChebyshevTT(lambda x: x[0] + x[1], [[0, 1]] * 3, [4] * 3)
     tt.build(verbose=False, method="svd")
     result = tt.integrate([2, 0], [(0, 0.5), None])
     assert result.eval([0.3]) == pytest.approx((0.5 + 0.3) / 2, abs=1e-12)
@@ -110,7 +109,7 @@ def test_partial_integral_keeps_the_middle_coordinate():
 
 def test_univariate_absolute_value_energy():
     # On both half-intervals |X| has mean 1/2 and variance 1/8.
-    spline = ChebyshevSpline(lambda x: abs(x[0]), 1, [[-1, 1]], [[8, 8]], [[0]])
+    spline = ChebyshevSpline(lambda x: abs(x[0]), [[-1, 1]], [[8, 8]], [[0]])
     spline.build(verbose=False)
     result = spline.sobol_indices()
     assert result["variance"] == pytest.approx(1 / 8)
@@ -120,7 +119,6 @@ def test_univariate_absolute_value_energy():
 def test_issue_24_sparse_build_and_dense_limits(monkeypatch):
     tt = ChebyshevTT(
         lambda x: sum(x),
-        35,
         [[-1, 1]] * 35,
         [7] * 35,
         max_rank=12,
@@ -148,7 +146,7 @@ def test_issue_24_sparse_build_and_dense_limits(monkeypatch):
 
 
 def test_duplicate_axes_with_distinct_domains():
-    a = ChebyshevApproximation(lambda p: sum(p), 2, [[0, 1], [2, 4]], [4, 4])
+    a = ChebyshevApproximation(lambda p: sum(p), [[0, 1], [2, 4]], [4, 4])
     a.build(verbose=False)
     axes = [1, 0, 1]
     bounds = [(2, 3), (0, 0.5)]
@@ -162,7 +160,6 @@ def test_duplicate_axes_with_distinct_domains():
 def test_slider_reports_exact_full_grid_without_materializing_it(capsys):
     slider = ChebyshevSlider(
         lambda x: sum(x),
-        22,
         [[-1, 1]] * 22,
         [8] * 22,
         [[d] for d in range(22)],
@@ -179,7 +176,7 @@ def test_probability_variance_on_rectangular_domain(kind):
     # X=3+2cos(U), Y=1+3cos(V), U,V independent uniform angles on [0, pi].
     # Var(X+2Y) = 4/2 + 36/2, regardless of the rectangle's volume.
     options = {"knots": [[], []]} if kind is ChebyshevSpline else {}
-    model = kind(lambda x: x[0] + 2 * x[1], 2, [[1, 5], [-2, 4]], [6, 6], **options)
+    model = kind(lambda x: x[0] + 2 * x[1], [[1, 5], [-2, 4]], [6, 6], **options)
     model.build(verbose=False, **({"method": "svd"} if kind is ChebyshevTT else {}))
     result = model.sobol_indices()
     assert result["variance"] == pytest.approx(20, abs=1e-10)
@@ -187,7 +184,7 @@ def test_probability_variance_on_rectangular_domain(kind):
 
 
 def test_tt_variance_survives_constant_shift():
-    model = ChebyshevTT(lambda x: 1e8 + x[0], 2, [[-1, 1]] * 2, [6, 6])
+    model = ChebyshevTT(lambda x: 1e8 + x[0], [[-1, 1]] * 2, [6, 6])
     model.build(method="svd", verbose=False)
     result = model.sobol_indices()
     assert result["variance"] == pytest.approx(0.5, abs=1e-6)
@@ -201,7 +198,7 @@ def test_cross_preserves_four_independent_polynomial_modes(seed):
         z = x[0] * x[1]
         return 1 + z + z**2 + z**3
 
-    model = ChebyshevTT(polynomial, 2, [[-1, 1]] * 2, [6, 6], max_rank=4)
+    model = ChebyshevTT(polynomial, [[-1, 1]] * 2, [6, 6], max_rank=4)
     model.build(seed=seed, verbose=False)
     for point in [[0.3, -0.4], [-1, 1], [1, 1]]:
         assert model.eval(point) == pytest.approx(polynomial(point), abs=1e-11)
@@ -209,7 +206,7 @@ def test_cross_preserves_four_independent_polynomial_modes(seed):
 
 @pytest.mark.parametrize("seed", [7, 42, 88])
 def test_cross_recovers_missing_direction_in_additive_tensor(seed):
-    model = ChebyshevTT(lambda x: sum(x), 7, [[-1, 1]] * 7, [3] * 7, max_rank=3)
+    model = ChebyshevTT(lambda x: sum(x), [[-1, 1]] * 7, [3] * 7, max_rank=3)
     model.build(seed=seed, verbose=False)
     point = [0.5, -0.3, 0.1, 0.7, -0.9, 0.2, -0.4]
     assert model.eval(point) == pytest.approx(sum(point), abs=1e-11)
@@ -217,7 +214,7 @@ def test_cross_recovers_missing_direction_in_additive_tensor(seed):
 
 @pytest.mark.parametrize("width", [1e6, 1e-6])
 def test_affine_rescaling_preserves_quadratic_and_slope(width):
-    a = ChebyshevApproximation(lambda x: (x[0] / width)**2, 1, [[0, width]], [64])
+    a = ChebyshevApproximation(lambda x: (x[0] / width)**2, [[0, width]], [64])
     a.build(verbose=False)
     point = [0.3 * width]
     assert a.eval(point, [0]) == pytest.approx(0.09, abs=1e-12)

@@ -28,7 +28,7 @@ def _t2_f_xy_product(x):
 
 class TestSobolIndicesInstance:
     def test_approximation_univariate_linear(self):
-        cheb = ChebyshevApproximation(_t2_f_x, 1, [[-1, 1]], [8])
+        cheb = ChebyshevApproximation(_t2_f_x, [[-1, 1]], [8])
         cheb.build(verbose=False)
         result = cheb.sobol_indices()
         assert result["first_order"][0] == pytest.approx(1.0, abs=1e-6)
@@ -36,14 +36,14 @@ class TestSobolIndicesInstance:
         assert result["variance"] > 0
 
     def test_approximation_2d_additive(self):
-        cheb = ChebyshevApproximation(_t2_f_xy, 2, [[-1, 1], [-1, 1]], [8, 8])
+        cheb = ChebyshevApproximation(_t2_f_xy, [[-1, 1], [-1, 1]], [8, 8])
         cheb.build(verbose=False)
         result = cheb.sobol_indices()
         assert result["first_order"][0] == pytest.approx(0.5, abs=1e-3)
         assert result["first_order"][1] == pytest.approx(0.5, abs=1e-3)
 
     def test_approximation_2d_product(self):
-        cheb = ChebyshevApproximation(_t2_f_xy_product, 2, [[-1, 1], [-1, 1]], [8, 8])
+        cheb = ChebyshevApproximation(_t2_f_xy_product, [[-1, 1], [-1, 1]], [8, 8])
         cheb.build(verbose=False)
         result = cheb.sobol_indices()
         # f(x,y) = x*y → only c[1,1] is nonzero; pure interaction
@@ -51,7 +51,7 @@ class TestSobolIndicesInstance:
         assert result["total_order"][0] == pytest.approx(1.0, abs=1e-3)
 
     def test_returns_dict_with_keys(self):
-        cheb = ChebyshevApproximation(_t2_f_x, 1, [[-1, 1]], [4])
+        cheb = ChebyshevApproximation(_t2_f_x, [[-1, 1]], [4])
         cheb.build(verbose=False)
         result = cheb.sobol_indices()
         assert {"first_order", "total_order", "variance"} <= result.keys()
@@ -59,7 +59,7 @@ class TestSobolIndicesInstance:
     def test_total_order_geq_first_order(self):
         cheb = ChebyshevApproximation(
             lambda x: math.sin(x[0]) + x[0] * x[1] + math.cos(x[1]),
-            2, [[-1, 1], [-1, 1]], [10, 10],
+            [[-1, 1], [-1, 1]], [10, 10],
         )
         cheb.build(verbose=False)
         result = cheb.sobol_indices()
@@ -68,7 +68,7 @@ class TestSobolIndicesInstance:
 
     def test_spline_sobol_returns_dict(self):
         spl = ChebyshevSpline(
-            lambda x: abs(x[0]), 1, [[-1, 1]], knots=[[0.0]], n_nodes=[8],
+            lambda x: abs(x[0]), [[-1, 1]], knots=[[0.0]], n_nodes=[8],
         )
         spl.build(verbose=False)
         result = spl.sobol_indices()
@@ -84,7 +84,7 @@ class TestSobolIndicesInstance:
         def f(x):
             return x[0] + x[1] + x[0] * x[1]
 
-        cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [10, 10])
+        cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [10, 10])
         cheb.build(verbose=False)
         result = cheb.sobol_indices()
         assert result["first_order"][0] == pytest.approx(0.4, abs=1e-3)
@@ -100,7 +100,7 @@ class TestSobolIndicesInstance:
         def f(x):
             return math.sin(x[0]) + math.cos(x[1]) + x[0] * x[1]
 
-        cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [12, 12])
+        cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [12, 12])
         cheb.build(verbose=False)
         result = cheb.sobol_indices()
         # first_order[0] should be ~0.584 under canonical convention;
@@ -125,7 +125,7 @@ def _t3_f_smooth(x):
 class TestAutoKnots:
     def test_recovers_single_kink(self):
         spl = ChebyshevSpline.auto_knots(
-            _t3_f_abs, 1, [[-1, 1]],
+            _t3_f_abs, [[-1, 1]],
             max_knots_per_dim=3,
             n_scan_points=200,
         )
@@ -135,7 +135,7 @@ class TestAutoKnots:
 
     def test_recovers_two_kinks(self):
         spl = ChebyshevSpline.auto_knots(
-            _t3_f_two_kinks, 1, [[-1, 1]],
+            _t3_f_two_kinks, [[-1, 1]],
             max_knots_per_dim=4,
             n_scan_points=300,
         )
@@ -145,7 +145,7 @@ class TestAutoKnots:
 
     def test_smooth_function_few_knots(self):
         spl = ChebyshevSpline.auto_knots(
-            _t3_f_smooth, 1, [[-1, 1]],
+            _t3_f_smooth, [[-1, 1]],
             max_knots_per_dim=3,
             threshold_factor=10.0,
         )
@@ -154,7 +154,7 @@ class TestAutoKnots:
 
     def test_max_knots_per_dim_caps(self):
         spl = ChebyshevSpline.auto_knots(
-            _t3_f_two_kinks, 1, [[-1, 1]],
+            _t3_f_two_kinks, [[-1, 1]],
             max_knots_per_dim=1,
         )
         knots = spl.get_special_points()[0]
@@ -167,7 +167,7 @@ class TestAutoKnots:
             return abs(x[0])
 
         with pytest.raises(ValueError, match="non-finite"):
-            ChebyshevSpline.auto_knots(f, 1, [[-1, 1]], max_knots_per_dim=3)
+            ChebyshevSpline.auto_knots(f, [[-1, 1]], max_knots_per_dim=3)
 
 
 # ============================================================================
@@ -181,7 +181,7 @@ def _t4_f_5d(x):
 class TestAutoDimOrder:
     def test_with_auto_order_returns_tt(self):
         tt = ChebyshevTT.with_auto_order(
-            _t4_f_5d, 5, [[-1, 1]] * 5, [6] * 5,
+            _t4_f_5d, [[-1, 1]] * 5, [6] * 5,
             max_rank=8, n_trials=3,
         )
         assert isinstance(tt, ChebyshevTT)
@@ -190,23 +190,23 @@ class TestAutoDimOrder:
     def test_dim_order_property_default(self):
         def f(x):
             return x[0]
-        tt = ChebyshevTT(f, 1, [[-1, 1]], [4])
+        tt = ChebyshevTT(f, [[-1, 1]], [4])
         tt.build(verbose=False)
         assert tt.dim_order == [0]
 
     def test_dim_order_after_with_auto_order(self):
         tt = ChebyshevTT.with_auto_order(
-            _t4_f_5d, 5, [[-1, 1]] * 5, [6] * 5,
+            _t4_f_5d, [[-1, 1]] * 5, [6] * 5,
             max_rank=8, n_trials=3,
         )
         assert sorted(tt.dim_order) == [0, 1, 2, 3, 4]
 
     def test_eval_accepts_original_order(self):
         tt = ChebyshevTT.with_auto_order(
-            _t4_f_5d, 5, [[-1, 1]] * 5, [6] * 5,
+            _t4_f_5d, [[-1, 1]] * 5, [6] * 5,
             max_rank=8, n_trials=3,
         )
-        ref = ChebyshevTT(_t4_f_5d, 5, [[-1, 1]] * 5, [6] * 5, max_rank=8)
+        ref = ChebyshevTT(_t4_f_5d, [[-1, 1]] * 5, [6] * 5, max_rank=8)
         ref.build(verbose=False)
         x_test = [0.3, -0.4, 0.5, 0.1, -0.2]
         np.testing.assert_allclose(
@@ -215,7 +215,7 @@ class TestAutoDimOrder:
 
     def test_save_load_preserves_dim_order(self, tmp_path):
         tt = ChebyshevTT.with_auto_order(
-            _t4_f_5d, 5, [[-1, 1]] * 5, [6] * 5,
+            _t4_f_5d, [[-1, 1]] * 5, [6] * 5,
             max_rank=8, n_trials=3,
         )
         path = tmp_path / "tt.pkl"
@@ -231,7 +231,7 @@ class TestAutoDimOrder:
 class TestCrossFeatures:
     def test_auto_knot_spline_supports_sobol(self):
         spl = ChebyshevSpline.auto_knots(
-            _t3_f_abs, 1, [[-1, 1]], max_knots_per_dim=3,
+            _t3_f_abs, [[-1, 1]], max_knots_per_dim=3,
         )
         result = spl.sobol_indices()
         assert result["variance"] > 0
@@ -239,7 +239,7 @@ class TestCrossFeatures:
 
     def test_auto_dim_order_tt_supports_integrate(self):
         tt = ChebyshevTT.with_auto_order(
-            _t4_f_5d, 5, [[-1, 1]] * 5, [6] * 5,
+            _t4_f_5d, [[-1, 1]] * 5, [6] * 5,
             max_rank=8, n_trials=2,
         )
         result = tt.integrate()
@@ -253,7 +253,7 @@ class TestCrossFeatures:
             pytest.skip("matplotlib not installed")
 
         spl = ChebyshevSpline.auto_knots(
-            _t3_f_abs, 1, [[-1, 1]], max_knots_per_dim=3,
+            _t3_f_abs, [[-1, 1]], max_knots_per_dim=3,
         )
         ax = spl.plot_1d()
         assert ax is not None
@@ -315,7 +315,7 @@ class TestDimOrderGuards:
             # point arrives in PERMUTED order [orig_dim_1, orig_dim_0]
             return math.sin(point[1]) + math.cos(point[0])
 
-        tt = ChebyshevTT(perm_f, 2, [[-1, 1], [-1, 1]], [6, 6], max_rank=4)
+        tt = ChebyshevTT(perm_f, [[-1, 1], [-1, 1]], [6, 6], max_rank=4)
         tt.build(verbose=False, seed=seed)
         tt._dim_order = [1, 0]  # orig dim 1 stored at TT position 0
         return tt
@@ -326,7 +326,7 @@ class TestDimOrderGuards:
             return x[0] + x[1]
 
         # Standard build always has identity dim_order
-        tt = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [6, 6], max_rank=4)
+        tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [6, 6], max_rank=4)
         tt.build(verbose=False)
         assert tt.dim_order == [0, 1]
         result = tt.eval_multi([0.3, 0.4], [[0, 0]])
@@ -439,7 +439,7 @@ class TestDimOrderGuards:
             return math.sin(x[0]) * math.cos(x[1])
 
         tt = ChebyshevTT.with_auto_order(
-            f, 2, [[-1, 1], [-1, 1]], [10, 10],
+            f, [[-1, 1], [-1, 1]], [10, 10],
             max_rank=4, n_trials=3,
         )
         # Full integration: integral of sin(x)*cos(y) over [-1,1]^2 = 0
@@ -456,7 +456,7 @@ class TestNaNGuards:
         def f(x):
             return float("nan") if x[0] > 0 else x[0]
 
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [6])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [6])
         with pytest.raises(ValueError, match="non-finite"):
             cheb.build(verbose=False)
 
@@ -464,7 +464,7 @@ class TestNaNGuards:
         def f(x):
             return float("inf") if x[0] > 0.9 else x[0]
 
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [10])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [10])
         with pytest.raises(ValueError, match="non-finite"):
             cheb.build(verbose=False)
 
@@ -481,8 +481,8 @@ class TestTTSobolParity:
         def f(x):
             return x[0] + x[1]
 
-        cheb = ChebyshevApproximation(f, 2, [(-1, 1), (-1, 1)], [7, 7])
-        tt = ChebyshevTT(f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[7, 7])
+        cheb = ChebyshevApproximation(f, [(-1, 1), (-1, 1)], [7, 7])
+        tt = ChebyshevTT(f, domain=[(-1, 1), (-1, 1)], n_nodes=[7, 7])
         cheb.build(verbose=False)
         tt.build(verbose=False)
         cheb_idx = cheb.sobol_indices()
@@ -495,8 +495,8 @@ class TestTTSobolParity:
         def f(x):
             return x[0] ** 2 + 0.5 * x[1] ** 2 + 0.25 * x[2] ** 2
 
-        cheb = ChebyshevApproximation(f, 3, [(-1, 1)] * 3, [10, 10, 10])
-        tt = ChebyshevTT(f, num_dimensions=3, domain=[(-1, 1)] * 3, n_nodes=[10, 10, 10])
+        cheb = ChebyshevApproximation(f, [(-1, 1)] * 3, [10, 10, 10])
+        tt = ChebyshevTT(f, domain=[(-1, 1)] * 3, n_nodes=[10, 10, 10])
         cheb.build(verbose=False)
         tt.build(verbose=False)
         cheb_idx = cheb.sobol_indices()
@@ -510,7 +510,7 @@ class TestTTSobolParity:
         def f(x):
             return x[0] + 0.01 * x[1] + 0.01 * x[2]
 
-        tt = ChebyshevTT(f, num_dimensions=3, domain=[(-1, 1)] * 3, n_nodes=[8, 8, 8])
+        tt = ChebyshevTT(f, domain=[(-1, 1)] * 3, n_nodes=[8, 8, 8])
         tt.build(verbose=False)
         tt_reordered = tt.reorder([2, 0, 1])
         idx = tt_reordered.sobol_indices()
@@ -523,7 +523,7 @@ class TestTTSobolParity:
         def f(x):
             return x[0]
 
-        tt = ChebyshevTT(f, num_dimensions=1, domain=[(-1, 1)], n_nodes=[5])
+        tt = ChebyshevTT(f, domain=[(-1, 1)], n_nodes=[5])
         with pytest.raises(RuntimeError, match="build"):
             tt.sobol_indices()
 
@@ -532,10 +532,9 @@ class TestTTSobolParity:
         per-dim domains AND non-identity _dim_order — the configuration that
         v0.21.0 cluster bugs hid behind uniform-domain test coverage."""
         def f(x): return (x[0] - 0.2) ** 2 + 0.5 * (x[1] / 2.0) ** 2 + 0.25 * (x[2] / 3.0) ** 2
-        cheb = ChebyshevApproximation(f, 3, [(-1, 1), (-2, 2), (-3, 3)], [10, 10, 10])
+        cheb = ChebyshevApproximation(f, [(-1, 1), (-2, 2), (-3, 3)], [10, 10, 10])
         tt = ChebyshevTT(
-            f, num_dimensions=3,
-            domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[10, 10, 10],
+            f, domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[10, 10, 10],
         )
         cheb.build(verbose=False)
         tt.build(verbose=False)

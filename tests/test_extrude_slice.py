@@ -125,7 +125,7 @@ class TestApproxExtrude:
     def test_extrude_error_not_built(self):
         """Raises RuntimeError if not built."""
         def f(x): return math.sin(x[0])
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [11])
         with pytest.raises(RuntimeError, match="build"):
             cheb.extrude((1, (0, 1), 5))
 
@@ -171,7 +171,7 @@ class TestApproxSlice:
     def test_slice_3d_to_2d(self):
         """Slice 3D -> 2D by fixing dim 1."""
         def f(x): return math.sin(x[0]) + math.cos(x[1]) + math.sin(x[2])
-        ct3 = ChebyshevApproximation(f, 3, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11])
+        ct3 = ChebyshevApproximation(f, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11])
         ct3.build(verbose=False)
         y_fixed = 0.5
         ct2 = ct3.slice((1, y_fixed))
@@ -211,7 +211,7 @@ class TestApproxSlice:
     def test_slice_multi_dim(self):
         """Slice two dims at once (3D -> 1D)."""
         def f(x): return math.sin(x[0]) + math.cos(x[1]) + math.sin(x[2])
-        ct3 = ChebyshevApproximation(f, 3, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11])
+        ct3 = ChebyshevApproximation(f, [[-1, 1], [-1, 1], [-1, 1]], [11, 11, 11])
         ct3.build(verbose=False)
         y_fixed = 0.3
         z_fixed = -0.5
@@ -246,7 +246,7 @@ class TestApproxSlice:
     def test_slice_error_not_built(self):
         """RuntimeError if not built."""
         def f(x): return math.sin(x[0]) + math.cos(x[1])
-        cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
+        cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11])
         with pytest.raises(RuntimeError, match="build"):
             cheb.slice((1, 0.5))
 
@@ -432,7 +432,7 @@ class TestSliderExtrude:
     def test_slider_extrude_before_existing_dims(self, position):
         slider = ChebyshevSlider(
             lambda x: math.sin(x[0]) + x[1] ** 2,
-            2, [[-1, 1], [-2, 3]], [12, 5], partition=[[0], [1]], pivot_point=[0, 0],
+            [[-1, 1], [-2, 3]], [12, 5], partition=[[0], [1]], pivot_point=[0, 0],
         )
         slider.build(verbose=False)
         point = [0.3, 2]
@@ -468,7 +468,7 @@ class TestSliderSlice:
     def test_slider_slice_multi_dim_group(self):
         """Slice within a multi-dim group."""
         def f(x): return math.sin(x[0]) + math.cos(x[1]) + math.sin(x[2])
-        sl = ChebyshevSlider(f, 3, [[-1, 1], [-1, 1], [-1, 1]], [8, 8, 8],
+        sl = ChebyshevSlider(f, [[-1, 1], [-1, 1], [-1, 1]], [8, 8, 8],
                              [[0, 1], [2]], [0.0, 0.0, 0.0])
         sl.build(verbose=False)
         # Slice dim 0 from the 2-dim group [0,1]
@@ -516,14 +516,12 @@ class TestExtrudeAlgebraUseCase:
             return math.cos(x[0]) + 0.3 * math.sin(x[1])
 
         ct_a = ChebyshevApproximation(
-            trade_a_func, 2,
-            [[-1, 1], [0.01, 0.08]], [11, 11]
+            trade_a_func, [[-1, 1], [0.01, 0.08]], [11, 11]
         )
         ct_a.build(verbose=False)
 
         ct_b = ChebyshevApproximation(
-            trade_b_func, 2,
-            [[-1, 1], [0.15, 0.35]], [11, 11]
+            trade_b_func, [[-1, 1], [0.15, 0.35]], [11, 11]
         )
         ct_b.build(verbose=False)
 
@@ -670,7 +668,7 @@ class TestEdgeCases:
     def test_slider_extrude_multigroup(self):
         """Extrude slider with multi-dim group partition [[0,1],[2]]."""
         def f(x): return math.sin(x[0] + x[1]) + math.cos(x[2])
-        sl = ChebyshevSlider(f, 3, [[-1, 1], [-1, 1], [-1, 1]], [8, 8, 8],
+        sl = ChebyshevSlider(f, [[-1, 1], [-1, 1], [-1, 1]], [8, 8, 8],
                              [[0, 1], [2]], [0.0, 0.0, 0.0])
         sl.build(verbose=False)
         sl4 = sl.extrude((3, (0, 5), 7))

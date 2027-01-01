@@ -285,12 +285,7 @@ def read_approx(f: BinaryIO):
     flat_vals = _read_f64_array(f, count=total)
     tensor_values = flat_vals.reshape(tuple(n_nodes), order="C")
 
-    return ChebyshevApproximation.from_values(
-        tensor_values=tensor_values,
-        num_dimensions=d,
-        domain=domain,
-        n_nodes=n_nodes,
-    )
+    return ChebyshevApproximation.from_values(tensor_values, domain)
 
 
 # --- ChebyshevSpline -----------------------------------------------------
@@ -419,10 +414,4 @@ def read_spline(f: BinaryIO):
         flat = _read_f64_array(f, count=per_piece_floats)
         piece_values.append(flat.reshape(tuple(n_nodes), order="C"))
 
-    return ChebyshevSpline.from_values(
-        piece_values=piece_values,
-        num_dimensions=d,
-        domain=domain,
-        n_nodes=n_nodes,
-        knots=knots,
-    )
+    return ChebyshevSpline.from_values(piece_values, domain, knots)

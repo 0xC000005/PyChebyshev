@@ -9,7 +9,7 @@ from pychebyshev import ChebyshevTT
 
 
 def fit(f, domain, nodes):
-    tt = ChebyshevTT(f, len(domain), domain, nodes, max_rank=6, tolerance=1e-12)
+    tt = ChebyshevTT(f, domain, nodes, max_rank=6, tolerance=1e-12)
     tt.build(verbose=False, method="svd")
     return tt
 

@@ -149,7 +149,7 @@ class TestEvalMethods:
     def test_build_required(self):
         def f(x):
             return x[0]
-        cheb = ChebyshevApproximation(f, 1, [[0, 1]], [5])
+        cheb = ChebyshevApproximation(f, [[0, 1]], [5])
         with pytest.raises(RuntimeError, match="build"):
             cheb.vectorized_eval([0.5], [0])
 
@@ -205,7 +205,7 @@ class TestSerialization:
     def test_save_before_build_raises(self, tmp_path):
         def f(x):
             return x[0]
-        cheb = ChebyshevApproximation(f, 1, [[0, 1]], [5])
+        cheb = ChebyshevApproximation(f, [[0, 1]], [5])
         with pytest.raises(RuntimeError, match="unbuilt"):
             cheb.save(tmp_path / "fail.pkl")
 
@@ -239,7 +239,7 @@ class TestRepr:
     def test_repr_unbuilt(self):
         def f(x):
             return x[0]
-        cheb = ChebyshevApproximation(f, 2, [[0, 1], [0, 1]], [11, 11])
+        cheb = ChebyshevApproximation(f, [[0, 1], [0, 1]], [11, 11])
         r = repr(cheb)
         assert "built=False" in r
         assert "dims=2" in r
@@ -253,7 +253,7 @@ class TestRepr:
     def test_str_unbuilt(self):
         def f(x):
             return x[0]
-        cheb = ChebyshevApproximation(f, 2, [[0, 1], [2, 3]], [11, 11])
+        cheb = ChebyshevApproximation(f, [[0, 1], [2, 3]], [11, 11])
         s = str(cheb)
         assert "not built" in s
         assert "2D" in s
@@ -288,7 +288,7 @@ class TestErrorEstimation:
         n_values = [6, 8, 10, 12, 14]
         estimates = []
         for n in n_values:
-            cheb = ChebyshevApproximation(sin_1d, 1, [[-1, 1]], [n])
+            cheb = ChebyshevApproximation(sin_1d, [[-1, 1]], [n])
             cheb.build(verbose=False)
             estimates.append(cheb.error_estimate())
 
@@ -303,7 +303,7 @@ class TestErrorEstimation:
         def sin_1d(x):
             return math.sin(x[0])
 
-        cheb = ChebyshevApproximation(sin_1d, 1, [[-1, 1]], [10])
+        cheb = ChebyshevApproximation(sin_1d, [[-1, 1]], [10])
         cheb.build(verbose=False)
 
         estimate = cheb.error_estimate()
@@ -345,7 +345,7 @@ class TestErrorEstimation:
         """error_estimate() should raise RuntimeError if not built."""
         def f(x):
             return x[0]
-        cheb = ChebyshevApproximation(f, 1, [[0, 1]], [5])
+        cheb = ChebyshevApproximation(f, [[0, 1]], [5])
         with pytest.raises(RuntimeError, match="build"):
             cheb.error_estimate()
 
@@ -354,7 +354,7 @@ class TestErrorEstimation:
         def x_squared(x):
             return x[0] ** 2
 
-        cheb = ChebyshevApproximation(x_squared, 1, [[-1, 1]], [10])
+        cheb = ChebyshevApproximation(x_squared, [[-1, 1]], [10])
         cheb.build(verbose=False)
 
         # Extract 1D values (the only slice)
@@ -376,7 +376,7 @@ class TestErrorEstimation:
         def sin_1d(x):
             return math.sin(x[0])
 
-        cheb = ChebyshevApproximation(sin_1d, 1, [[-1, 1]], [30])
+        cheb = ChebyshevApproximation(sin_1d, [[-1, 1]], [30])
         cheb.build(verbose=False)
         assert cheb.error_estimate() < 1e-14
 
@@ -392,7 +392,7 @@ class TestCoverageGaps:
         def f(x):
             return x[0]
 
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [5])
         cheb.build(verbose=True)
         captured = capsys.readouterr()
         assert "Building" in captured.out
@@ -403,7 +403,7 @@ class TestCoverageGaps:
         def f(x):
             return x[0]
 
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [5])
         with pytest.raises(RuntimeError, match="build"):
             cheb.eval([0.5], [0])
 
@@ -412,7 +412,7 @@ class TestCoverageGaps:
         def f(x):
             return x[0]
 
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [5])
         with pytest.raises(RuntimeError, match="build"):
             cheb.vectorized_eval_multi([0.5], [[0]])
 
@@ -441,7 +441,7 @@ class TestCoverageGaps:
         def f(x):
             return sum(x)
 
-        cheb = ChebyshevApproximation(f, 7, [[-1, 1]] * 7, [3] * 7)
+        cheb = ChebyshevApproximation(f, [[-1, 1]] * 7, [3] * 7)
         s = str(cheb)
         assert "...]" in s
         assert "..." in s
@@ -468,7 +468,7 @@ class TestErrorEstimatePerDim:
 
         cheb = ChebyshevApproximation(
             lambda x: math.sin(x[0]),
-            1, [[-1, 1]], [5],
+            [[-1, 1]], [5],
         )
         with pytest.raises(RuntimeError, match="build"):
             cheb._error_estimate_per_dim()
@@ -481,7 +481,7 @@ class TestVectorizedEvalBatchDerivativeHoist:
     def test_batch_eval_value_only(self):
         """Batch eval with derivative_order=[0] returns same as per-point eval."""
         def f(x): return x[0] ** 2 + 0.5 * x[0]
-        cheb = ChebyshevApproximation(f, 1, [(-1, 1)], [10])
+        cheb = ChebyshevApproximation(f, [(-1, 1)], [10])
         cheb.build(verbose=False)
         points = np.array([[-0.7], [-0.3], [0.0], [0.4], [0.8]])
         batch = cheb.vectorized_eval_batch(points, derivative_order=[0])
@@ -494,7 +494,7 @@ class TestVectorizedEvalBatchDerivativeHoist:
     def test_batch_eval_with_derivative(self):
         """Batch eval with derivative_order=[1] returns same as per-point."""
         def f(x): return x[0] ** 2 + 0.5 * x[0]
-        cheb = ChebyshevApproximation(f, 1, [(-1, 1)], [10])
+        cheb = ChebyshevApproximation(f, [(-1, 1)], [10])
         cheb.build(verbose=False)
         points = np.array([[-0.7], [-0.3], [0.0], [0.4], [0.8]])
         batch = cheb.vectorized_eval_batch(points, derivative_order=[1])
@@ -510,7 +510,7 @@ class TestVectorizedEvalBatchDerivativeHoist:
         rng = np.random.default_rng(0)
         shape = (40, 50, 3)
         cheb = ChebyshevApproximation.from_values(
-            rng.random(shape), 3, [[-1, 1], [0, 2], [5, 6]], list(shape)
+            rng.random(shape), [[-1, 1], [0, 2], [5, 6]]
         )
         points = rng.uniform([-1, 0, 5], [1, 2, 6], (7000, 3))
         points[::3, 0] = cheb.nodes[0][7]
@@ -529,7 +529,7 @@ class TestVectorizedEvalBatchDerivativeHoist:
     def test_batch_eval_2d_with_derivative(self):
         """2D function, mixed derivative — batch matches per-point."""
         def f(x): return x[0] ** 2 + x[1] ** 2
-        cheb = ChebyshevApproximation(f, 2, [(-1, 1), (-1, 1)], [8, 8])
+        cheb = ChebyshevApproximation(f, [(-1, 1), (-1, 1)], [8, 8])
         cheb.build(verbose=False)
         points = np.array([[-0.5, 0.3], [0.2, -0.4], [0.7, 0.1]])
         batch = cheb.vectorized_eval_batch(points, derivative_order=[1, 0])

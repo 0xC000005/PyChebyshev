@@ -31,20 +31,20 @@ def _f2d(point):
 
 
 def _build_approx_3d():
-    cheb = ChebyshevApproximation(_f3d, 3, [(-1, 1)] * 3, [9, 9, 9])
+    cheb = ChebyshevApproximation(_f3d, [(-1, 1)] * 3, [9, 9, 9])
     cheb.build(verbose=False)
     return cheb
 
 
 def _build_spline_2d():
-    spl = ChebyshevSpline(_f2d, 2, [(-1, 1), (-1, 1)], [7, 7], [[0.0], []])
+    spl = ChebyshevSpline(_f2d, [(-1, 1), (-1, 1)], [7, 7], [[0.0], []])
     spl.build(verbose=False)
     return spl
 
 
 def _build_slider_3d():
     sld = ChebyshevSlider(
-        _f3d, 3, [(-1, 1)] * 3, [7, 7, 7],
+        _f3d, [(-1, 1)] * 3, [7, 7, 7],
         partition=[[0], [1, 2]], pivot_point=[0.0, 0.0, 0.0],
     )
     sld.build(verbose=False)
@@ -52,7 +52,7 @@ def _build_slider_3d():
 
 
 def _build_tt_3d():
-    tt = ChebyshevTT(_f3d, 3, [(-1, 1)] * 3, [7, 7, 7], tolerance=1e-6, max_rank=8)
+    tt = ChebyshevTT(_f3d, [(-1, 1)] * 3, [7, 7, 7], tolerance=1e-6, max_rank=8)
     tt.build(verbose=False)
     return tt
 
@@ -117,7 +117,7 @@ class TestIsConstructionFinished:
     """is_construction_finished() across classes and construction paths."""
 
     def test_false_after_bare_init_approx(self):
-        cheb = ChebyshevApproximation(_f3d, 3, [(-1, 1)] * 3, [9, 9, 9])
+        cheb = ChebyshevApproximation(_f3d, [(-1, 1)] * 3, [9, 9, 9])
         assert cheb.is_construction_finished() is False
 
     def test_true_after_build_all_classes(self):
@@ -127,14 +127,14 @@ class TestIsConstructionFinished:
             assert obj.is_construction_finished() is True
 
     def test_true_after_from_values_approx(self):
-        nodes = ChebyshevApproximation.nodes(3, [(-1, 1)] * 3, [9, 9, 9])
+        nodes = ChebyshevApproximation.nodes([(-1, 1)] * 3, [9, 9, 9])
         nodes_per_dim = nodes["nodes_per_dim"]
         values = np.zeros((9, 9, 9))
         for idx in np.ndindex(9, 9, 9):
             point = [nodes_per_dim[d][idx[d]] for d in range(3)]
             values[idx] = _f3d(point)
         cheb2 = ChebyshevApproximation.from_values(
-            values, 3, [(-1, 1)] * 3, [9, 9, 9]
+            values, [(-1, 1)] * 3
         )
         assert cheb2.is_construction_finished() is True
 
@@ -170,7 +170,7 @@ class TestGetUsedNs:
 
     def test_approx_auto_n_resolved_post_build(self):
         cheb = ChebyshevApproximation(
-            _f3d, 3, [(-1, 1)] * 3, error_threshold=1e-6, max_n=64,
+            _f3d, [(-1, 1)] * 3, error_threshold=1e-6, max_n=64,
         )
         assert any(n is None for n in cheb.get_used_ns())  # pre-build
         cheb.build(verbose=False)
@@ -179,7 +179,7 @@ class TestGetUsedNs:
 
     def test_spline_preserves_nested(self):
         # Use nested n_nodes (one piece per dim) to exercise the nested path.
-        spl = ChebyshevSpline(_f2d, 2, [(-1, 1), (-1, 1)], [[7], [7]], [[], []])
+        spl = ChebyshevSpline(_f2d, [(-1, 1), (-1, 1)], [[7], [7]], [[], []])
         spl.build(verbose=False)
         used = spl.get_used_ns()
         assert used[0] == [7]  # nested for dim 0 (one piece)
@@ -189,7 +189,7 @@ class TestGetUsedNs:
     def test_automatic_spline_reports_every_piece(self, n_nodes):
         spl = ChebyshevSpline(
             lambda x: (x[0] if x[0] < 0 else math.sin(9 * x[0])) + x[1],
-            2, [[-1, 1]] * 2, n_nodes, [[0.0], []], error_threshold=1e-8,
+            [[-1, 1]] * 2, n_nodes, [[0.0], []], error_threshold=1e-8,
         )
         before = spl.get_used_ns()
         assert None in before or [None, None] in before

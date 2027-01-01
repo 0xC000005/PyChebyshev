@@ -18,7 +18,7 @@ class TestIntegrateApprox:
     def test_integrate_constant(self):
         """Integral of constant 5 on [2, 5] = 15."""
         def f(x): return 5.0
-        cheb = ChebyshevApproximation(f, 1, [[2, 5]], [4])
+        cheb = ChebyshevApproximation(f, [[2, 5]], [4])
         cheb.build(verbose=False)
         result = cheb.integrate()
         assert abs(result - 15.0) < 1e-10, f"Expected 15.0, got {result}"
@@ -26,7 +26,7 @@ class TestIntegrateApprox:
     def test_integrate_x_squared(self):
         """Integral of x^2 on [-1, 1] = 2/3 (exact for polynomial)."""
         def f(x): return x[0] ** 2
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [10])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [10])
         cheb.build(verbose=False)
         result = cheb.integrate()
         expected = 2.0 / 3.0
@@ -35,7 +35,7 @@ class TestIntegrateApprox:
     def test_integrate_x_cubed(self):
         """Integral of x^3 on [-1, 1] = 0 (odd function, exact)."""
         def f(x): return x[0] ** 3
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [10])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [10])
         cheb.build(verbose=False)
         result = cheb.integrate()
         assert abs(result) < 1e-10, f"Expected 0.0, got {result}"
@@ -48,7 +48,7 @@ class TestIntegrateApprox:
     def test_integrate_cos(self):
         """Integral of cos(x) on [-1, 1] = 2*sin(1)."""
         def f(x): return math.cos(x[0])
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [15])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [15])
         cheb.build(verbose=False)
         result = cheb.integrate()
         expected = 2.0 * math.sin(1.0)
@@ -59,7 +59,7 @@ class TestIntegrateApprox:
         from scipy.integrate import quad
 
         def f(x): return math.exp(x[0])
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [15])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [15])
         cheb.build(verbose=False)
         result = cheb.integrate()
         expected = math.e - 1.0 / math.e
@@ -110,7 +110,7 @@ class TestIntegrateApprox:
     def test_integrate_scaled_domain(self):
         """Integral of x on [2, 5] = (25-4)/2 = 10.5."""
         def f(x): return x[0]
-        cheb = ChebyshevApproximation(f, 1, [[2, 5]], [4])
+        cheb = ChebyshevApproximation(f, [[2, 5]], [4])
         cheb.build(verbose=False)
         result = cheb.integrate()
         expected = 10.5
@@ -119,7 +119,7 @@ class TestIntegrateApprox:
     def test_integrate_before_build_raises(self):
         """integrate() raises RuntimeError if build() has not been called."""
         def f(x): return x[0]
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [5])
         with pytest.raises(RuntimeError):
             cheb.integrate()
 
@@ -128,7 +128,7 @@ class TestIntegrateApprox:
         from scipy.integrate import quad
 
         def f(x): return math.exp(x[0])
-        cheb = ChebyshevApproximation(f, 1, [[0, 2]], [15])
+        cheb = ChebyshevApproximation(f, [[0, 2]], [15])
         cheb.build(verbose=False)
         result = cheb.integrate()
         scipy_val, _ = quad(math.exp, 0, 2)
@@ -168,7 +168,7 @@ class TestIntegrateSpline:
           Total = 1*2 + 2/3*2 = 2 + 4/3 = 10/3.
         """
         def f(x): return abs(x[0]) + x[1] ** 2
-        sp = ChebyshevSpline(f, 2, [[-1, 1], [-1, 1]], [11, 11], [[0.0], []])
+        sp = ChebyshevSpline(f, [[-1, 1], [-1, 1]], [11, 11], [[0.0], []])
         sp.build(verbose=False)
         result = sp.integrate()
         expected = 10.0 / 3.0
@@ -177,7 +177,7 @@ class TestIntegrateSpline:
     def test_spline_integrate_pieces_sum(self):
         """Sum of piece integrals equals total integral for 1D |x|."""
         def f(x): return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         sp.build(verbose=False)
         total = sp.integrate()
         piece_sum = sum(p.integrate() for p in sp._pieces)
@@ -186,9 +186,9 @@ class TestIntegrateSpline:
     def test_spline_integrate_no_knots(self):
         """Spline with no knots should match ChebyshevApproximation.integrate()."""
         def f(x): return math.sin(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [15], [[]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [15], [[]])
         sp.build(verbose=False)
-        ca = ChebyshevApproximation(f, 1, [[-1, 1]], [15])
+        ca = ChebyshevApproximation(f, [[-1, 1]], [15])
         ca.build(verbose=False)
         sp_val = sp.integrate()
         ca_val = ca.integrate()
@@ -197,7 +197,7 @@ class TestIntegrateSpline:
     def test_spline_integrate_before_build_raises(self):
         """integrate() raises RuntimeError before build()."""
         def f(x): return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         with pytest.raises(RuntimeError):
             sp.integrate()
 
@@ -207,7 +207,7 @@ class TestIntegrateSpline:
         int_{-1}^{1} (|x| + y^2) dx = 1 + 2*y^2.
         """
         def f(x): return abs(x[0]) + x[1] ** 2
-        sp = ChebyshevSpline(f, 2, [[-1, 1], [-1, 1]], [11, 11], [[0.0], []])
+        sp = ChebyshevSpline(f, [[-1, 1], [-1, 1]], [11, 11], [[0.0], []])
         sp.build(verbose=False)
         result = sp.integrate(dims=0)
         assert isinstance(result, ChebyshevSpline)
@@ -228,7 +228,7 @@ class TestRootsApprox:
     def test_roots_sin(self):
         """Roots of sin(x) on [-4, 4] should include {-pi, 0, pi}."""
         def f(x): return math.sin(x[0])
-        cheb = ChebyshevApproximation(f, 1, [[-4, 4]], [25])
+        cheb = ChebyshevApproximation(f, [[-4, 4]], [25])
         cheb.build(verbose=False)
         roots = cheb.roots()
         expected = sorted([-math.pi, 0.0, math.pi])
@@ -239,7 +239,7 @@ class TestRootsApprox:
     def test_roots_quadratic(self):
         """Roots of x^2 - 0.25 on [-1, 1] should be {-0.5, 0.5}."""
         def f(x): return x[0] ** 2 - 0.25
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [10])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [10])
         cheb.build(verbose=False)
         roots = cheb.roots()
         expected = [-0.5, 0.5]
@@ -250,7 +250,7 @@ class TestRootsApprox:
     def test_roots_no_roots(self):
         """exp(x) on [0, 1] has no roots."""
         def f(x): return math.exp(x[0])
-        cheb = ChebyshevApproximation(f, 1, [[0, 1]], [10])
+        cheb = ChebyshevApproximation(f, [[0, 1]], [10])
         cheb.build(verbose=False)
         roots = cheb.roots()
         assert len(roots) == 0, f"Expected no roots, got {roots}"
@@ -258,7 +258,7 @@ class TestRootsApprox:
     def test_roots_constant_nonzero(self):
         """Constant 5.0 has no roots."""
         def f(x): return 5.0
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [5])
         cheb.build(verbose=False)
         roots = cheb.roots()
         assert len(roots) == 0, f"Expected no roots, got {roots}"
@@ -266,7 +266,7 @@ class TestRootsApprox:
     def test_roots_boundary(self):
         """Function x on [0, 1] has root at 0."""
         def f(x): return x[0]
-        cheb = ChebyshevApproximation(f, 1, [[0, 1]], [10])
+        cheb = ChebyshevApproximation(f, [[0, 1]], [10])
         cheb.build(verbose=False)
         roots = cheb.roots()
         assert len(roots) >= 1, f"Expected root near 0, got {roots}"
@@ -275,7 +275,7 @@ class TestRootsApprox:
     def test_roots_2d_fixed(self):
         """2D roots: f(x,y) = x - y, with y fixed at 0.3, root at x=0.3."""
         def f(x): return x[0] - x[1]
-        cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [5, 5])
+        cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [5, 5])
         cheb.build(verbose=False)
         roots = cheb.roots(dim=0, fixed={1: 0.3})
         assert len(roots) == 1, f"Expected 1 root, got {len(roots)}: {roots}"
@@ -284,7 +284,7 @@ class TestRootsApprox:
     def test_roots_missing_fixed_raises(self):
         """Multi-D without full fixed dict raises ValueError."""
         def f(x): return x[0] + x[1]
-        cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [5, 5])
+        cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [5, 5])
         cheb.build(verbose=False)
         with pytest.raises(ValueError):
             cheb.roots(dim=0)
@@ -292,7 +292,7 @@ class TestRootsApprox:
     def test_roots_fixed_out_of_domain_raises(self):
         """Fixed value outside domain raises ValueError."""
         def f(x): return x[0] + x[1]
-        cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [5, 5])
+        cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [5, 5])
         cheb.build(verbose=False)
         with pytest.raises(ValueError):
             cheb.roots(dim=0, fixed={1: 5.0})
@@ -300,14 +300,14 @@ class TestRootsApprox:
     def test_roots_before_build_raises(self):
         """roots() raises RuntimeError before build()."""
         def f(x): return x[0]
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [5])
         with pytest.raises(RuntimeError):
             cheb.roots()
 
     def test_roots_linear_n2(self):
         """Linear function x - 0.3 on [-1,1] with n=2 nodes, root at 0.3."""
         def f(x): return x[0] - 0.3
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [2])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [2])
         cheb.build(verbose=False)
         roots = cheb.roots()
         assert len(roots) == 1, f"Expected 1 root, got {len(roots)}: {roots}"
@@ -324,7 +324,7 @@ class TestRootsSpline:
     def test_spline_roots_abs_shifted(self):
         """Roots of |x| - 0.5 on [-1,1] with knot at 0: {-0.5, 0.5}."""
         def f(x): return abs(x[0]) - 0.5
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         sp.build(verbose=False)
         roots = sp.roots()
         expected = [-0.5, 0.5]
@@ -335,7 +335,7 @@ class TestRootsSpline:
     def test_spline_roots_at_knot(self):
         """Function x with knot at 0: root at x=0 (the knot). Verify dedup."""
         def f(x): return x[0]
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         sp.build(verbose=False)
         roots = sp.roots()
         # Both pieces have x=0 as endpoint root; after dedup, expect exactly 1
@@ -345,7 +345,7 @@ class TestRootsSpline:
     def test_spline_roots_multi_piece(self):
         """Roots spanning multiple pieces: sin(x) on [-4,4] with knots at -2 and 2."""
         def f(x): return math.sin(x[0])
-        sp = ChebyshevSpline(f, 1, [[-4, 4]], [15], [[-2.0, 2.0]])
+        sp = ChebyshevSpline(f, [[-4, 4]], [15], [[-2.0, 2.0]])
         sp.build(verbose=False)
         roots = sp.roots()
         expected = sorted([-math.pi, 0.0, math.pi])
@@ -356,7 +356,7 @@ class TestRootsSpline:
     def test_spline_roots_2d(self):
         """2D spline roots: f(x,y) = |x| - 0.3 with knot at x=0, fix y=0.5."""
         def f(x): return abs(x[0]) - 0.3
-        sp = ChebyshevSpline(f, 2, [[-1, 1], [-1, 1]], [11, 5], [[0.0], []])
+        sp = ChebyshevSpline(f, [[-1, 1], [-1, 1]], [11, 5], [[0.0], []])
         sp.build(verbose=False)
         roots = sp.roots(dim=0, fixed={1: 0.5})
         expected = [-0.3, 0.3]
@@ -367,9 +367,9 @@ class TestRootsSpline:
     def test_spline_roots_no_knots_matches_ca(self):
         """Spline with no knots matches ChebyshevApproximation.roots()."""
         def f(x): return math.sin(x[0])
-        sp = ChebyshevSpline(f, 1, [[-4, 4]], [25], [[]])
+        sp = ChebyshevSpline(f, [[-4, 4]], [25], [[]])
         sp.build(verbose=False)
-        ca = ChebyshevApproximation(f, 1, [[-4, 4]], [25])
+        ca = ChebyshevApproximation(f, [[-4, 4]], [25])
         ca.build(verbose=False)
         sp_roots = sp.roots()
         ca_roots = ca.roots()
@@ -380,7 +380,7 @@ class TestRootsSpline:
     def test_spline_roots_before_build_raises(self):
         """roots() raises RuntimeError before build()."""
         def f(x): return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         with pytest.raises(RuntimeError):
             sp.roots()
 
@@ -395,7 +395,7 @@ class TestMinMaxApprox:
     def test_minimize_x_squared(self):
         """Min of x^2 on [-1, 1] -> (0, 0)."""
         def f(x): return x[0] ** 2
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [11])
         cheb.build(verbose=False)
         val, loc = cheb.minimize()
         assert abs(val - 0.0) < 1e-8, f"Min value {val} != 0"
@@ -404,7 +404,7 @@ class TestMinMaxApprox:
     def test_maximize_x_squared(self):
         """Max of x^2 on [-1, 1] -> (1, -1 or 1) (at boundary)."""
         def f(x): return x[0] ** 2
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [11])
         cheb.build(verbose=False)
         val, loc = cheb.maximize()
         assert abs(val - 1.0) < 1e-8, f"Max value {val} != 1"
@@ -413,7 +413,7 @@ class TestMinMaxApprox:
     def test_maximize_sin(self):
         """Max of sin(x) on [0, pi] -> (1, pi/2)."""
         def f(x): return math.sin(x[0])
-        cheb = ChebyshevApproximation(f, 1, [[0, math.pi]], [15])
+        cheb = ChebyshevApproximation(f, [[0, math.pi]], [15])
         cheb.build(verbose=False)
         val, loc = cheb.maximize()
         assert abs(val - 1.0) < 1e-8, f"Max value {val} != 1"
@@ -422,7 +422,7 @@ class TestMinMaxApprox:
     def test_minimize_sin_wide(self):
         """Min of sin(x) on [0, 3*pi] -> (-1, 3*pi/2)."""
         def f(x): return math.sin(x[0])
-        cheb = ChebyshevApproximation(f, 1, [[0, 3 * math.pi]], [25])
+        cheb = ChebyshevApproximation(f, [[0, 3 * math.pi]], [25])
         cheb.build(verbose=False)
         val, loc = cheb.minimize()
         assert abs(val - (-1.0)) < 1e-6, f"Min value {val} != -1"
@@ -431,7 +431,7 @@ class TestMinMaxApprox:
     def test_minimize_2d_fixed(self):
         """2D min: f(x,y) = x^2 + y, fix y=0.5, min at x=0, value=0.5."""
         def f(x): return x[0] ** 2 + x[1]
-        cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
+        cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11])
         cheb.build(verbose=False)
         val, loc = cheb.minimize(dim=0, fixed={1: 0.5})
         assert abs(val - 0.5) < 1e-8, f"Min value {val} != 0.5"
@@ -440,7 +440,7 @@ class TestMinMaxApprox:
     def test_maximize_2d_fixed(self):
         """2D max: f(x,y) = -x^2 + y, fix y=0.5, max at x=0, value=0.5."""
         def f(x): return -x[0] ** 2 + x[1]
-        cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
+        cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11])
         cheb.build(verbose=False)
         val, loc = cheb.maximize(dim=0, fixed={1: 0.5})
         assert abs(val - 0.5) < 1e-8, f"Max value {val} != 0.5"
@@ -449,7 +449,7 @@ class TestMinMaxApprox:
     def test_minimize_constant(self):
         """Constant function: min = max = constant."""
         def f(x): return 3.14
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [5])
         cheb.build(verbose=False)
         min_val, _ = cheb.minimize()
         max_val, _ = cheb.maximize()
@@ -459,14 +459,14 @@ class TestMinMaxApprox:
     def test_minimize_before_build_raises(self):
         """minimize() raises RuntimeError before build()."""
         def f(x): return x[0]
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [5])
         with pytest.raises(RuntimeError):
             cheb.minimize()
 
     def test_maximize_missing_fixed_raises(self):
         """Multi-D maximize without full fixed dict raises ValueError."""
         def f(x): return x[0] + x[1]
-        cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [5, 5])
+        cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [5, 5])
         cheb.build(verbose=False)
         with pytest.raises(ValueError):
             cheb.maximize(dim=0)
@@ -474,7 +474,7 @@ class TestMinMaxApprox:
     def test_minimize_returns_tuple(self):
         """Verify minimize() return type is a tuple of two floats."""
         def f(x): return x[0] ** 2
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [11])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [11])
         cheb.build(verbose=False)
         result = cheb.minimize()
         assert isinstance(result, tuple), f"Expected tuple, got {type(result)}"
@@ -493,7 +493,7 @@ class TestMinMaxSpline:
     def test_spline_minimize_abs(self):
         """Min of |x| on [-1, 1] with knot at 0 -> (0, 0)."""
         def f(x): return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         sp.build(verbose=False)
         val, loc = sp.minimize()
         assert abs(val) < 1e-8, f"Min value {val} != 0"
@@ -502,7 +502,7 @@ class TestMinMaxSpline:
     def test_spline_maximize_abs(self):
         """Max of |x| on [-1, 1] -> (1, -1 or 1)."""
         def f(x): return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         sp.build(verbose=False)
         val, loc = sp.maximize()
         assert abs(val - 1.0) < 1e-8, f"Max value {val} != 1"
@@ -511,7 +511,7 @@ class TestMinMaxSpline:
     def test_spline_minimize_multi_piece(self):
         """Global min across pieces: |x| - 0.5 on [-1,1], min at x=0, value=-0.5."""
         def f(x): return abs(x[0]) - 0.5
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         sp.build(verbose=False)
         val, loc = sp.minimize()
         assert abs(val - (-0.5)) < 1e-8, f"Min value {val} != -0.5"
@@ -523,7 +523,7 @@ class TestMinMaxSpline:
         Fix y=0, max along x: -|x| + 1, max at x=0, value=1.
         """
         def f(x): return -abs(x[0]) + math.cos(x[1])
-        sp = ChebyshevSpline(f, 2, [[-1, 1], [-1, 1]], [11, 11], [[0.0], []])
+        sp = ChebyshevSpline(f, [[-1, 1], [-1, 1]], [11, 11], [[0.0], []])
         sp.build(verbose=False)
         val, loc = sp.maximize(dim=0, fixed={1: 0.0})
         assert abs(val - 1.0) < 1e-6, f"Max value {val} != 1.0"
@@ -532,9 +532,9 @@ class TestMinMaxSpline:
     def test_spline_minimize_no_knots_matches_ca(self):
         """Spline with no knots matches CA.minimize()."""
         def f(x): return x[0] ** 2 - 0.5 * x[0]
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [15], [[]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [15], [[]])
         sp.build(verbose=False)
-        ca = ChebyshevApproximation(f, 1, [[-1, 1]], [15])
+        ca = ChebyshevApproximation(f, [[-1, 1]], [15])
         ca.build(verbose=False)
         sp_val, sp_loc = sp.minimize()
         ca_val, ca_loc = ca.minimize()
@@ -544,14 +544,14 @@ class TestMinMaxSpline:
     def test_spline_minimize_before_build_raises(self):
         """minimize() raises RuntimeError before build()."""
         def f(x): return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         with pytest.raises(RuntimeError):
             sp.minimize()
 
     def test_spline_maximize_returns_tuple(self):
         """Verify maximize() return type is a tuple of two floats."""
         def f(x): return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         sp.build(verbose=False)
         result = sp.maximize()
         assert isinstance(result, tuple), f"Expected tuple, got {type(result)}"
@@ -570,7 +570,7 @@ class TestSubIntervalIntegrateApprox:
     def test_constant_half_domain(self):
         """Integral of constant 5 on [0, 1] sub-interval of [-1, 1] = 5."""
         def f(x): return 5.0
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [4])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [4])
         cheb.build(verbose=False)
         result = cheb.integrate(bounds=(0.0, 1.0))
         assert abs(result - 5.0) < 1e-10, f"Expected 5.0, got {result}"
@@ -578,7 +578,7 @@ class TestSubIntervalIntegrateApprox:
     def test_x_squared_sub_interval(self):
         """Integral of x^2 on [0, 1] sub-interval of [-1, 1] = 1/3."""
         def f(x): return x[0] ** 2
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [10])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [10])
         cheb.build(verbose=False)
         result = cheb.integrate(bounds=(0.0, 1.0))
         expected = 1.0 / 3.0
@@ -587,7 +587,7 @@ class TestSubIntervalIntegrateApprox:
     def test_sin_half_period(self):
         """Integral of sin(x) on [0, pi] sub-interval of [0, 2*pi] = 2."""
         def f(x): return math.sin(x[0])
-        cheb = ChebyshevApproximation(f, 1, [[0, 2 * math.pi]], [25])
+        cheb = ChebyshevApproximation(f, [[0, 2 * math.pi]], [25])
         cheb.build(verbose=False)
         result = cheb.integrate(bounds=(0.0, math.pi))
         assert abs(result - 2.0) < 1e-8, f"Expected 2.0, got {result}"
@@ -595,7 +595,7 @@ class TestSubIntervalIntegrateApprox:
     def test_exp_sub_interval(self):
         """Integral of exp(x) on [0, 1] sub-interval of [-1, 1] = e - 1."""
         def f(x): return math.exp(x[0])
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [15])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [15])
         cheb.build(verbose=False)
         result = cheb.integrate(bounds=(0.0, 1.0))
         expected = math.e - 1.0
@@ -604,7 +604,7 @@ class TestSubIntervalIntegrateApprox:
     def test_bounds_equal_domain(self):
         """bounds == domain should match integrate() with no bounds."""
         def f(x): return math.sin(x[0])
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [15])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [15])
         cheb.build(verbose=False)
         no_bounds = cheb.integrate()
         with_bounds = cheb.integrate(bounds=(-1.0, 1.0))
@@ -614,7 +614,7 @@ class TestSubIntervalIntegrateApprox:
     def test_degenerate_lo_eq_hi(self):
         """bounds lo == hi should give integral = 0."""
         def f(x): return math.exp(x[0])
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [10])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [10])
         cheb.build(verbose=False)
         result = cheb.integrate(bounds=(0.5, 0.5))
         assert abs(result) < 1e-14, f"Expected 0.0, got {result}"
@@ -629,7 +629,7 @@ class TestSubIntervalIntegrateApprox:
         def f(x):
             return math.sin(x[0]) ** 2
 
-        cheb = ChebyshevApproximation(f, 1, [[-2, 3]], [25])
+        cheb = ChebyshevApproximation(f, [[-2, 3]], [25])
         cheb.build(verbose=False)
         result = cheb.integrate(bounds=(0.5, 2.0))
         expected, _ = quad(f_py, 0.5, 2.0)
@@ -638,7 +638,7 @@ class TestSubIntervalIntegrateApprox:
     def test_polynomial_exactness(self):
         """Integral of x^4 on [-0.5, 0.5] sub-interval of [-1, 1] = 1/80."""
         def f(x): return x[0] ** 4
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [10])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [10])
         cheb.build(verbose=False)
         result = cheb.integrate(bounds=(-0.5, 0.5))
         expected = 1.0 / 80.0  # 2 * (0.5^5 / 5) = 0.0125
@@ -647,7 +647,7 @@ class TestSubIntervalIntegrateApprox:
     def test_adjacent_sub_intervals_sum(self):
         """Adjacent sub-intervals sum to full integral: ∫_a^c + ∫_c^b = ∫_a^b."""
         def f(x): return math.sin(x[0]) * math.exp(x[0] / 3.0)
-        cheb = ChebyshevApproximation(f, 1, [[-2, 2]], [20])
+        cheb = ChebyshevApproximation(f, [[-2, 2]], [20])
         cheb.build(verbose=False)
         full = cheb.integrate()
         left = cheb.integrate(bounds=(-2.0, 0.5))
@@ -658,7 +658,7 @@ class TestSubIntervalIntegrateApprox:
     def test_2d_partial_sub_interval(self):
         """2D: integrate dim 0 on sub-interval, dim 1 full."""
         def f(x): return x[0] ** 2 + math.cos(x[1])
-        cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
+        cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11])
         cheb.build(verbose=False)
         # Integrate dim 0 on [0, 1]: int_0^1 x^2 dx = 1/3
         # Result should be 1/3 + cos(y)
@@ -673,7 +673,7 @@ class TestSubIntervalIntegrateApprox:
     def test_2d_mixed_bounds(self):
         """2D: bounds=[tuple, None] for per-dim control."""
         def f(x): return x[0] ** 2 + x[1] ** 2
-        cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [10, 10])
+        cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [10, 10])
         cheb.build(verbose=False)
         # Integrate both dims: dim 0 on [0, 1], dim 1 full
         result = cheb.integrate(dims=[0, 1], bounds=[(0.0, 1.0), None])
@@ -685,7 +685,7 @@ class TestSubIntervalIntegrateApprox:
     def test_bounds_out_of_domain_raises(self):
         """bounds outside domain raises ValueError."""
         def f(x): return x[0]
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [5])
         cheb.build(verbose=False)
         with pytest.raises(ValueError, match="outside domain"):
             cheb.integrate(bounds=(-2.0, 0.5))
@@ -693,7 +693,7 @@ class TestSubIntervalIntegrateApprox:
     def test_bounds_lo_gt_hi_raises(self):
         """bounds lo > hi raises ValueError."""
         def f(x): return x[0]
-        cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [5])
+        cheb = ChebyshevApproximation(f, [[-1, 1]], [5])
         cheb.build(verbose=False)
         with pytest.raises(ValueError, match="lo <= hi"):
             cheb.integrate(bounds=(0.5, -0.5))
@@ -701,7 +701,7 @@ class TestSubIntervalIntegrateApprox:
     def test_bounds_length_mismatch_raises(self):
         """bounds list length != dims length raises ValueError."""
         def f(x): return x[0] + x[1]
-        cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [5, 5])
+        cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [5, 5])
         cheb.build(verbose=False)
         with pytest.raises(ValueError, match="bounds length"):
             cheb.integrate(dims=[0], bounds=[(0.0, 0.5), (0.0, 0.5)])
@@ -717,7 +717,7 @@ class TestSubIntervalIntegrateSpline:
     def test_within_one_piece(self):
         """Integral of |x| on [0.2, 0.8] (within right piece) = 0.3."""
         def f(x): return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         sp.build(verbose=False)
         result = sp.integrate(bounds=(0.2, 0.8))
         expected = 0.3  # (0.8^2 - 0.2^2)/2 = (0.64 - 0.04)/2 = 0.3
@@ -726,7 +726,7 @@ class TestSubIntervalIntegrateSpline:
     def test_spanning_knot(self):
         """Integral of |x| on [-0.3, 0.5] spans knot at 0: = 0.17."""
         def f(x): return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         sp.build(verbose=False)
         result = sp.integrate(bounds=(-0.3, 0.5))
         # int_{-0.3}^{0} |x| dx + int_{0}^{0.5} |x| dx
@@ -739,7 +739,7 @@ class TestSubIntervalIntegrateSpline:
         from scipy.integrate import quad
 
         def f(x): return abs(x[0]) ** 1.5
-        sp = ChebyshevSpline(f, 1, [[-2, 2]], [15], [[0.0]])
+        sp = ChebyshevSpline(f, [[-2, 2]], [15], [[0.0]])
         sp.build(verbose=False)
         result = sp.integrate(bounds=(-0.5, 1.5))
         expected, _ = quad(lambda x: abs(x) ** 1.5, -0.5, 1.5)
@@ -748,7 +748,7 @@ class TestSubIntervalIntegrateSpline:
     def test_full_domain_matches_no_bounds(self):
         """bounds == full domain matches integrate() with no bounds."""
         def f(x): return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         sp.build(verbose=False)
         no_bounds = sp.integrate()
         with_bounds = sp.integrate(bounds=(-1.0, 1.0))
@@ -758,7 +758,7 @@ class TestSubIntervalIntegrateSpline:
     def test_non_overlapping_pieces_excluded(self):
         """Sub-interval entirely within one piece ignores others."""
         def f(x): return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         sp.build(verbose=False)
         # Only integrates right piece [0, 1], left piece [-1, 0] excluded
         result = sp.integrate(bounds=(0.0, 1.0))
@@ -768,7 +768,7 @@ class TestSubIntervalIntegrateSpline:
     def test_2d_partial_zero_width(self):
         """Equal bounds over one axis give a spline that is zero everywhere."""
         spline = ChebyshevSpline(
-            lambda x: abs(x[0]) + x[1] + 2, 2, [[-1, 1]] * 2, [4, 4], knots=[[0.0], []]
+            lambda x: abs(x[0]) + x[1] + 2, [[-1, 1]] * 2, [4, 4], knots=[[0.0], []]
         )
         spline.build(verbose=False)
         result = spline.integrate(dims=[0], bounds=[(0.5, 0.5)])
@@ -777,7 +777,7 @@ class TestSubIntervalIntegrateSpline:
     def test_2d_partial_sub_interval(self):
         """2D spline: integrate dim 0 on sub-interval with knot."""
         def f(x): return abs(x[0]) + x[1] ** 2
-        sp = ChebyshevSpline(f, 2, [[-1, 1], [-1, 1]], [11, 11], [[0.0], []])
+        sp = ChebyshevSpline(f, [[-1, 1], [-1, 1]], [11, 11], [[0.0], []])
         sp.build(verbose=False)
         # int_{-0.5}^{0.5} (|x| + y^2) dx
         #   = int_{-0.5}^{0} (-x) dx + int_{0}^{0.5} x dx + int_{-0.5}^{0.5} y^2 dx
@@ -794,7 +794,7 @@ class TestSubIntervalIntegrateSpline:
     def test_adjacent_sub_intervals_sum(self):
         """Adjacent sub-intervals on spline sum to full integral."""
         def f(x): return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         sp.build(verbose=False)
         full = sp.integrate()
         left = sp.integrate(bounds=(-1.0, 0.3))
@@ -805,7 +805,7 @@ class TestSubIntervalIntegrateSpline:
     def test_knot_boundary_precision(self):
         """Sub-interval endpoint exactly at knot is handled correctly."""
         def f(x): return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [11], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [11], [[0.0]])
         sp.build(verbose=False)
         # [0.0, 0.5] — left boundary is exactly at knot
         result = sp.integrate(bounds=(0.0, 0.5))
@@ -824,7 +824,7 @@ class TestOptimize1DVectorization:
     def test_optimize_1d_quadratic_min_unchanged(self):
         """min of (x-0.3)^2 on [-1,1] is 0 at x=0.3."""
         def f(x): return (x[0] - 0.3) ** 2
-        cheb = ChebyshevApproximation(f, 1, [(-1, 1)], [10])
+        cheb = ChebyshevApproximation(f, [(-1, 1)], [10])
         cheb.build(verbose=False)
         val, loc = cheb.minimize()
         assert abs(val - 0.0) < 1e-10
@@ -833,7 +833,7 @@ class TestOptimize1DVectorization:
     def test_optimize_1d_quadratic_max_unchanged(self):
         """max of -(x-0.3)^2 + 5 on [-1,1] is 5 at x=0.3."""
         def f(x): return -(x[0] - 0.3) ** 2 + 5.0
-        cheb = ChebyshevApproximation(f, 1, [(-1, 1)], [10])
+        cheb = ChebyshevApproximation(f, [(-1, 1)], [10])
         cheb.build(verbose=False)
         val, loc = cheb.maximize()
         assert abs(val - 5.0) < 1e-10
@@ -842,7 +842,7 @@ class TestOptimize1DVectorization:
     def test_optimize_1d_endpoint_min(self):
         """Linear x on [0,1] — min at x=0 (endpoint, no critical points)."""
         def f(x): return x[0]
-        cheb = ChebyshevApproximation(f, 1, [(0, 1)], [5])
+        cheb = ChebyshevApproximation(f, [(0, 1)], [5])
         cheb.build(verbose=False)
         val, loc = cheb.minimize()
         assert abs(val - 0.0) < 1e-10

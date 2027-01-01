@@ -17,7 +17,7 @@ class TestConstruction:
         def f(x):
             return abs(x[0]) + x[1]
 
-        sp = ChebyshevSpline(f, 2, [[-1, 1], [0, 2]], [10, 10], [[0.0], [1.0]])
+        sp = ChebyshevSpline(f, [[-1, 1], [0, 2]], [10, 10], [[0.0], [1.0]])
         assert sp.num_pieces == 4  # 2 x 2
         assert sp._shape == (2, 2)
 
@@ -27,7 +27,7 @@ class TestConstruction:
             return x[0]
 
         with pytest.raises(ValueError, match="not strictly inside"):
-            ChebyshevSpline(f, 1, [[-1, 1]], [10], [[2.0]])
+            ChebyshevSpline(f, [[-1, 1]], [10], [[2.0]])
 
     def test_unsorted_knots_raises(self):
         """Unsorted knots should raise ValueError."""
@@ -35,14 +35,14 @@ class TestConstruction:
             return x[0]
 
         with pytest.raises(ValueError, match="sorted"):
-            ChebyshevSpline(f, 1, [[-1, 1]], [10], [[0.5, -0.5]])
+            ChebyshevSpline(f, [[-1, 1]], [10], [[0.5, -0.5]])
 
     def test_empty_knots_gives_one_piece(self):
         """Empty knots in all dimensions should give 1 piece."""
         def f(x):
             return x[0] + x[1]
 
-        sp = ChebyshevSpline(f, 2, [[-1, 1], [-1, 1]], [10, 10], [[], []])
+        sp = ChebyshevSpline(f, [[-1, 1], [-1, 1]], [10, 10], [[], []])
         assert sp.num_pieces == 1
         assert sp._shape == (1, 1)
 
@@ -57,7 +57,7 @@ class TestBuildRequired:
         def f(x):
             return x[0]
 
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [10], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [10], [[0.0]])
         with pytest.raises(RuntimeError, match="build"):
             sp.eval([0.5], [0])
 
@@ -66,7 +66,7 @@ class TestBuildRequired:
         def f(x):
             return x[0]
 
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [10], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [10], [[0.0]])
         with pytest.raises(RuntimeError, match="build"):
             sp.error_estimate()
 
@@ -102,7 +102,7 @@ class Test1DAccuracy:
             return abs(x[0])
 
         # Build global interpolant with same total nodes
-        global_cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [30])
+        global_cheb = ChebyshevApproximation(f, [[-1, 1]], [30])
         global_cheb.build(verbose=False)
 
         # Test at several points
@@ -260,8 +260,7 @@ class TestMultipleKnots:
             return abs(x[0] - 1.0) + abs(x[0] + 1.0) + abs(x[1])
 
         sp = ChebyshevSpline(
-            f, 2,
-            [[-3, 3], [-2, 2]],
+            f, [[-3, 3], [-2, 2]],
             [10, 10],
             [[-1.0, 1.0], [0.0]],
         )
@@ -318,10 +317,10 @@ class TestErrorEstimate:
         def f(x):
             return abs(x[0])
 
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [15], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [15], [[0.0]])
         sp.build(verbose=False)
 
-        global_cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [15])
+        global_cheb = ChebyshevApproximation(f, [[-1, 1]], [15])
         global_cheb.build(verbose=False)
 
         assert sp.error_estimate() < global_cheb.error_estimate()
@@ -394,10 +393,10 @@ class TestSplineVsGlobal:
         def f(x):
             return abs(x[0])
 
-        global_cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [15])
+        global_cheb = ChebyshevApproximation(f, [[-1, 1]], [15])
         global_cheb.build(verbose=False)
 
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [15], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [15], [[0.0]])
         sp.build(verbose=False)
 
         # Evaluate at test points away from 0
@@ -423,10 +422,10 @@ class TestSplineVsGlobal:
         def f(x):
             return max(x[0] - 100.0, 0.0)
 
-        global_cheb = ChebyshevApproximation(f, 1, [[80, 120]], [15])
+        global_cheb = ChebyshevApproximation(f, [[80, 120]], [15])
         global_cheb.build(verbose=False)
 
-        sp = ChebyshevSpline(f, 1, [[80, 120]], [15], [[100.0]])
+        sp = ChebyshevSpline(f, [[80, 120]], [15], [[100.0]])
         sp.build(verbose=False)
 
         # Test at several points
@@ -450,10 +449,10 @@ class TestSplineVsGlobal:
         def f(x):
             return math.sin(x[0])
 
-        global_cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [15])
+        global_cheb = ChebyshevApproximation(f, [[-1, 1]], [15])
         global_cheb.build(verbose=False)
 
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [15], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [15], [[0.0]])
         sp.build(verbose=False)
 
         # Both should be excellent on a smooth function
@@ -476,10 +475,10 @@ class TestSplineVsGlobal:
         def f(x):
             return max(x[0], 0.0) ** 2
 
-        global_cheb = ChebyshevApproximation(f, 1, [[-1, 1]], [15])
+        global_cheb = ChebyshevApproximation(f, [[-1, 1]], [15])
         global_cheb.build(verbose=False)
 
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [15], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [15], [[0.0]])
         sp.build(verbose=False)
 
         test_pts = [0.1, 0.3, 0.5, 0.7, -0.2, -0.4, -0.8]
@@ -530,7 +529,7 @@ class TestBatchEvalDerivatives:
         """Every method refuses the kinked axis and uses the right-hand piece for the other."""
         spline = ChebyshevSpline(
             lambda x: (x[0] - 1) * x[1] if x[0] < 1 else 5 * x[1] ** 2,
-            2, [[0, 2], [0, 1]], [3, 3], [[1.0], []],
+            [[0, 2], [0, 1]], [3, 3], [[1.0], []],
         )
         spline.build(verbose=False)
         methods = (
@@ -582,7 +581,7 @@ class TestBuildRequiredExtended:
         def f(x):
             return x[0]
 
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [10], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [10], [[0.0]])
         with pytest.raises(RuntimeError, match="build"):
             sp.eval_multi([0.5], [[0]])
 
@@ -591,7 +590,7 @@ class TestBuildRequiredExtended:
         def f(x):
             return x[0]
 
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [10], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [10], [[0.0]])
         with pytest.raises(RuntimeError, match="build"):
             sp.eval_batch(np.array([[0.5]]), [0])
 
@@ -600,7 +599,7 @@ class TestBuildRequiredExtended:
         def f(x):
             return x[0]
 
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [10], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [10], [[0.0]])
         with pytest.raises(RuntimeError, match="build"):
             sp.save(tmp_path / "spline.pkl")
 
@@ -611,7 +610,7 @@ class TestReprStrUnbuilt:
         def f(x):
             return x[0]
 
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [10], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [10], [[0.0]])
         r = repr(sp)
         assert "built=False" in r
 
@@ -620,7 +619,7 @@ class TestReprStrUnbuilt:
         def f(x):
             return x[0]
 
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [10], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [10], [[0.0]])
         s = str(sp)
         assert "not built" in s
         assert "Error est:" not in s
@@ -633,7 +632,7 @@ class TestVerboseAndDisplay:
         def f(x):
             return abs(x[0])
 
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], [5], [[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], [5], [[0.0]])
         sp.build(verbose=True)
         captured = capsys.readouterr()
         assert "Building" in captured.out
@@ -660,8 +659,7 @@ class TestVerboseAndDisplay:
             return sum(abs(v) for v in x)
 
         sp = ChebyshevSpline(
-            f, 7,
-            [[-1, 1]] * 7,
+            f, [[-1, 1]] * 7,
             [3] * 7,
             [[0.0]] * 7,
         )
@@ -676,7 +674,7 @@ class TestNestedNNodes:
     def test_nested_form_accepted(self):
         def f(x):
             return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], n_nodes=[[15, 12]], knots=[[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], n_nodes=[[15, 12]], knots=[[0.0]])
         sp.build(verbose=False)
         assert sp._pieces[0].n_nodes == [15]
         assert sp._pieces[1].n_nodes == [12]
@@ -684,8 +682,8 @@ class TestNestedNNodes:
     def test_nested_form_accuracy_matches_flat(self):
         def f(x):
             return abs(x[0])
-        sp_flat = ChebyshevSpline(f, 1, [[-1, 1]], n_nodes=[15], knots=[[0.0]])
-        sp_nested = ChebyshevSpline(f, 1, [[-1, 1]], n_nodes=[[15, 15]], knots=[[0.0]])
+        sp_flat = ChebyshevSpline(f, [[-1, 1]], n_nodes=[15], knots=[[0.0]])
+        sp_nested = ChebyshevSpline(f, [[-1, 1]], n_nodes=[[15, 15]], knots=[[0.0]])
         sp_flat.build(verbose=False)
         sp_nested.build(verbose=False)
         for x in [-0.7, -0.2, 0.3, 0.8]:
@@ -695,7 +693,7 @@ class TestNestedNNodes:
         def f(x):
             return abs(x[0]) + abs(x[1])
         sp = ChebyshevSpline(
-            f, 2, [[-1, 1], [-1, 1]],
+            f, [[-1, 1], [-1, 1]],
             n_nodes=[[11, 13], [15, 17]],
             knots=[[0.0], [0.0]],
         )
@@ -710,7 +708,7 @@ class TestNestedNNodes:
         def f(x):
             return abs(x[0])
         sp = ChebyshevSpline(
-            f, 1, [[-1, 1]],
+            f, [[-1, 1]],
             n_nodes=[[None, 15]],
             knots=[[0.0]],
             error_threshold=1e-6,
@@ -723,7 +721,7 @@ class TestNestedNNodes:
         import pickle
         def f(x):
             return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], n_nodes=[[11, 13]], knots=[[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], n_nodes=[[11, 13]], knots=[[0.0]])
         sp.build(verbose=False)
         path = tmp_path / "nested.pkl"
         with open(path, "wb") as fh:
@@ -738,14 +736,14 @@ class TestNestedNNodes:
     def test_total_build_evals_nested(self):
         def f(x):
             return abs(x[0])
-        sp = ChebyshevSpline(f, 1, [[-1, 1]], n_nodes=[[11, 13]], knots=[[0.0]])
+        sp = ChebyshevSpline(f, [[-1, 1]], n_nodes=[[11, 13]], knots=[[0.0]])
         sp.build(verbose=False)
         assert sp.total_build_evals == 24
 
     def test_nested_mixed_raises(self):
         with pytest.raises(ValueError, match="fully nested"):
             ChebyshevSpline(
-                lambda x: abs(x[0]) + abs(x[1]), 2, [[-1, 1], [-1, 1]],
+                lambda x: abs(x[0]) + abs(x[1]), [[-1, 1], [-1, 1]],
                 n_nodes=[[11, 11], 13],
                 knots=[[0.0], []],
             )
@@ -753,7 +751,7 @@ class TestNestedNNodes:
     def test_nested_wrong_inner_length_raises(self):
         with pytest.raises(ValueError, match="must have 2 entries"):
             ChebyshevSpline(
-                lambda x: abs(x[0]), 1, [[-1, 1]],
+                lambda x: abs(x[0]), [[-1, 1]],
                 n_nodes=[[11]],
                 knots=[[0.0]],
             )
@@ -763,7 +761,7 @@ class TestNestedNNodes:
         def f(x):
             return abs(x[0])
         sp = ChebyshevSpline(
-            f, 1, [[-1, 1]],
+            f, [[-1, 1]],
             n_nodes=[[None, 15]],
             knots=[[0.0]],
             error_threshold=1e-6,
@@ -777,6 +775,6 @@ def test_roots_at_a_jump(left, right, expected):
     def f(x):
         return (left if x[0] < 100 else right) * (1 + x[1])
 
-    spline = ChebyshevSpline(f, 2, [[80, 120], [0, 1]], [5, 3], [[100], []])
+    spline = ChebyshevSpline(f, [[80, 120], [0, 1]], [5, 3], [[100], []])
     spline.build(verbose=False)
     assert spline.roots(dim=0, fixed={1: 0.4}).tolist() == expected

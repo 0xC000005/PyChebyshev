@@ -211,17 +211,28 @@ def _plain_counts(n):
     return int(n) if isinstance(n, np.integer) else n
 
 
-def _own_grid(num_dimensions, domain, n_nodes):
+def _own_grid(domain, n_nodes):
     """Copy the domain and node counts, after checking there is one entry per dimension."""
     domain = [list(b) for b in (domain.bounds if isinstance(domain, Domain) else domain)]
     if isinstance(n_nodes, Ns):
         n_nodes = n_nodes.counts
     if n_nodes is not None:
         n_nodes = [_plain_counts(n) for n in n_nodes]
-        _validate_length("n_nodes", n_nodes, num_dimensions)
-    _validate_length("domain", domain, num_dimensions)
+        _validate_length("n_nodes", n_nodes, len(domain))
     _validate_domain(domain)
     return domain, n_nodes
+
+
+def _own_values(values, domain):
+    """Copy the values on a grid and its domain. Return them with the node counts."""
+    values = np.array(values, dtype=float, order="C")
+    domain, _ = _own_grid(domain, None)
+    if values.ndim != len(domain):
+        raise ValueError(f"values has shape {values.shape}, expected {len(domain)} axes")
+    _validate_counts(values.shape)
+    if not np.isfinite(values).all():
+        raise ValueError("values contains NaN or Inf")
+    return values, domain, list(values.shape)
 
 
 def _validate_length(name, values, num_dimensions):
@@ -270,7 +281,16 @@ def _validate_counts(counts):
         raise ValueError("Expected positive int n_nodes entries for fixed axes")
 
 
-class ChebyshevApproximation:
+class _Interpolant:
+    """What all four model classes share."""
+
+    @property
+    def num_dimensions(self) -> int:
+        """Number of inputs."""
+        return len(self.domain)
+
+
+class ChebyshevApproximation(_Interpolant):
     """Multi-dimensional Chebyshev approximation using barycentric interpolation.
 
     Pre-computes barycentric weights for all dimensions at build time,
@@ -282,8 +302,6 @@ class ChebyshevApproximation:
     function : callable
         Function to approximate. Signature: ``f(point) -> float``
         where ``point`` is a list of floats.
-    num_dimensions : int
-        Number of input dimensions.
     domain : list of (float, float)
         Bounds [(lo, hi), ...] for each dimension.
     n_nodes : list of (int or None), optional
@@ -317,7 +335,7 @@ class ChebyshevApproximation:
     >>> import math
     >>> def f(x):
     ...     return math.sin(x[0]) + math.sin(x[1])
-    >>> cheb = ChebyshevApproximation(f, 2, [[-1, 1], [-1, 1]], [11, 11])
+    >>> cheb = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11])
     >>> cheb.build(verbose=False)
     >>> round(float(cheb.vectorized_eval([0.5, 0.3], [0, 0])), 4)
     0.7749
@@ -338,14 +356,13 @@ class ChebyshevApproximation:
     def __new__(
         cls,
         function: Callable | None = None,
-        num_dimensions: int | None = None,
         domain: DomainLike | None = None,
         n_nodes: AutoNodesLike | None = None,
+        *,
         max_derivative_order: int = 2,
         error_threshold: float | None = None,
         max_n: int = 64,
         special_points: SpecialPoints | KnotsLike | None = None,
-        *,
         defer_build: bool = False,
         n_workers: int | None = None,
     ):
@@ -367,9 +384,10 @@ class ChebyshevApproximation:
             # Outer validation runs whether or not any dim is non-empty, so
             # typos like special_points=[[]] on a 2D problem or
             # special_points=[0.0] (missing inner list) surface immediately.
-            if num_dimensions is not None and len(special_points) != num_dimensions:
+            domain, _ = _own_grid(domain, None)
+            if len(special_points) != len(domain):
                 raise ValueError(
-                    f"special_points must have {num_dimensions} entries, "
+                    f"special_points must have {len(domain)} entries, "
                     f"got {len(special_points)}"
                 )
             for d, sp in enumerate(special_points):
@@ -380,7 +398,7 @@ class ChebyshevApproximation:
                     )
             if any(len(sp) > 0 for sp in special_points):
                 from pychebyshev.spline import ChebyshevSpline
-                domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+                domain, n_nodes = _own_grid(domain, n_nodes)
                 if n_nodes is not None and not any(isinstance(n, list) for n in n_nodes):
                     raise ValueError(
                         "n_nodes must be nested as List[List[int]] when special_points "
@@ -388,7 +406,6 @@ class ChebyshevApproximation:
                     )
                 return ChebyshevSpline(
                     function,
-                    num_dimensions,
                     domain,
                     n_nodes=n_nodes,
                     knots=special_points,
@@ -403,14 +420,13 @@ class ChebyshevApproximation:
     def __init__(
         self,
         function: Callable,
-        num_dimensions: int,
         domain: DomainLike,
         n_nodes: AutoNodesLike | None = None,
+        *,
         max_derivative_order: int = 2,
         error_threshold: float | None = None,
         max_n: int = 64,
         special_points: SpecialPoints | KnotsLike | None = None,
-        *,
         defer_build: bool = False,
         n_workers: int | None = None,
     ):
@@ -419,8 +435,7 @@ class ChebyshevApproximation:
         if special_points is not None:
             special_points = [list(k) for k in special_points]
         self.function = function
-        self.num_dimensions = num_dimensions
-        self.domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        self.domain, n_nodes = _own_grid(domain, n_nodes)
         _validate_refinement(error_threshold, max_n)
         self.error_threshold = error_threshold
         self.max_n = max_n
@@ -439,7 +454,7 @@ class ChebyshevApproximation:
                     "Must provide either n_nodes (explicit) or error_threshold "
                     "(auto-N). Got neither."
                 )
-            n_nodes = [None] * num_dimensions
+            n_nodes = [None] * self.num_dimensions
         elif any(n is None for n in n_nodes) and error_threshold is None:
             raise ValueError(
                 "None entries in n_nodes require error_threshold to be set "
@@ -1385,8 +1400,7 @@ class ChebyshevApproximation:
         errors = []
         for n in ns:
             cheb = ChebyshevApproximation(
-                self.function, self.num_dimensions, self.domain,
-                n_nodes=[n] * self.num_dimensions,
+                self.function, self.domain, [n] * self.num_dimensions
             )
             cheb.build(verbose=False)
             errors.append(cheb.error_estimate())
@@ -1593,7 +1607,6 @@ class ChebyshevApproximation:
 
     @staticmethod
     def nodes(
-        num_dimensions: int,
         domain: DomainLike,
         n_nodes: NodesLike,
     ) -> dict:
@@ -1604,8 +1617,6 @@ class ChebyshevApproximation:
 
         Parameters
         ----------
-        num_dimensions : int
-            Number of dimensions.
         domain : list of (float, float)
             Lower and upper bounds for each dimension.
         n_nodes : list of int
@@ -1627,19 +1638,18 @@ class ChebyshevApproximation:
 
         Examples
         --------
-        >>> info = ChebyshevApproximation.nodes(1, [[-1, 1]], [5])
+        >>> info = ChebyshevApproximation.nodes([[-1, 1]], [5])
         >>> info['shape']
         (5,)
         >>> info['full_grid'].shape
         (5, 1)
         """
-        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
+        domain, n_nodes = _own_grid(domain, n_nodes)
         from pychebyshev._extrude_slice import _make_nodes_for_dim
 
-        nodes_per_dim = []
-        for d in range(num_dimensions):
-            lo, hi = domain[d]
-            nodes_per_dim.append(_make_nodes_for_dim(lo, hi, n_nodes[d]))
+        nodes_per_dim = [
+            _make_nodes_for_dim(lo, hi, n) for (lo, hi), n in zip(domain, n_nodes, strict=True)
+        ]
 
         grids = np.meshgrid(*nodes_per_dim, indexing="ij")
         full_grid = np.column_stack([g.ravel() for g in grids])
@@ -1684,8 +1694,7 @@ class ChebyshevApproximation:
         """
         lo, hi = domain_1d
         cheb = cls(
-            function, 1, [[lo, hi]],
-            error_threshold=error_threshold, max_n=max_n,
+            function, [[lo, hi]], error_threshold=error_threshold, max_n=max_n
         )
         # Called directly so that the max_n warning points at the caller's line.
         cheb._build_with_threshold(verbose=False)
@@ -1694,10 +1703,9 @@ class ChebyshevApproximation:
     @classmethod
     def from_values(
         cls,
-        tensor_values: ArrayLike,
-        num_dimensions: int,
+        values: ArrayLike,
         domain: DomainLike,
-        n_nodes: NodesLike,
+        *,
         max_derivative_order: int = 2,
     ) -> ChebyshevApproximation:
         """Create an interpolant from pre-computed function values.
@@ -1708,18 +1716,14 @@ class ChebyshevApproximation:
 
         Parameters
         ----------
-        tensor_values : numpy.ndarray
-            Function values on the Chebyshev grid.  Shape must equal
-            ``tuple(n_nodes)``.  Entry ``tensor_values[i0, i1, ...]``
+        values : array_like
+            Function values on the Chebyshev grid, with one axis per
+            dimension.  The shape gives the node counts.  Entry ``values[i0, i1, ...]``
             corresponds to the function evaluated at
             ``(nodes[0][i0], nodes[1][i1], ...)``, where ``nodes`` are the
             arrays returned by ``nodes()``.
-        num_dimensions : int
-            Number of dimensions.
         domain : list of (float, float)
             Lower and upper bounds for each dimension.
-        n_nodes : list of int
-            Number of Chebyshev nodes per dimension.
         max_derivative_order : int, optional
             Maximum derivative order (default 2).
 
@@ -1731,60 +1735,35 @@ class ChebyshevApproximation:
         Raises
         ------
         ValueError
-            If *tensor_values* shape does not match *n_nodes*, contains
-            NaN or Inf, or if dimension parameters are inconsistent.
+            If *values* does not have one axis per dimension, or contains
+            NaN or Inf.
 
         Examples
         --------
         >>> import math
-        >>> info = ChebyshevApproximation.nodes(1, [[0, 3.15]], [20])
+        >>> info = ChebyshevApproximation.nodes([[0, 3.15]], [20])
         >>> vals = np.sin(info['full_grid'][:, 0]).reshape(info['shape'])
-        >>> cheb = ChebyshevApproximation.from_values(vals, 1, [[0, 3.15]], [20])
+        >>> cheb = ChebyshevApproximation.from_values(vals, [[0, 3.15]])
         >>> abs(cheb.vectorized_eval([1.0], [0]) - math.sin(1.0)) < 1e-10
         True
         """
-        tensor_values = np.asarray(tensor_values, dtype=float)
-
-        # --- validation ---
-        domain, n_nodes = _own_grid(num_dimensions, domain, n_nodes)
-        expected_shape = tuple(n_nodes)
-        if tensor_values.shape != expected_shape:
-            raise ValueError(
-                f"tensor_values.shape={tensor_values.shape} does not match "
-                f"n_nodes={expected_shape}"
-            )
-        if not np.isfinite(tensor_values).all():
-            raise ValueError("tensor_values contains NaN or Inf")
+        values, domain, n_nodes = _own_values(values, domain)
 
         # --- build the object without calling __init__ ---
         from pychebyshev._extrude_slice import _make_nodes_for_dim
 
         obj = object.__new__(cls)
         obj.function = None
-        obj.num_dimensions = num_dimensions
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj.max_derivative_order = max_derivative_order
 
         # Chebyshev nodes
-        obj.nodes = []
-        for d in range(num_dimensions):
-            lo, hi = domain[d]
-            obj.nodes.append(_make_nodes_for_dim(lo, hi, n_nodes[d]))
-
-        obj.tensor_values = tensor_values.copy()
-
-        # Barycentric weights
-        obj.weights = []
-        for d in range(num_dimensions):
-            obj.weights.append(_root_weights(obj.nodes[d]))
-
-        # Differentiation matrices
-        obj.diff_matrices = []
-        for d in range(num_dimensions):
-            obj.diff_matrices.append(
-                compute_differentiation_matrix(obj.nodes[d], obj.weights[d])
-            )
+        obj.nodes = [
+            _make_nodes_for_dim(lo, hi, n) for (lo, hi), n in zip(domain, n_nodes, strict=True)
+        ]
+        obj.tensor_values = values
+        obj.weights, obj.diff_matrices = _axis_operators(obj.nodes)
 
         obj.build_time = 0.0
         obj.n_evaluations = 0
@@ -1810,7 +1789,6 @@ class ChebyshevApproximation:
         """
         obj = object.__new__(cls)
         obj.function = None
-        obj.num_dimensions = source.num_dimensions
         obj.domain = [list(bounds) for bounds in source.domain]
         obj.n_nodes = list(source.n_nodes)
         obj.max_derivative_order = source.max_derivative_order
@@ -1893,10 +1871,8 @@ class ChebyshevApproximation:
             domain.insert(dim_idx, [lo, hi])
             n_nodes.insert(dim_idx, n)
 
-        new_ndim = self.num_dimensions + len(sorted_params)
         obj = object.__new__(ChebyshevApproximation)
         obj.function = None
-        obj.num_dimensions = new_ndim
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj.max_derivative_order = self.max_derivative_order
@@ -1980,10 +1956,8 @@ class ChebyshevApproximation:
             del domain[dim_idx]
             del n_nodes[dim_idx]
 
-        new_ndim = self.num_dimensions - len(sorted_params)
         obj = object.__new__(ChebyshevApproximation)
         obj.function = None
-        obj.num_dimensions = new_ndim
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj.max_derivative_order = self.max_derivative_order
@@ -2091,13 +2065,11 @@ class ChebyshevApproximation:
             del domain[d]
             del n_nodes[d]
 
-        new_ndim = self.num_dimensions - len(dims)
-        if new_ndim == 0:
+        if not domain:
             return float(tensor)
 
         obj = object.__new__(ChebyshevApproximation)
         obj.function = None
-        obj.num_dimensions = new_ndim
         obj.domain = domain
         obj.n_nodes = n_nodes
         obj.max_derivative_order = self.max_derivative_order

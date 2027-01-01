@@ -15,7 +15,7 @@ class TestTtSwapAdjacent:
     def test_swap_preserves_function_2d(self):
         """Swapping the only swap-position in a 2D TT preserves the function."""
         f = lambda p: p[0] + 2 * p[1]
-        tt = ChebyshevTT(f, 2, [[-1, 1], [-2, 2]], [5, 5], tolerance=1e-10)
+        tt = ChebyshevTT(f, [[-1, 1], [-2, 2]], [5, 5], tolerance=1e-10)
         tt.build()
         cores = [c.copy() for c in tt._coeff_cores]
 
@@ -40,7 +40,7 @@ class TestTtSwapAdjacent:
         """Swapping interior axes (1,2) in 3D preserves the function tensor."""
         f = lambda p: p[0] + 2 * p[1] + 3 * p[2] + p[0] * p[1]
         tt = ChebyshevTT(
-            f, 3, [[-1, 1], [-1, 1], [-1, 1]], [5, 5, 5], tolerance=1e-10
+            f, [[-1, 1], [-1, 1], [-1, 1]], [5, 5, 5], tolerance=1e-10
         )
         tt.build()
         cores = [c.copy() for c in tt._coeff_cores]
@@ -63,7 +63,7 @@ class TestTtSwapAdjacent:
     def test_swap_invalid_index(self):
         """Out-of-range i raises ValueError."""
         f = lambda p: p[0]
-        tt = ChebyshevTT(f, 2, [[-1, 1], [-1, 1]], [3, 3])
+        tt = ChebyshevTT(f, [[-1, 1], [-1, 1]], [3, 3])
         tt.build()
         with pytest.raises(ValueError, match="out of range"):
             _tt_swap_adjacent(list(tt._coeff_cores), i=5, max_rank=10)
@@ -77,7 +77,7 @@ class TestReorder:
     def _build_3d(self):
         f = lambda p: np.sin(p[0]) + p[1] ** 2 + np.cos(p[2])
         tt = ChebyshevTT(
-            f, 3, [[-1, 1], [-1, 1], [-1, 1]], [9, 9, 9],
+            f, [[-1, 1], [-1, 1], [-1, 1]], [9, 9, 9],
             tolerance=1e-10, max_rank=12,
         )
         tt.build()
@@ -116,7 +116,7 @@ class TestReorder:
         """reorder() swaps n_nodes and domain into storage order."""
         f = lambda p: p[0] + 2 * p[1] + 3 * p[2]
         tt = ChebyshevTT(
-            f, 3, [[-1, 1], [-2, 2], [-3, 3]], [3, 5, 7], tolerance=1e-10
+            f, [[-1, 1], [-2, 2], [-3, 3]], [3, 5, 7], tolerance=1e-10
         )
         tt.build()
         new = tt.reorder([2, 0, 1])
@@ -133,7 +133,7 @@ def _build_non_identity_tt(num_dim=3):
     else:
         f = lambda p: np.sin(p[0]) + p[1] ** 2 + np.cos(p[2])
     tt = ChebyshevTT(
-        f, num_dim, [[-1, 1]] * num_dim, [9] * num_dim,
+        f, [[-1, 1]] * num_dim, [9] * num_dim,
         tolerance=1e-10, max_rank=12,
     )
     tt.build()
@@ -262,7 +262,7 @@ class TestToDenseThreading:
         """A few corner grid points: dense[i] == eval at the corresponding point."""
         f = lambda p: np.sin(p[0]) + p[1] ** 2 + np.cos(p[2])
         tt = ChebyshevTT(
-            f, 3, [[-1, 1], [-2, 2], [-1, 1]], [5, 5, 5],
+            f, [[-1, 1], [-2, 2], [-1, 1]], [5, 5, 5],
             tolerance=1e-10, max_rank=12,
         )
         tt.build()
@@ -311,7 +311,7 @@ class TestSliceThreading:
         """Out-of-domain value uses original-dim's domain (user frame)."""
         f = lambda p: p[0] + p[1] + p[2]
         tt = ChebyshevTT(
-            f, 3, [[-1, 1], [-2, 2], [-3, 3]], [3, 3, 3], tolerance=1e-10
+            f, [[-1, 1], [-2, 2], [-3, 3]], [3, 3, 3], tolerance=1e-10
         )
         tt.build()
         permuted = tt.reorder([2, 0, 1])
@@ -484,7 +484,7 @@ class TestCrossFeatureStress:
         import pickle
         f = lambda p: np.sin(p[0]) + p[1] ** 2 + 0.5 * p[2]
         tt = ChebyshevTT(
-            f, 3, [[-1, 1]] * 3, [9] * 3, tolerance=1e-10, max_rank=12
+            f, [[-1, 1]] * 3, [9] * 3, tolerance=1e-10, max_rank=12
         )
         tt.build()
 
@@ -517,7 +517,7 @@ class TestCrossFeatureStress:
         """Add two TTs from different orderings via explicit reorder()."""
         f = lambda p: np.exp(-p[0] * p[1] - 0.3 * p[2])
         a = ChebyshevTT(
-            f, 3, [[-1, 1]] * 3, [9] * 3, tolerance=1e-10, max_rank=12
+            f, [[-1, 1]] * 3, [9] * 3, tolerance=1e-10, max_rank=12
         )
         a.build()
         a_perm = a.reorder([2, 0, 1])
@@ -582,8 +582,7 @@ class TestGetEvaluationPointsFrame:
         """Canonical (identity _dim_order) — round-trip works."""
         def f(x): return 0.3 * x[0] + 0.7 * x[1] - 0.2 * x[2]
         tt = ChebyshevTT(
-            f, num_dimensions=3,
-            domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[5, 5, 5],
+            f, domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[5, 5, 5],
         )
         tt.build(verbose=False)
         points = tt.get_evaluation_points()
@@ -603,8 +602,7 @@ class TestGetEvaluationPointsFrame:
         must still work in user-frame coordinates."""
         def f(x): return 0.3 * x[0] + 0.7 * x[1] - 0.2 * x[2]
         tt = ChebyshevTT(
-            f, num_dimensions=3,
-            domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[5, 5, 5],
+            f, domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[5, 5, 5],
         )
         tt.build(verbose=False)
         tt_reordered = tt.reorder([2, 0, 1])
@@ -626,8 +624,7 @@ class TestGetEvaluationPointsFrame:
         domain[d], not the storage-frame domain."""
         def f(x): return x[0] + x[1] + x[2]
         tt = ChebyshevTT(
-            f, num_dimensions=3,
-            domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[5, 5, 5],
+            f, domain=[(-1, 1), (-2, 2), (-3, 3)], n_nodes=[5, 5, 5],
         )
         tt.build(verbose=False)
         tt_reordered = tt.reorder([2, 0, 1])
@@ -671,7 +668,7 @@ class TestEvalMultiNoDimOrderMutation:
         for a reordered TT."""
         def f(x): return x[0] ** 2 + x[1] - x[2]
         tt = ChebyshevTT(
-            f, num_dimensions=3, domain=[(-1, 1)] * 3, n_nodes=[7, 7, 7],
+            f, domain=[(-1, 1)] * 3, n_nodes=[7, 7, 7],
         )
         tt.build(verbose=False)
         tt_reordered = tt.reorder([2, 0, 1])

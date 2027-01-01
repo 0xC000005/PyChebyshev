@@ -15,7 +15,7 @@ from pychebyshev import (
 
 
 def make_fit(kind, function):
-    args = (function, 2, [[-1, 1], [-1, 1]], [4, 4])
+    args = (function, [[-1, 1], [-1, 1]], [4, 4])
     if kind == "dense":
         return ChebyshevApproximation(*args)
     if kind == "spline":
@@ -74,7 +74,7 @@ def test_failed_first_build_is_unavailable(failure, tmp_path):
 
     lo = 1.7e9
     domain = [lo, math.nextafter(lo, math.inf)] if failure == "coincident" else [-1, 1]
-    fit = ChebyshevApproximation(sample, 1, [domain], [4])
+    fit = ChebyshevApproximation(sample, [domain], [4])
     with pytest.raises(ArithmeticError if failure == "callback" else ValueError):
         fit.build(verbose=False)
     assert not fit.is_construction_finished()
@@ -150,7 +150,7 @@ def test_overlapping_calls_use_independent_scratch():
 
 def test_scaling_parent_leaves_unsliced_slide_unchanged():
     parent = ChebyshevSlider(
-        lambda p: sum(p), 3, [[-1, 1]] * 3, [4] * 3, [[0, 1], [2]], [0] * 3
+        lambda p: sum(p), [[-1, 1]] * 3, [4] * 3, [[0, 1], [2]], [0] * 3
     )
     parent.build(verbose=False)
     child = parent.slice((1, 0.5))

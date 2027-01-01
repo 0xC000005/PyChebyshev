@@ -29,7 +29,7 @@ def run(reader, path, *point):
 
 @pytest.mark.parametrize("width, n", [(1.0, 1), (2.0, 20), (1000.0, 130), (1e6, 60), (1e-3, 90)])
 def test_linear_function_on_narrow_and_wide_domains(reader, tmp_path, width, n):
-    model = ChebyshevApproximation(lambda x: 1 + (x[0] - width / 2) / width, 1, [[0, width]], [n])
+    model = ChebyshevApproximation(lambda x: 1 + (x[0] - width / 2) / width, [[0, width]], [n])
     model.build(verbose=False)
     path = tmp_path / "model.pcb"
     model.save(path, format="binary")

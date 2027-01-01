@@ -16,11 +16,11 @@ EPOCH = 1.7e9
 def test_timestamp_grid_reproduces_exponential(route, tmp_path):
     domain = [[EPOCH, EPOCH + 1]]
     a = ChebyshevApproximation(
-        lambda p: math.exp(-1.5 * (p[0] - EPOCH)), 1, domain, [16]
+        lambda p: math.exp(-1.5 * (p[0] - EPOCH)), domain, [16]
     )
     a.build(verbose=False)
     if route == "values":
-        a = ChebyshevApproximation.from_values(a.tensor_values, 1, domain, [16])
+        a = ChebyshevApproximation.from_values(a.tensor_values, domain)
     if route == "slice":
         a = a.extrude((1, (-1, 1), 3)).slice((1, 0.25))
     if route in ("pickle", "binary"):
@@ -34,7 +34,7 @@ def test_timestamp_grid_reproduces_exponential(route, tmp_path):
 
 
 def test_extruded_timestamp_weights_annihilate_linear_polynomial():
-    a = ChebyshevApproximation(lambda p: p[0], 1, [[0, 1]], [3])
+    a = ChebyshevApproximation(lambda p: p[0], [[0, 1]], [3])
     a.build(verbose=False)
     b = a.extrude((1, (EPOCH, EPOCH + 1), 16))
     weights = b.weights[1]
@@ -44,7 +44,7 @@ def test_extruded_timestamp_weights_annihilate_linear_polynomial():
 
 @pytest.mark.parametrize("scale", [1e-18, 1e-14, 1.0])
 def test_tt_svd_preserves_scaled_polynomial(scale):
-    t = ChebyshevTT(lambda p: scale * (1 + p[0] * p[1]), 2, [[-1, 1]] * 2, [6, 6])
+    t = ChebyshevTT(lambda p: scale * (1 + p[0] * p[1]), [[-1, 1]] * 2, [6, 6])
     t.build(method="svd", verbose=False)
     assert t.eval([0.5, -0.5]) / scale == pytest.approx(0.75, abs=1e-12)
 
@@ -55,7 +55,7 @@ def test_binary_save_respects_existing_permissions(tmp_path, mode):
     path = tmp_path / "fit.pcb"
     path.write_bytes(b"old")
     path.chmod(mode)
-    a = ChebyshevApproximation(lambda p: p[0], 1, [[0, 1]], [3])
+    a = ChebyshevApproximation(lambda p: p[0], [[0, 1]], [3])
     a.build(verbose=False)
     if mode == 0o444:
         with pytest.raises(PermissionError):
@@ -69,7 +69,7 @@ def test_binary_save_respects_existing_permissions(tmp_path, mode):
 @pytest.mark.parametrize("lo, hi", [(0, 1e-6), (-1e8, 1e8)])
 def test_scaled_weights_keep_high_order_grids_finite(lo, hi):
     a = ChebyshevApproximation(
-        lambda p: math.exp((p[0] - lo) / (hi - lo)), 1, [[lo, hi]], [150]
+        lambda p: math.exp((p[0] - lo) / (hi - lo)), [[lo, hi]], [150]
     )
     a.build(verbose=False)
     assert np.all(np.isfinite(a.weights[0]) & (a.weights[0] != 0))
@@ -79,7 +79,6 @@ def test_scaled_weights_keep_high_order_grids_finite(lo, hi):
 def test_tensor_train_slice_uses_stored_timestamp_grid():
     t = ChebyshevTT(
         lambda p: math.exp(-1.5 * (p[0] - EPOCH)) + p[1],
-        2,
         [[EPOCH, EPOCH + 1], [-1, 1]],
         [16, 4],
     )

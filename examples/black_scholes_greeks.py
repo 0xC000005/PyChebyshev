@@ -19,7 +19,6 @@ def black_scholes_call(x):
 # Build 5D interpolant
 cheb = ChebyshevApproximation(
     black_scholes_call,
-    num_dimensions=5,
     domain=[[80, 120], [90, 110], [0.25, 1.0], [0.15, 0.35], [0.01, 0.08]],
     n_nodes=[11, 11, 11, 11, 11],
 )

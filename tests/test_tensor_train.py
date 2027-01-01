@@ -29,7 +29,7 @@ class TestAccuracy:
         def f(x):
             return math.sin(x[0])
 
-        tt = ChebyshevTT(f, 1, [[-1, 1]], [11], max_rank=3)
+        tt = ChebyshevTT(f, [[-1, 1]], [11], max_rank=3)
         tt.build(verbose=False, method="svd")
         for x in [-0.9, -0.3, 0.0, 0.5, 0.99]:
             assert abs(tt.eval([x]) - math.sin(x)) < 1e-8
@@ -68,7 +68,7 @@ class TestAccuracy:
         def f(x):
             return x[0]**2 * x[1] + x[2]
 
-        tt = ChebyshevTT(f, 3, [[-1, 1], [-1, 1], [-1, 1]], [7, 7, 7], max_rank=5)
+        tt = ChebyshevTT(f, [[-1, 1], [-1, 1], [-1, 1]], [7, 7, 7], max_rank=5)
         tt.build(verbose=False, method="svd")
         test_pts = [[0.5, 0.3, 0.1], [-0.8, 0.7, -0.5], [0.0, 1.0, -1.0]]
         for pt in test_pts:
@@ -176,7 +176,7 @@ class TestStructure:
 
         errors = {}
         for mr in [3, 8]:
-            tt = ChebyshevTT(f, 3, [[-1, 1]] * 3, [11, 11, 11], max_rank=mr)
+            tt = ChebyshevTT(f, [[-1, 1]] * 3, [11, 11, 11], max_rank=mr)
             tt.build(verbose=False, method="svd")
             errs = []
             rng = np.random.default_rng(42)
@@ -212,7 +212,7 @@ class TestInfrastructure:
 
     def test_not_built_raises(self):
         """Operations before build() should raise RuntimeError."""
-        tt = ChebyshevTT(sin_sum_3d, 3, [[-1, 1]] * 3, [5, 5, 5])
+        tt = ChebyshevTT(sin_sum_3d, [[-1, 1]] * 3, [5, 5, 5])
         with pytest.raises(RuntimeError, match="build"):
             tt.eval([0.0, 0.0, 0.0])
         with pytest.raises(RuntimeError, match="build"):
@@ -228,19 +228,19 @@ class TestInfrastructure:
 
     def test_invalid_method(self):
         """build() with unknown method should raise ValueError."""
-        tt = ChebyshevTT(sin_sum_3d, 3, [[-1, 1]] * 3, [5, 5, 5])
+        tt = ChebyshevTT(sin_sum_3d, [[-1, 1]] * 3, [5, 5, 5])
         with pytest.raises(ValueError, match="method"):
             tt.build(method="bad")
 
     def test_domain_validation(self):
         """Mismatched domain length should raise ValueError."""
         with pytest.raises(ValueError):
-            ChebyshevTT(sin_sum_3d, 3, [[-1, 1], [-1, 1]], [5, 5, 5])
+            ChebyshevTT(sin_sum_3d, [[-1, 1], [-1, 1]], [5, 5, 5])
 
     def test_nodes_validation(self):
         """Mismatched n_nodes length should raise ValueError."""
         with pytest.raises(ValueError):
-            ChebyshevTT(sin_sum_3d, 3, [[-1, 1]] * 3, [5, 5])
+            ChebyshevTT(sin_sum_3d, [[-1, 1]] * 3, [5, 5])
 
     def test_serialization_roundtrip(self, tt_sin_3d):
         """save/load round-trip preserves evaluation."""
@@ -311,7 +311,7 @@ class TestCoverageGaps:
         def f(x):
             return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
 
-        tt = ChebyshevTT(f, 3, [[-1, 1]] * 3, [7, 7, 7], max_rank=3)
+        tt = ChebyshevTT(f, [[-1, 1]] * 3, [7, 7, 7], max_rank=3)
         tt.build(verbose=True, method="cross")
         captured = capsys.readouterr()
         assert "Building" in captured.out
@@ -322,7 +322,7 @@ class TestCoverageGaps:
         def f(x):
             return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
 
-        tt = ChebyshevTT(f, 3, [[-1, 1]] * 3, [5, 5, 5], max_rank=3)
+        tt = ChebyshevTT(f, [[-1, 1]] * 3, [5, 5, 5], max_rank=3)
         tt.build(verbose=True, method="svd")
         captured = capsys.readouterr()
         assert "Building" in captured.out
@@ -388,7 +388,7 @@ class TestCoverageGaps:
         def f(x):
             return x[0]
 
-        tt = ChebyshevTT(f, 3, [[-1, 1]] * 3, [5, 5, 5], max_rank=3)
+        tt = ChebyshevTT(f, [[-1, 1]] * 3, [5, 5, 5], max_rank=3)
         s = str(tt)
         assert "not built" in s
         assert "Domain:" in s
@@ -398,7 +398,7 @@ class TestCoverageGaps:
         def f(x):
             return sum(x)
 
-        tt = ChebyshevTT(f, 7, [[-1, 1]] * 7, [3] * 7, max_rank=2)
+        tt = ChebyshevTT(f, [[-1, 1]] * 7, [3] * 7, max_rank=2)
         s = str(tt)
         assert "...]" in s
         assert "..." in s
@@ -427,7 +427,7 @@ class TestOrthogonalization:
         from pychebyshev.tensor_train import ChebyshevTT
         def f(x):
             return np.sin(x[0]) * np.cos(x[1]) + 0.3 * x[2] ** 2
-        tt = ChebyshevTT(f, 3, [(-1.0, 1.0)] * 3, [11, 11, 11],
+        tt = ChebyshevTT(f, [(-1.0, 1.0)] * 3, [11, 11, 11],
                          tolerance=1e-6, max_rank=6)
         tt.build(verbose=False, method="cross", seed=42)
         return tt
@@ -482,7 +482,7 @@ class TestOrthogonalization:
 
     def test_orth_left_on_unbuilt_raises(self):
         from pychebyshev.tensor_train import ChebyshevTT
-        tt = ChebyshevTT(lambda x: x[0], 2, [(-1.0, 1.0)] * 2, [5, 5])
+        tt = ChebyshevTT(lambda x: x[0], [(-1.0, 1.0)] * 2, [5, 5])
         with pytest.raises(RuntimeError, match="Call build"):
             tt.orth_left(position=1)
 
@@ -498,9 +498,9 @@ class TestInnerProduct:
             return np.cos(x[0]) * x[1]
         domain = [(-1.0, 1.0), (-1.0, 1.0)]
         n_nodes = [8, 8]
-        tt_a = ChebyshevTT(f, 2, domain, n_nodes,
+        tt_a = ChebyshevTT(f, domain, n_nodes,
                            tolerance=1e-8, max_rank=8)
-        tt_b = ChebyshevTT(g, 2, domain, n_nodes,
+        tt_b = ChebyshevTT(g, domain, n_nodes,
                            tolerance=1e-8, max_rank=8)
         tt_a.build(verbose=False, method="cross", seed=1)
         tt_b.build(verbose=False, method="cross", seed=2)
@@ -523,7 +523,7 @@ class TestInnerProduct:
         from pychebyshev.tensor_train import ChebyshevTT
         def f(x):
             return np.cos(x[0]) + x[1] ** 2
-        tt = ChebyshevTT(f, 2, [(-1.0, 1.0)] * 2, [10, 10],
+        tt = ChebyshevTT(f, [(-1.0, 1.0)] * 2, [10, 10],
                          tolerance=1e-8, max_rank=8)
         tt.build(verbose=False, method="cross", seed=0)
         ip = tt.inner_product(tt)
@@ -539,7 +539,7 @@ class TestInnerProduct:
 
     def test_inner_product_raises_on_non_tt(self):
         from pychebyshev.tensor_train import ChebyshevTT
-        tt = ChebyshevTT(lambda x: x[0], 2, [(-1.0, 1.0)] * 2, [5, 5],
+        tt = ChebyshevTT(lambda x: x[0], [(-1.0, 1.0)] * 2, [5, 5],
                          tolerance=1e-4, max_rank=3)
         tt.build(verbose=False, method="cross")
         with pytest.raises(ValueError, match="must be a ChebyshevTT"):
@@ -547,9 +547,9 @@ class TestInnerProduct:
 
     def test_inner_product_raises_on_domain_mismatch(self):
         from pychebyshev.tensor_train import ChebyshevTT
-        tt_a = ChebyshevTT(lambda x: x[0], 2, [(-1.0, 1.0)] * 2, [5, 5],
+        tt_a = ChebyshevTT(lambda x: x[0], [(-1.0, 1.0)] * 2, [5, 5],
                            tolerance=1e-4, max_rank=3)
-        tt_b = ChebyshevTT(lambda x: x[0], 2, [(-2.0, 2.0)] * 2, [5, 5],
+        tt_b = ChebyshevTT(lambda x: x[0], [(-2.0, 2.0)] * 2, [5, 5],
                            tolerance=1e-4, max_rank=3)
         tt_a.build(verbose=False, method="cross")
         tt_b.build(verbose=False, method="cross")
@@ -558,9 +558,9 @@ class TestInnerProduct:
 
     def test_inner_product_raises_on_n_nodes_mismatch(self):
         from pychebyshev.tensor_train import ChebyshevTT
-        tt_a = ChebyshevTT(lambda x: x[0], 2, [(-1.0, 1.0)] * 2, [5, 5],
+        tt_a = ChebyshevTT(lambda x: x[0], [(-1.0, 1.0)] * 2, [5, 5],
                            tolerance=1e-4, max_rank=3)
-        tt_b = ChebyshevTT(lambda x: x[0], 2, [(-1.0, 1.0)] * 2, [7, 7],
+        tt_b = ChebyshevTT(lambda x: x[0], [(-1.0, 1.0)] * 2, [7, 7],
                            tolerance=1e-4, max_rank=3)
         tt_a.build(verbose=False, method="cross")
         tt_b.build(verbose=False, method="cross")
@@ -569,8 +569,8 @@ class TestInnerProduct:
 
     def test_inner_product_raises_on_unbuilt_self(self):
         from pychebyshev.tensor_train import ChebyshevTT
-        tt_a = ChebyshevTT(lambda x: x[0], 2, [(-1.0, 1.0)] * 2, [5, 5])
-        tt_b = ChebyshevTT(lambda x: x[0], 2, [(-1.0, 1.0)] * 2, [5, 5],
+        tt_a = ChebyshevTT(lambda x: x[0], [(-1.0, 1.0)] * 2, [5, 5])
+        tt_b = ChebyshevTT(lambda x: x[0], [(-1.0, 1.0)] * 2, [5, 5],
                            tolerance=1e-4, max_rank=3)
         tt_b.build(verbose=False, method="cross")
         with pytest.raises(RuntimeError, match="Call build"):
@@ -578,9 +578,9 @@ class TestInnerProduct:
 
     def test_inner_product_raises_on_unbuilt_other(self):
         from pychebyshev.tensor_train import ChebyshevTT
-        tt_a = ChebyshevTT(lambda x: x[0], 2, [(-1.0, 1.0)] * 2, [5, 5],
+        tt_a = ChebyshevTT(lambda x: x[0], [(-1.0, 1.0)] * 2, [5, 5],
                            tolerance=1e-4, max_rank=3)
-        tt_b = ChebyshevTT(lambda x: x[0], 2, [(-1.0, 1.0)] * 2, [5, 5])
+        tt_b = ChebyshevTT(lambda x: x[0], [(-1.0, 1.0)] * 2, [5, 5])
         tt_a.build(verbose=False, method="cross")
         with pytest.raises(RuntimeError, match="Call build"):
             tt_a.inner_product(tt_b)
@@ -589,7 +589,7 @@ class TestInnerProduct:
         """Two TTs with different _dim_order must raise ValueError."""
         def f(x): return x[0] ** 2 + x[1] + x[2] ** 2
         tt_canonical = ChebyshevTT(
-            f, num_dimensions=3, domain=[(-1, 1)] * 3, n_nodes=[5, 5, 5]
+            f, domain=[(-1, 1)] * 3, n_nodes=[5, 5, 5]
         )
         tt_canonical.build(verbose=False)
         tt_reordered = tt_canonical.reorder([2, 0, 1])
@@ -604,10 +604,10 @@ class TestInnerProduct:
         succeeds and matches the canonical-vs-canonical result."""
         def f(x): return x[0] ** 2 + x[1] + x[2] ** 2
         tt_a = ChebyshevTT(
-            f, num_dimensions=3, domain=[(-1, 1)] * 3, n_nodes=[5, 5, 5]
+            f, domain=[(-1, 1)] * 3, n_nodes=[5, 5, 5]
         )
         tt_b = ChebyshevTT(
-            f, num_dimensions=3, domain=[(-1, 1)] * 3, n_nodes=[5, 5, 5]
+            f, domain=[(-1, 1)] * 3, n_nodes=[5, 5, 5]
         )
         tt_a.build(verbose=False)
         tt_b.build(verbose=False)
@@ -643,7 +643,7 @@ class TestBuildMethod:
 
     def test_invalid_method_raises(self):
         from pychebyshev.tensor_train import ChebyshevTT
-        tt = ChebyshevTT(lambda x: x[0], 1, [(-1.0, 1.0)], [5])
+        tt = ChebyshevTT(lambda x: x[0], [(-1.0, 1.0)], [5])
         with pytest.raises(ValueError, match="'cross' or 'svd'"):
             tt.build(verbose=False, method="bogus")
 
@@ -664,8 +664,8 @@ class TestInnerProductAcrossMethods:
         domain = [(-1.0, 1.0), (-1.0, 1.0)]
         n_nodes = [10, 10]
         kwargs = {"tolerance": 1e-6, "max_rank": 8}
-        tt_svd = ChebyshevTT(f, 2, domain, n_nodes, **kwargs)
-        tt_cross = ChebyshevTT(g, 2, domain, n_nodes, **kwargs)
+        tt_svd = ChebyshevTT(f, domain, n_nodes, **kwargs)
+        tt_cross = ChebyshevTT(g, domain, n_nodes, **kwargs)
         tt_svd.build(verbose=False, method="svd", seed=0)
         tt_cross.build(verbose=False, method="cross", seed=0)
 
@@ -699,10 +699,10 @@ class TestSobolFromTTCores:
         def f(x):
             return x[0] + x[1]
 
-        cheb = ChebyshevApproximation(f, 2, [(-1, 1), (-1, 1)], [7, 7])
+        cheb = ChebyshevApproximation(f, [(-1, 1), (-1, 1)], [7, 7])
         cheb.build(verbose=False)
         ref = cheb.sobol_indices()
-        tt = ChebyshevTT(f, num_dimensions=2, domain=[(-1, 1), (-1, 1)], n_nodes=[7, 7])
+        tt = ChebyshevTT(f, domain=[(-1, 1), (-1, 1)], n_nodes=[7, 7])
         tt.build(verbose=False)
         tt_indices = _compute_sobol_from_tt_cores(tt._coeff_cores)
         # Check first_order and total_order dicts agree
@@ -722,7 +722,7 @@ class TestSobolFromTTCores:
         def f(x):
             return x[0] + 0.01 * x[1] + 0.01 * x[2]
 
-        tt = ChebyshevTT(f, num_dimensions=3, domain=[(-1, 1)] * 3, n_nodes=[8, 8, 8])
+        tt = ChebyshevTT(f, domain=[(-1, 1)] * 3, n_nodes=[8, 8, 8])
         tt.build(verbose=False)
         idx = _compute_sobol_from_tt_cores(tt._coeff_cores)
         # Dim 0 should dominate
@@ -738,10 +738,10 @@ class TestSobolFromTTCores:
         def f(x):
             return x[0] ** 2 + 0.5 * x[1] ** 2 + 0.25 * x[2] ** 2
 
-        cheb = ChebyshevApproximation(f, 3, [(-1, 1)] * 3, [9, 9, 9])
+        cheb = ChebyshevApproximation(f, [(-1, 1)] * 3, [9, 9, 9])
         cheb.build(verbose=False)
         ref = cheb.sobol_indices()
-        tt = ChebyshevTT(f, num_dimensions=3, domain=[(-1, 1)] * 3, n_nodes=[9, 9, 9])
+        tt = ChebyshevTT(f, domain=[(-1, 1)] * 3, n_nodes=[9, 9, 9])
         tt.build(verbose=False)
         idx = _compute_sobol_from_tt_cores(tt._coeff_cores)
         for key in ["first_order", "total_order"]:
@@ -751,7 +751,7 @@ class TestSobolFromTTCores:
 
 def _svd_tt(function, n, max_rank, tolerance=1e-12):
     tt = ChebyshevTT(
-        function, len(n), [[-1, 1]] * len(n), n, max_rank=max_rank, tolerance=tolerance
+        function, [[-1, 1]] * len(n), n, max_rank=max_rank, tolerance=tolerance
     )
     tt.build(verbose=False, method="svd")
     return tt
