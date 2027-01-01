@@ -1153,8 +1153,8 @@ class ChebyshevTT:
         yields $\\sum_{i_1,\\ldots,i_d} C_{\\text{self}}[i_1,\\ldots,i_d] \\,
         C_{\\text{other}}[i_1,\\ldots,i_d]$, where $C$ denotes the full
         coefficient tensor. The core-by-core contraction costs
-        $O(d \\cdot n \\cdot r_s^2 \\cdot r_o^2)$ operations and
-        $O(r_s \\cdot r_o)$ extra memory, where $r_s, r_o$ are the TT ranks
+        $O(d \\cdot n \\cdot r_s \\cdot r_o \\cdot (r_s + r_o))$ operations and
+        $O(n \\cdot r_s \\cdot r_o)$ extra memory, where $r_s, r_o$ are the TT ranks
         of ``self`` and ``other``.
 
         Parameters
@@ -1205,8 +1205,8 @@ class ChebyshevTT:
         for k in range(self.num_dimensions):
             A = self._coeff_cores[k]   # (r_self_k, n_k, r_self_{k+1})
             B = other._coeff_cores[k]  # (r_other_k, n_k, r_other_{k+1})
-            # M[i,j] * A[i,p,a] * B[j,p,b] -> new_M[a,b]
-            M = np.einsum("ij,ipa,jpb->ab", M, A, B)
+            # M[i,j] * B[j,p,b], then A[i,p,a] -> new_M[a,b]. All three at once cost r^4.
+            M = np.tensordot(A, np.tensordot(M, B, 1), ((0, 1), (0, 1)))
         return float(M[0, 0])
 
     def integrate(
