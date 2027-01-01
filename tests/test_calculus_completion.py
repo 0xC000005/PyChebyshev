@@ -287,16 +287,6 @@ class TestTTIntegrateBoundsAndValidation:
         result = tt.integrate()
         assert result == pytest.approx(0.0, abs=1e-10)
 
-    def test_works_after_method_als(self):
-        def f(x, _):
-            return x[0] * x[1] + math.sin(x[0])
-
-        tt = ChebyshevTT(f, 2, [[-1, 1]] * 2, [8, 8])
-        tt.build(verbose=False, method="als")
-        result = tt.integrate()
-        # ∫ x*y dx dy = 0; ∫ sin(x) dx dy = 2 * 0 = 0 over [-1,1]^2
-        assert result == pytest.approx(0.0, abs=1e-8)
-
     def test_serialization_round_trip(self, tmp_path):
         def f(x, _):
             return x[0] * x[1]

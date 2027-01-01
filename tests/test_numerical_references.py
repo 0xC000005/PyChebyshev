@@ -124,9 +124,8 @@ def test_issue_24_sparse_build_and_dense_limits(monkeypatch):
     for materialize in (tt.to_dense, tt.get_evaluation_points):
         with pytest.raises(OverflowError, match="grid"):
             materialize()
-    for method in ("svd", "als"):
-        with pytest.raises(OverflowError, match="grid"):
-            tt.build(method=method, verbose=False)
+    with pytest.raises(OverflowError, match="grid"):
+        tt.build(method="svd", verbose=False)
 
 
 def test_duplicate_axes_with_distinct_domains():

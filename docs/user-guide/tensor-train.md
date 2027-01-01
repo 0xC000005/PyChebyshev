@@ -557,8 +557,8 @@ result = -tt                       # negate one core
 ```
 
 Result rank is automatically rounded to `max(tt_a.max_rank, tt_b.max_rank)` to
-prevent rank explosion on chained operations. Use `run_completion()` (v0.13) to
-re-round to a different target.
+prevent rank explosion on chained operations. Rebuild both
+models with a larger `max_rank` if the sum needs more accuracy.
 
 In-place variants (`+=`, `-=`, `*=`, `/=`) work identically and may return new objects.
 

@@ -52,12 +52,11 @@ def test_slide_added_by_extrude_is_a_complete_model():
 
 
 @pytest.mark.parametrize("make", [reordered, auto_ordered])
-@pytest.mark.parametrize("action", ["build", "run_completion"])
-def test_rebound_function_uses_the_callers_axis_order(make, action):
+def test_rebound_function_uses_the_callers_axis_order(make):
     tt = make()
     order = tt.dim_order
     tt.function = mixed
-    getattr(tt, action)(verbose=False)
+    tt.build(verbose=False)
     point = [0.3, 2.0, 1.5]
     assert tt.dim_order == order
     assert tt.eval(point) == pytest.approx(mixed(point, None), abs=1e-5)

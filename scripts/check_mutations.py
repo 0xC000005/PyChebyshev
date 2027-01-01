@@ -54,24 +54,6 @@ MUTATIONS = [
         "timestamp_grid_reproduces_exponential",
     ),
     (
-        "tensor_train",
-        "else range(d - 1, -1, -1)",
-        "else range(0, -1, -1)",
-        "reverse_sweep_revisits_middle_factor",
-    ),
-    (
-        "tensor_train",
-        "T_new = reconstruct(cores) * scale",
-        "T_new = reconstruct(cores)",
-        "fixed_rank_stops_at_expected_projection",
-    ),
-    (
-        "tensor_train",
-        "return 0.0 if difference == 0 else math.inf",
-        "return 0.0",
-        "nonzero_fit_against_zero_has_infinite_relative_error",
-    ),
-    (
         "barycentric",
         "max(errors) > self.error_threshold",
         "max(errors) >= self.error_threshold",
@@ -84,18 +66,6 @@ MUTATIONS = [
         "exact_tail_threshold_allows_validation_without_growth",
     ),
     (
-        "tensor_train",
-        'range(d) if direction == "left_to_right" else range(d - 1, -1, -1)',
-        "range(d)",
-        "fixed_rank_stops_at_expected_projection",
-    ),
-    (
-        "tensor_train",
-        "if err < tol:",
-        "if err > tol:",
-        "grid_residual_uses_target_scale",
-    ),
-    (
         "barycentric",
         "not capped and errors[dim] > worst",
         "not capped or errors[dim] > worst",
@@ -106,36 +76,6 @@ MUTATIONS = [
         "max(errors) > self.error_threshold",
         "min(errors) > self.error_threshold",
         "selected_axis_reuses_its_own_samples",
-    ),
-    (
-        "tensor_train",
-        "if rel_change < tolerance:",
-        "if rel_change > tolerance:",
-        "fixed_rank_stops_at_expected_projection",
-    ),
-    (
-        "tensor_train",
-        "range(max_iter):",
-        "range(max_iter + 1):",
-        "fixed_rank_stops_at_expected_projection",
-    ),
-    (
-        "tensor_train",
-        "float(difference / norm)",
-        "float(difference * norm)",
-        "fixed_rank_stops_at_expected_projection",
-    ),
-    (
-        "tensor_train",
-        "float(difference / norm)",
-        "float(difference / max(norm, 1e-30))",
-        "grid_residual_uses_target_scale",
-    ),
-    (
-        "tensor_train",
-        "tolerance=tol * 0.1, max_iter=5",
-        "tolerance=tol / 0.1, max_iter=5",
-        "rank_one_stops_only_after_meeting_grid_budget",
     ),
     (
         "barycentric",
@@ -274,6 +214,18 @@ MUTATIONS = [
         "1e-10 * (b - a)",
         "1e-10 * (b - a + 1)",
         "close_roots_on_a_narrow_domain_are_kept",
+    ),
+    (
+        "tensor_train",
+        "max(tt.tolerance, 3 * _residual(tt.cross_diagnostics))",
+        "tt.tolerance",
+        "auto_order_finds_an_order_that_fits_the_rank_cap",
+    ),
+    (
+        "spline",
+        "x = _locate_kink(along, xs[i], xs[i + 2])",
+        "x = float(xs[i + 1])",
+        "auto_knots_land_on_the_kinks",
     ),
 ]
 

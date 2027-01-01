@@ -55,8 +55,17 @@ with the original function and re-save before relying on those results.
   A 200-node model shrinks from 325 KB to 4 KB. Releases up to 0.21.1 cannot use
   the new files.
 
+- **Breaking change.** `ChebyshevTT.with_auto_order()` no longer takes `method`.
+  The random option is gone because the new search found better orders in tests. It runs on
+  a finished model, so it needs two or three builds instead of one per trial. It takes a `seed`.
+- `ChebyshevSpline.auto_knots()` scans five lines per dimension when there are two or more
+  inputs, and ignores kinks whose position depends on other inputs.
+
 ### Removed
 
+- `ChebyshevTT.build(method='als')` and `ChebyshevTT.run_completion()`. Both needed the full
+  grid. Use `method='svd'`, which is much faster there and about as accurate, or rebuild with a
+  larger `max_rank`.
 - `fast_eval()` and the optional Numba support (`pychebyshev[jit]`), deprecated
   since 0.3.0. Use `vectorized_eval()`, which takes the same arguments.
 - Loading no longer fills in fields missing from pickles saved before 0.21.1.
@@ -66,6 +75,11 @@ with the original function and re-save before relying on those results.
 
 ### Fixed
 
+- `ChebyshevTT.with_auto_order()` could return a smaller model that had missed the
+  tolerance instead of an accurate one.
+- `ChebyshevSpline.auto_knots()` puts knots on the kinks. They were on the nearest scan
+  point, which limited accuracy. Neighbouring kinks no longer merge into one
+  knot, and straight lines no longer get knots from rounding.
 - The slide that `ChebyshevSlider.extrude()` adds no longer raises `AttributeError`
   from `get_descriptor()`, `get_special_points()` or `get_derivative_id()`.
 - `ChebyshevTT.sobol_indices()` stays accurate when a function has a large constant

@@ -123,6 +123,60 @@ def _maxvol(A: np.ndarray, tol: float = 1.05, max_iters: int = 100) -> np.ndarra
     return idx
 
 
+def _residual(diagnostics):
+    return max(diagnostics.selection_error, diagnostics.verification_error or 0.0)
+
+
+def _sift(tt, passes):
+    """Find a dimension order with smaller ranks by sifting (Rudell, 1993).
+
+    Each pass moves every dimension through all positions and keeps the best.
+    """
+    from pychebyshev._algebra import _tt_swap_adjacent
+
+    # Counting ranks below the model's own error would count noise.
+    precision = max(tt.tolerance, 3 * _residual(tt.cross_diagnostics))
+    last = tt.num_dimensions - 1
+
+    def swap(state, left):
+        """Swap positions ``left`` and ``left + 1``, leaving ``state`` as it was."""
+        cores, order, center = list(state[0]), list(state[1]), state[2]
+        # Every core outside the pair must be orthogonal. The swap keeps it so.
+        for k in range(center, left):
+            cores[k], cores[k + 1] = _orth_left_core(cores[k], cores[k + 1])
+        for k in range(center, left + 1, -1):
+            cores[k - 1], cores[k] = _orth_right_core(cores[k - 1], cores[k])
+        cores[left:left + 2] = _tt_swap_adjacent(
+            cores[left:left + 2], 0, 4 * tt.max_rank, precision
+        )
+        order[left], order[left + 1] = order[left + 1], order[left]
+        return cores, order, left
+
+    def size(state):
+        return sum(core.shape[2] for core in state[0])
+
+    cores = list(tt._coeff_cores)
+    for k in range(last, 0, -1):
+        cores[k - 1], cores[k] = _orth_right_core(cores[k - 1], cores[k])
+    best = (cores, tt.dim_order, 0)
+    for left in range(last):  # Swap there and back, to drop ranks below the precision.
+        best = swap(swap(best, left), left)
+    for _ in range(passes):
+        start = size(best)
+        for dim in range(tt.num_dimensions):
+            origin = best
+            position = origin[1].index(dim)
+            for lefts in (range(position - 1, -1, -1), range(position, last)):
+                moved = origin
+                for left in lefts:
+                    moved = swap(moved, left)
+                    if size(moved) < size(best):
+                        best = moved
+        if size(best) == start:
+            break
+    return best[1]
+
+
 class CrossDiagnostics(NamedTuple):
     """Residuals of the returned value cores before the coefficient transform."""
 
@@ -737,283 +791,8 @@ def _orth_right_core(
     return new_core_k_minus_1, new_core_k
 
 
-def _relative_difference(current, reference):
-    """Relative Frobenius change without squaring unscaled entries."""
-    difference = np.hypot.reduce((current - reference).ravel())
-    norm = np.hypot.reduce(reference.ravel())
-    if norm == 0:
-        return 0.0 if difference == 0 else math.inf
-    return float(difference / norm)
-
-
-def _als_fixed_rank_sweeps(
-    cores: list[np.ndarray],
-    evals_at: Callable[[tuple[int, ...]], float],
-    n_nodes: list[int],
-    tolerance: float,
-    max_iter: int,
-    verbose: bool = False,
-) -> list[np.ndarray]:
-    """Alternating LS sweeps at fixed TT rank.
-
-    At each core position k, hold all other cores fixed and solve a linear
-    least-squares problem for the coefficients of core k against the target
-    function values on the Chebyshev grid. Sweep left-to-right then
-    right-to-left; repeat up to ``max_iter`` outer iterations or until
-    tolerance reached.
-
-    Parameters
-    ----------
-    cores : list of np.ndarray
-        Initial TT cores, shapes ``(r_k, n_k, r_{k+1})`` with ``r_0 = r_d = 1``.
-    evals_at : callable
-        ``evals_at((i_0, i_1, ..., i_{d-1}))`` returns the target function's
-        value at grid index tuple. May cache internally.
-    n_nodes : list of int
-        Grid size per dimension.
-    tolerance : float
-        Stop when ``||T_new - T_old||_F / ||T_old||_F < tolerance``.
-    max_iter : int
-        Maximum outer iterations (one outer iter = L->R sweep + R->L sweep).
-    verbose : bool
-        Print per-sweep residuals.
-
-    Returns
-    -------
-    list of np.ndarray
-        Refined cores, mutating the input list.
-
-    Notes
-    -----
-    Reference: Holtz, Rohwedder, Schneider (2012),
-    "The Alternating Linear Scheme for Tensor Optimization in the
-    Tensor Train Format," *SIAM J. Sci. Comput.* 34(2), A683-A713.
-
-    This implementation uses the dense LS formulation: at position k,
-    we build design matrix ``A`` of shape
-    ``(prod(n_nodes), r_k * n_k * r_{k+1})`` and solve
-    ``A @ vec(C_k) = b`` via ``np.linalg.lstsq``. For small-to-moderate
-    problems (grid size up to ~1e5) this is direct and robust.
-    """
-    d = len(cores)
-    total_points = math.prod(map(int, n_nodes))
-    # Precompute b (grid values in C-order index) once per call.
-    b = np.empty(total_points, dtype=float)
-    multi_indices = list(np.ndindex(*n_nodes))
-    for flat, idx in enumerate(multi_indices):
-        b[flat] = evals_at(idx)
-
-    def reconstruct(cores_list):
-        T = cores_list[0]
-        for c in cores_list[1:]:
-            T = np.einsum("...i,ijk->...jk", T, c)
-        return T.squeeze(axis=0).squeeze(axis=-1)  # (n_0, n_1, ..., n_{d-1})
-
-    if max_iter <= 0:
-        return cores
-    # Scale the common right-hand side once for all local solves.
-    scale = float(np.max(np.abs(b))) or 1.0
-    b /= scale
-    prev_T = reconstruct(cores)
-    for outer in range(max_iter):
-        for direction in ("left_to_right", "right_to_left"):
-            order = range(d) if direction == "left_to_right" else range(d - 1, -1, -1)
-            for k in order:
-                # Canonicalize around k: cores [0..k-1] left-orth, [k+1..d-1] right-orth.
-                # This is standard ALS and ensures the LS system is well-conditioned.
-                # Brute-force re-canonicalize each step to keep the code simple;
-                # amortized over a sweep this is O(d^2) QRs instead of O(d) but
-                # correctness is the priority.
-                for j in range(k):
-                    cores[j], cores[j + 1] = _orth_left_core(cores[j], cores[j + 1])
-                for j in range(d - 1, k, -1):
-                    cores[j - 1], cores[j] = _orth_right_core(cores[j - 1], cores[j])
-
-                r_left, n_k, r_right = cores[k].shape
-                # Build design matrix A for the LS system A @ vec(C_k) = b.
-                # At flat grid index (i_0, ..., i_{d-1}):
-                # T[i] = (C_0[0, i_0] @ ... @ C_{k-1}[..., i_{k-1}])_alpha
-                #        * C_k[alpha, i_k, beta]
-                #        * (C_{k+1}[beta, i_{k+1}] @ ... @ C_{d-1}[..., i_{d-1}])
-                # So A[flat, alpha*n_k*r_right + i_k*r_right + beta] =
-                #    L_factor[flat, alpha] * delta(i_k, idx[k]) * R_factor[flat, beta]
-                A = np.zeros((total_points, r_left * n_k * r_right), dtype=float)
-
-                # Precompute left and right factor rows for each flat index.
-                # L_factor: (total_points, r_left) -- product of cores [0..k-1]
-                # R_factor: (total_points, r_right) -- product of cores [k+1..d-1]
-                # Initialize with the boundary bond dimension 1 (r_0 = r_d = 1);
-                # the iterated einsum then grows the middle dim to r_left / r_right.
-                L_rows = np.ones((total_points, 1), dtype=float)
-                for j in range(k):
-                    Cj = cores[j]  # (rj, n_j, rj1)
-                    idx_j = np.array([idx[j] for idx in multi_indices])  # (total_points,)
-                    # L_rows @= Cj[:, idx_j, :] slice per-row
-                    # New shape: (total_points, rj1)
-                    slices = Cj[:, idx_j, :]  # (rj, total_points, rj1)
-                    slices = np.transpose(slices, (1, 0, 2))  # (total_points, rj, rj1)
-                    L_rows = np.einsum("pa,pab->pb", L_rows, slices)
-
-                R_rows = np.ones((total_points, 1), dtype=float)
-                for j in range(d - 1, k, -1):
-                    Cj = cores[j]
-                    idx_j = np.array([idx[j] for idx in multi_indices])
-                    slices = Cj[:, idx_j, :]
-                    slices = np.transpose(slices, (1, 0, 2))  # (total_points, rj, rj1)
-                    R_rows = np.einsum("pab,pb->pa", slices, R_rows)
-
-                i_k_arr = np.array([idx[k] for idx in multi_indices])
-                for flat in range(total_points):
-                    alpha_range = np.arange(r_left)
-                    beta_range = np.arange(r_right)
-                    # Fill the r_left * r_right entries for i_k = i_k_arr[flat]
-                    col_base = i_k_arr[flat] * r_right
-                    for alpha in alpha_range:
-                        row_offset = alpha * n_k * r_right + col_base
-                        A[flat, row_offset:row_offset + r_right] = (
-                            L_rows[flat, alpha] * R_rows[flat]
-                        )
-
-                # Solve LS: A @ c = b
-                c_vec, *_ = np.linalg.lstsq(A, b, rcond=None)
-                cores[k] = c_vec.reshape(r_left, n_k, r_right)
-
-        # Check convergence via reconstruction norm
-        T_new = reconstruct(cores) * scale
-        rel_change = _relative_difference(T_new, prev_T)
-        if verbose:
-            print(f"  ALS iter {outer + 1}: rel_change = {rel_change:.3e}")
-        if rel_change < tolerance:
-            break
-        prev_T = T_new
-
-    # The reverse sweep leaves the amplitude in the first core.
-    cores[0] *= scale
-    return cores
-
-
-def _tt_als(
-    function,
-    grids: list[np.ndarray],
-    max_rank: int,
-    tol: float,
-    random_state: int | None,
-    verbose: bool = False,
-) -> tuple[list[np.ndarray], int]:
-    """Rank-adaptive ALS build.
-
-    Returns VALUE cores at the provided grid points (same convention as
-    ``_tt_cross`` and ``_tt_svd``). The caller (``build()``) converts them
-    to coefficient cores via DCT-II.
-
-    Parameters mirror ``_tt_cross`` — in particular ``grids`` is a list of
-    1-D arrays of Chebyshev Type I nodes already scaled to the user's
-    domain. Produced by ``build()`` and passed in unchanged.
-
-    Starts at rank 1 and increments rank by 1 per outer iteration until
-    the grid residual
-    ``||reconstruct(cores) - target_tensor||_F / ||target_tensor||_F``
-    falls below ``tol`` or ``rank`` reaches ``max_rank``.
-
-    Parameters
-    ----------
-    function : callable
-        ``function(point, data) -> float`` where ``point`` is a list of
-        floats and ``data`` is arbitrary (passed as ``None``).
-    grids : list of np.ndarray
-        1-D Chebyshev Type I nodes per dimension, already scaled to
-        the user's domain.
-    max_rank : int
-        Maximum TT rank cap.
-    tol : float
-        Target relative Frobenius residual on the full grid.
-    random_state : int or None
-        Seed for deterministic core initialization.
-    verbose : bool
-        If True, print per-rank residuals.
-
-    Returns
-    -------
-    cores : list of np.ndarray
-        Value cores at the grid points. Shape ``(r_{k-1}, n_k, r_k)``.
-    n_evals : int
-        Number of unique function evaluations (cache size).
-    """
-    rng = np.random.default_rng(random_state)
-    d = len(grids)
-    n_nodes = [len(g) for g in grids]
-
-    # Eval cache by grid-index tuple (same pattern as _tt_cross).
-    cache: dict[tuple, float] = {}
-
-    def evals_at(idx: tuple) -> float:
-        key = tuple(int(i) for i in idx)
-        if key not in cache:
-            pt = [float(grids[k][key[k]]) for k in range(d)]
-            # Match the (point, data) convention used by _tt_cross/_tt_svd.
-            cache[key] = function(pt, None)
-        return cache[key]
-
-    # Precompute target tensor once (full grid). For d=5, n=8 uniformly:
-    # 32K floats ≈ 256 KB. Feasible for small/moderate problems.
-    target = np.empty(n_nodes, dtype=float)
-    for idx in np.ndindex(*n_nodes):
-        target[idx] = evals_at(idx)
-
-    def make_cores(rank: int) -> list[np.ndarray]:
-        shapes = []
-        for k in range(d):
-            r_left = 1 if k == 0 else rank
-            r_right = 1 if k == d - 1 else rank
-            shapes.append((r_left, n_nodes[k], r_right))
-        return [rng.standard_normal(s) for s in shapes]
-
-    def reconstruct(cores_list: list[np.ndarray]) -> np.ndarray:
-        T = cores_list[0]
-        for c in cores_list[1:]:
-            T = np.einsum("...i,ijk->...jk", T, c)
-        return T.squeeze(axis=0).squeeze(axis=-1)
-
-    def grid_residual(cores_list: list[np.ndarray]) -> float:
-        T = reconstruct(cores_list)
-        return _relative_difference(T, target)
-
-    rank = 1
-    cores = make_cores(rank)
-    while True:
-        # Inner loop measures relative change between ALS sweeps; outer loop
-        # measures grid residual vs. target tensor -- two different quantities.
-        # The 0.1 factor tightens inner convergence so the outer check isn't
-        # starved; max_iter=5 caps inner work because rank growth, not more
-        # sweeps, handles residuals the current rank can't reach.
-        cores = _als_fixed_rank_sweeps(
-            cores, evals_at, n_nodes=list(n_nodes),
-            tolerance=tol * 0.1, max_iter=5, verbose=verbose,
-        )
-        err = grid_residual(cores)
-        if verbose:
-            print(f"[ALS] rank {rank}: grid_residual = {err:.3e} (target {tol:.1e})")
-        if err < tol:
-            break
-        if rank >= max_rank:
-            if verbose:
-                print(f"[ALS] reached max_rank={max_rank} before tolerance")
-            break
-        rank += 1
-        cores = make_cores(rank)
-
-    return cores, len(cache)
-
-
-# ======================================================================
-# Value <-> Chebyshev coefficient core conversion
-# ======================================================================
-
 def _value_core_to_coeff_core(value_core: np.ndarray) -> np.ndarray:
     """Value core at Chebyshev Type I nodes -> coefficient core.
-
-    Matches the inline transform originally in ``build()``. Extracted so
-    ALS completion can re-apply it after refinement.
 
     Parameters
     ----------
@@ -1035,8 +814,7 @@ def _coeff_core_to_value_core(coeff_core: np.ndarray) -> np.ndarray:
     """Inverse of :func:`_value_core_to_coeff_core`.
 
     Given a coefficient core, reconstruct values at the Chebyshev Type I
-    nodes along ``axis=1``. Used by ``run_completion`` to pull the current
-    TT cores back into value-space before ALS sweeps.
+    nodes along ``axis=1``.
 
     Derivation: the forward transform (scipy ``norm='backward'``) is
 
@@ -1168,10 +946,9 @@ class ChebyshevTT:
         1. **Generate Chebyshev grids.** Compute Type I Chebyshev nodes
            in each dimension, scaled to the specified domain.
         2. **Build value cores.** Either TT-Cross (evaluating at
-           $O(d \\cdot n \\cdot r^2)$ strategically selected points),
+           $O(d \\cdot n \\cdot r^2)$ strategically selected points) or
            TT-SVD (evaluating the full $O(n^d)$ tensor, then decomposing
-           via sequential SVD), or TT-ALS (rank-adaptive alternating
-           least squares against the full Chebyshev-grid tensor).
+           via sequential SVD).
         3. **Convert to coefficient cores.** Apply DCT-II along the node
            axis of each core to convert from function values at Chebyshev
            nodes to Chebyshev expansion coefficients. This enables
@@ -1188,30 +965,18 @@ class ChebyshevTT:
             progress bar on the sweep loop (requires ``pychebyshev[viz]``).
             Default is True.
         seed : int or None, optional
-            Random seed for initialization. Used by ``method='cross'`` to
-            seed TT-Cross initialization and by ``method='als'`` to
-            deterministically seed the initial cores. Ignored when
-            ``method='svd'``.
+            Random seed for TT-Cross. Ignored when ``method='svd'``.
             The default, 0, makes builds repeatable. ``None`` starts at random.
-        method : ``'cross'``, ``'svd'``, or ``'als'``, optional
+        method : ``'cross'`` or ``'svd'``, optional
             Build algorithm. ``'cross'`` (default) uses TT-Cross to
             evaluate the function at $O(d \\cdot n \\cdot r^2)$ strategically
             selected points. ``'svd'`` builds the full tensor and decomposes
             via truncated SVD -- only feasible for moderate dimensions
-            ($d \\leq 6$) but useful for validation. ``'als'`` runs
-            rank-adaptive alternating least squares: it starts at rank 1
-            and grows the TT rank by $+1$ per outer iteration until the
-            grid residual falls below ``tolerance`` or the rank reaches
-            ``max_rank``. The residual is the relative Frobenius norm
-            $\\|T_{\\text{als}} - T_{\\text{grid}}\\|_F / \\|T_{\\text{grid}}\\|_F$
-            measured over the Chebyshev grid. Like ``'svd'``, ALS
-            materializes a target tensor of $\\prod_k n_k$ floats, so it
-            is feasible for typical grids; users with very large grids
-            should prefer ``'cross'``.
+            ($d \\leq 6$) but useful for validation.
         """
-        if method not in ("cross", "svd", "als"):
+        if method not in ("cross", "svd"):
             raise ValueError(
-                f"method must be 'cross', 'svd', or 'als', got {method!r}"
+                f"method must be 'cross' or 'svd', got {method!r}"
             )
         if method != "cross":
             self._check_dense_size()
@@ -1255,23 +1020,12 @@ class ChebyshevTT:
                 verbose=verbose,
                 seed=seed,
             )
-        elif method == "svd":
+        else:
             value_cores, n_evals = _tt_svd(
                 _func_with_data,
                 grids,
                 max_rank=self.max_rank,
                 tol=self.tolerance,
-                verbose=verbose,
-            )
-        else:  # als
-            if verbose:
-                print("  Running TT-ALS...")
-            value_cores, n_evals = _tt_als(
-                _func_with_data,
-                grids,
-                max_rank=self.max_rank,
-                tol=self.tolerance,
-                random_state=seed,
                 verbose=verbose,
             )
 
@@ -1381,86 +1135,6 @@ class ChebyshevTT:
         if self._dim_order == list(range(self.num_dimensions)):
             return point
         return [point[self._dim_order.index(d)] for d in range(self.num_dimensions)]
-
-    def run_completion(
-        self,
-        tolerance: float = 1e-8,
-        max_iter: int = 50,
-        verbose: bool = False,
-    ) -> None:
-        """Refine the TT at its current rank via ALS sweeps.
-
-        Works on any built TT (from ``cross``, ``svd``, or ``als``). Rank
-        does not grow; only per-core coefficients are refined.
-
-        Requires ``self.function`` to be callable -- completion re-samples
-        the grid to build the LS right-hand side. TTs loaded from pickle
-        typically retain the function unless it was pickled without a
-        closure; see Notes.
-
-        Parameters
-        ----------
-        tolerance : float
-            Stop when inner-sweep relative change falls below this value.
-        max_iter : int
-            Maximum number of outer sweeps.
-        verbose : bool
-            Print per-sweep residuals.
-
-        Raises
-        ------
-        RuntimeError
-            If the TT has not been built, or if ``self.function`` is None.
-
-        Notes
-        -----
-        Completion evaluates ``self.function`` on the full tensor-product grid
-        (``prod(n_nodes)`` points), which may dwarf the cost of a prior
-        ``method='cross'`` build. The eval cache is rebuilt fresh, not reused
-        from the original build.
-        """
-        self._check_built()
-        if self.function is None:
-            raise RuntimeError(
-                "run_completion requires self.function to be callable; "
-                "the TT was loaded from a source without the original function."
-            )
-
-        # Convert coeff cores back to value cores at Chebyshev Type I nodes.
-        value_cores = [
-            _coeff_core_to_value_core(c) for c in self._coeff_cores
-        ]
-
-        # Rebuild the grids that build() used (same construction as
-        # tensor_train.py:1082-1087 inside build()).
-        grids = []
-        for k in range(self.num_dimensions):
-            nodes_std = chebpts1(self.n_nodes[k])
-            a, b = self.domain[k]
-            nodes_scaled = 0.5 * (a + b) + 0.5 * (b - a) * nodes_std
-            grids.append(np.sort(nodes_scaled))
-
-        cache: dict[tuple, float] = {}
-
-        def evals_at(idx: tuple) -> float:
-            key = tuple(int(i) for i in idx)
-            if key not in cache:
-                pt = [float(grids[k][key[k]]) for k in range(self.num_dimensions)]
-                # Match the (point, data) convention used by _tt_cross/_tt_svd/_tt_als.
-                cache[key] = self.function(self._user_point(pt), self.additional_data)
-            return cache[key]
-
-        # Run fixed-rank ALS on the value cores.
-        refined_value_cores = _als_fixed_rank_sweeps(
-            value_cores, evals_at, n_nodes=list(self.n_nodes),
-            tolerance=tolerance, max_iter=max_iter, verbose=verbose,
-        )
-
-        # Convert back to coefficient cores and store.
-        self._coeff_cores = [
-            _value_core_to_coeff_core(c) for c in refined_value_cores
-        ]
-        self._cached_error_estimate = None
 
     def inner_product(self, other: ChebyshevTT) -> float:
         """Frobenius inner product of the Chebyshev coefficient tensors of two TTs.
@@ -2875,19 +2549,20 @@ class ChebyshevTT:
         max_sweeps: int = 10,
         additional_data=None,
         n_trials: int = 5,
-        method: str = "greedy_swap",
+        seed: int | None = 0,
     ) -> ChebyshevTT:
-        """Build a TT, trying multiple dim orderings, returning the lowest-rank result.
+        """Build a TT, looking for a dimension order that needs smaller ranks.
 
-        TT-Cross compression depends on the order in which dimensions are
-        processed.  Different orderings yield different TT ranks for the same
-        function.  This classmethod tries several permutations via the chosen
-        ``method`` and returns the TT whose total rank (sum of all bond
-        dimensions) is smallest.
+        TT ranks depend on the order of the dimensions: inputs that interact
+        should sit next to each other. This builds the given order, searches for
+        a better one on the finished model, and builds the best order it finds.
 
-        The returned TT has its :attr:`dim_order` set to the chosen permutation.
-        :meth:`eval` and :meth:`eval_batch` transparently remap user-supplied
-        coordinates so the caller never needs to permute by hand.
+        The result is the build that met ``tolerance`` with the smaller ranks. If
+        neither met it, the one with the smaller residual is returned. Check
+        ``cross_diagnostics.stop_reason``, which is ``"tolerance"`` on success.
+
+        The result takes points in the caller's order. :attr:`dim_order` holds
+        the order that was chosen.
 
         Parameters
         ----------
@@ -2901,111 +2576,59 @@ class ChebyshevTT:
         n_nodes : list of int
             Node counts per dimension in the original order.
         max_rank : int, optional
-            Maximum TT rank passed to each trial build.  Default is 10.
+            Maximum TT rank. Default is 10.
         tolerance : float, optional
-            Convergence tolerance passed to each trial build.  Default is 1e-6.
+            Convergence tolerance. Default is 1e-6.
         max_sweeps : int, optional
-            Maximum TT-Cross sweeps per trial.  Default is 10.
+            Maximum TT-Cross sweeps. Default is 10.
         additional_data : object, optional
             Passed through to ``function`` as its second argument.
         n_trials : int, optional
-            Number of swap iterations / random permutations to attempt.
-            Default is 5.
-        method : ``"greedy_swap"`` or ``"random"``, optional
-            Ordering strategy.
-
-            ``"greedy_swap"`` (default) starts from the canonical order and
-            greedily performs adjacent transpositions that reduce total rank,
-            repeating up to ``n_trials`` outer iterations.
-
-            ``"random"`` samples ``n_trials`` random permutations in addition
-            to the canonical order and picks the best.
+            Maximum number of passes over the dimensions. The search stops earlier
+            when a pass finds nothing better. 0 keeps the given order. Default is 5.
+        seed : int or None, optional
+            Random seed for the builds. See :meth:`build`.
 
         Returns
         -------
         ChebyshevTT
-            Built TT with possibly-permuted dim order; the :attr:`dim_order`
-            property records the chosen permutation.
-
-        Raises
-        ------
-        ValueError
-            If ``method`` is not one of the supported values.
 
         Notes
         -----
-        Each trial is a full TT-Cross build.  With ``greedy_swap`` and
-        ``n_trials=5`` on a 5-D function, up to ~13 builds may be performed.
-        For expensive functions use a small ``n_trials`` or ``method='random'``
-        with a small ``n_trials``.
-
-        Factory-derived objects (``slice``, ``extrude``, algebra results) have
-        an identity dim_order regardless of the source TT's order, because
-        dimension indices shift when dims are added/removed.
+        The search does not call ``function``. There are two full builds at most. When
+        the given order misses ``tolerance``, there is also one with at most four nodes
+        per dimension and a higher rank limit.
         """
-        import numpy as np
+        domain, n_nodes = list(domain), list(n_nodes)
 
-        def build_with_order(order):
-            """Build a TT with dimensions permuted according to *order*.
-
-            ``order[k]`` is the original dimension index placed at TT position k.
-            Domain and node counts are permuted here. ``_dim_order`` makes
-            ``build`` and ``eval`` use the caller's axis order.
-            """
-            perm_domain = [domain[order[k]] for k in range(num_dimensions)]
-            perm_n_nodes = [n_nodes[order[k]] for k in range(num_dimensions)]
-
+        def build(order, counts=n_nodes, rank=max_rank):
             tt = cls(
-                function, num_dimensions, perm_domain, perm_n_nodes,
-                max_rank=max_rank, tolerance=tolerance, max_sweeps=max_sweeps,
+                function, num_dimensions,
+                [domain[d] for d in order], [counts[d] for d in order],
+                max_rank=rank, tolerance=tolerance, max_sweeps=max_sweeps,
                 additional_data=additional_data,
             )
             tt._dim_order = list(order)
-            tt.build(verbose=False)
+            tt.build(verbose=False, seed=seed)
             return tt
 
-        def total_rank(tt):
-            return sum(tt.tt_ranks)
+        def quality(tt):
+            info = tt.cross_diagnostics
+            if info.stop_reason == "tolerance":
+                return 0, sum(tt.tt_ranks)
+            return 1, _residual(info)
 
-        canonical = list(range(num_dimensions))
-        best_tt = build_with_order(canonical)
-        best_rank = total_rank(best_tt)
-
-        if method == "random":
-            rng = np.random.default_rng(42)
-            for _ in range(n_trials):
-                perm = rng.permutation(num_dimensions).tolist()
-                tt = build_with_order(perm)
-                r = total_rank(tt)
-                if r < best_rank:
-                    best_tt = tt
-                    best_rank = r
-        elif method == "greedy_swap":
-            improved = True
-            trial = 0
-            while improved and trial < n_trials:
-                improved = False
-                current = best_tt.dim_order
-                for i in range(num_dimensions - 1):
-                    trial_order = list(current)
-                    trial_order[i], trial_order[i + 1] = (
-                        trial_order[i + 1], trial_order[i]
-                    )
-                    tt = build_with_order(trial_order)
-                    r = total_rank(tt)
-                    if r < best_rank:
-                        best_tt = tt
-                        best_rank = r
-                        improved = True
-                        break
-                trial += 1
-        else:
-            raise ValueError(
-                f"with_auto_order: unknown method {method!r}; "
-                "expected 'greedy_swap' or 'random'"
-            )
-
-        return best_tt
+        given = list(range(num_dimensions))
+        best = build(given)
+        if n_trials > 0 and num_dimensions > 2:
+            model = best
+            if quality(best)[0]:
+                # Its ranks are not reliable, so search a coarser model with more room.
+                model = build(given, [min(n, 4) for n in n_nodes], 4 * max_rank)
+            order = _sift(model, n_trials)
+            if order != given:
+                best = min(best, build(order), key=quality)
+        return best
 
     @staticmethod
     def nodes(num_dimensions, domain, n_nodes):

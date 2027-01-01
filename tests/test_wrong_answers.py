@@ -1,5 +1,6 @@
 """Results that used to be wrong without any error."""
 
+import itertools
 import math
 
 import numpy as np
@@ -109,3 +110,92 @@ def test_plot_of_a_reordered_model_uses_the_callers_axes():
     plt.close(ax.figure)
     assert (x[0], x[-1]) == (10, 20)
     assert y == pytest.approx(400.5 + x)
+
+
+def test_auto_order_prefers_accuracy_to_size():
+    def f(x, _):
+        return math.exp(x[0] * x[1] + x[0] * x[2] * x[3])
+
+    tt = ChebyshevTT.with_auto_order(f, 4, [[-1, 1]] * 4, [9] * 4)
+    points = np.random.default_rng(3).uniform(-1, 1, (200, 4))
+    assert tt.cross_diagnostics.stop_reason == "tolerance"
+    assert np.abs(tt.eval_batch(points) - [f(p, None) for p in points]).max() < 1e-4
+
+
+@pytest.mark.parametrize("chain", [[0, 3, 1, 5, 2, 4], [3, 2, 0, 5, 4, 1], [4, 5, 1, 2, 0, 3]])
+def test_auto_order_finds_an_order_that_fits_the_rank_cap(chain):
+    calls = 0
+
+    def f(x, _):
+        nonlocal calls
+        calls += 1
+        return math.exp(0.5 * sum(x[a] * x[b] for a, b in itertools.pairwise(chain)))
+
+    given = ChebyshevTT(f, 6, [[-1, 1]] * 6, [9] * 6)
+    given.build(verbose=False)
+    assert given.cross_diagnostics.stop_reason != "tolerance"
+    calls = 0
+    tt = ChebyshevTT.with_auto_order(f, 6, [[-1, 1]] * 6, [9] * 6)
+    assert tt.cross_diagnostics.stop_reason == "tolerance"
+    assert calls < 20_000
+    points = np.random.default_rng(3).uniform(-1, 1, (200, 6))
+    assert np.abs(tt.eval_batch(points) - [f(p, None) for p in points]).max() < 1e-4
+
+
+def test_auto_order_keeps_the_better_fit_when_no_order_works():
+    def f(x, _):
+        return 1 / (1.01 + math.sin(9 * sum(x)))
+
+    given = ChebyshevTT(f, 4, [[-1, 1]] * 4, [9] * 4, max_rank=2)
+    given.build(verbose=False)
+    tt = ChebyshevTT.with_auto_order(f, 4, [[-1, 1]] * 4, [9] * 4, max_rank=2)
+    assert tt.cross_diagnostics.stop_reason != "tolerance"
+    assert tt.cross_diagnostics.selection_error <= given.cross_diagnostics.selection_error
+
+
+@pytest.mark.parametrize(
+    "f,domain,knots",
+    [
+        (lambda x, _: abs(x[0] - 0.3) + math.sin(x[0]), [[-1, 1]], [[0.3]]),
+        (lambda x, _: max(x[0] - 103.3, 0) * (1 + x[1]), [[50, 150], [0.1, 0.4]], [[103.3], []]),
+        (lambda x, _: abs(x[0] - 0.1) + abs(x[0] - 0.13), [[-1, 1]], [[0.1, 0.13]]),
+        (lambda x, _: float(x[0] > 0.37) + x[0], [[0, 1]], [[0.37]]),
+        # Invisible on the line through the midpoint.
+        (lambda x, _: abs(x[0] - 0.3) * x[1], [[-1, 1]] * 2, [[0.3], []]),
+        # A weak kink on a curved background.
+        (lambda x, _: 0.1 * abs(x[0] - 0.3) + math.exp(x[0]), [[-1, 1]], [[0.3]]),
+    ],
+)
+def test_auto_knots_land_on_the_kinks(f, domain, knots):
+    spline = ChebyshevSpline.auto_knots(f, len(domain), domain)
+    assert [len(k) for k in spline.knots] == [len(k) for k in knots]
+    for found, expected in zip(spline.knots, knots, strict=True):
+        assert found == pytest.approx(expected, rel=1e-11)
+    for point in np.random.default_rng(0).uniform(*np.transpose(domain), (200, len(domain))):
+        assert spline.eval(list(point), [0] * len(domain)) == pytest.approx(f(point, None), abs=1e-9)
+
+
+def test_auto_knots_keeps_neighbouring_kinks_apart():
+    centres = [-0.1, 0.05, 0.2]
+    spline = ChebyshevSpline.auto_knots(
+        lambda x, _: sum(math.log(math.cosh(40 * (x[0] - c))) for c in centres), 1, [[-1, 1]]
+    )
+    assert spline.knots[0] == pytest.approx(centres, abs=1e-3)
+
+
+def test_auto_knots_ignores_lines_edges_and_moving_kinks():
+    rng = np.random.default_rng(0)
+    for lo in (0.0, 100.0, -3.0) * 20:
+        a, b = rng.normal(size=2)
+        line = ChebyshevSpline.auto_knots(
+            lambda x, _, a=a, b=b, lo=lo: a * (x[0] - lo) + b, 1, [[lo, lo + 1]]
+        )
+        assert line.knots == [[]]
+    steep = ChebyshevSpline.auto_knots(lambda x, _: math.exp(20 * x[0]), 1, [[0, 1]])
+    assert steep.knots == [[]]
+    calls = []
+    moving = ChebyshevSpline.auto_knots(
+        lambda x, _: calls.append(1) or max(x[0] + x[1], 0), 2, [[-1, 1]] * 2
+    )
+    assert moving.knots == [[], []]
+    assert len(calls) < 6_000
