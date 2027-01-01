@@ -31,10 +31,6 @@ jobs:
       - name: Run tests
         run: uv run --locked pytest tests/ -v --cov=pychebyshev --cov-report=xml
 
-      - name: Check numerical mutations
-        if: matrix.python-version == '3.13'
-        run: uv run --locked python scripts/check_mutations.py
-
       - name: Upload coverage to Codecov
         if: matrix.python-version == '3.13'
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0

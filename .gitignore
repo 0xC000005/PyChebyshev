@@ -17,6 +17,7 @@ dist/
 *.egg-info/
 .coverage
 coverage.xml
+mutants/
 *.pdf
 
 # Intermediate benchmark plots; only the n=12 ones are shown in the README
