@@ -1643,7 +1643,9 @@ class ChebyshevSpline:
         return obj
 
     def roots(self, dim=None, fixed=None):
-        """Find all roots of the spline along a specified dimension.
+        """Find the roots of the spline along a specified dimension.
+
+        Roots where the function touches zero without crossing it can be missed.
 
         Slices the spline to 1-D, then finds roots in each piece and
         merges the results. A knot where the function jumps to the opposite

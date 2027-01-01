@@ -319,6 +319,10 @@ constructs this colleague matrix and computes eigenvalues via LAPACK QR.
 Complex and out-of-domain roots are filtered out, and the remaining real
 roots are mapped from $[-1, 1]$ to the physical domain $[a, b]$.
 
+Roots where the function touches zero without crossing it can be missed, or
+returned as two close values. For example, `roots()` can find nothing for
+$(x - 0.3)^2$. Use `minimize()` or `maximize()` to check for such roots.
+
 For multi-dimensional interpolants, the interpolant is first sliced to 1-D
 using the existing `slice()` infrastructure (see
 [Extrusion & Slicing](extrude-slice.md)), then rootfinding proceeds on the

@@ -1446,7 +1446,9 @@ class ChebyshevTT:
                 for u in range(self.num_dimensions)]
 
     def roots(self, dim=None, fixed=None):
-        """Find all roots of the TT-approximated function along *dim*.
+        """Find the roots of the TT-approximated function along *dim*.
+
+        Roots where the function touches zero without crossing it can be missed.
 
         Reduces to a 1-D problem by slicing all other dimensions to
         their fixed values, then delegates to

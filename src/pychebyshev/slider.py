@@ -1141,7 +1141,9 @@ class ChebyshevSlider:
         )
 
     def roots(self, dim=None, fixed=None):
-        """Find all roots of the slider along a specified dimension.
+        """Find the roots of the slider along a specified dimension.
+
+        Roots where the function touches zero without crossing it can be missed.
 
         Reduces to a 1-D problem by slicing all other dimensions to
         their fixed values, then delegates to

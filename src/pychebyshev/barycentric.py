@@ -2124,7 +2124,9 @@ class ChebyshevApproximation:
         return obj
 
     def roots(self, dim=None, fixed=None):
-        """Find all roots of the interpolant along a specified dimension.
+        """Find the roots of the interpolant along a specified dimension.
+
+        Roots where the function touches zero without crossing it can be missed.
 
         Uses the colleague matrix eigenvalue method (Good 1961) via
         ``numpy.polynomial.chebyshev.chebroots``.  For multi-D interpolants,
