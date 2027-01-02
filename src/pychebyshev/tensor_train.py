@@ -2019,19 +2019,29 @@ class ChebyshevTT(_Interpolant):
         import copy
         return copy.deepcopy(self)
 
-    def sobol_indices(self) -> dict:
+    def sobol_indices(self, distributions: Sequence | None = None) -> dict:
         """Compute first-order + total-order Sobol sensitivity indices.
+
+        Parameters
+        ----------
+        distributions : sequence, optional
+            One entry per dimension: a frozen continuous ``scipy.stats`` distribution, or
+            None for uniform on the domain. By default every input is uniform. The inputs
+            are independent. A model knows nothing outside its domain, so each
+            distribution is conditioned on the domain.
 
         Returns
         -------
         dict
             ``{"first_order": {dim: index}, "total_order": {dim: index},
-            "variance": float}`` (variance under the Chebyshev probability law)
+            "variance": float}``
 
         Raises
         ------
         RuntimeError
             If ``build()`` has not been called.
+        ValueError
+            If a distribution has no probability in the domain, or the count is wrong.
 
         Notes
         -----
@@ -2042,9 +2052,14 @@ class ChebyshevTT(_Interpolant):
         """
         self._check_built()
 
-        from pychebyshev._sensitivity import _compute_sobol_from_tt_cores
+        from pychebyshev._sensitivity import _compute_sobol_from_tt_cores, _input_laws
 
-        indices = _compute_sobol_from_tt_cores(self._coeff_cores)  # Keyed by core.
+        laws = _input_laws(distributions, self.domain)
+        indices = _compute_sobol_from_tt_cores(  # Keyed by core.
+            self._coeff_cores,
+            [self.domain[d] for d in self._dim_order],
+            [laws[d] for d in self._dim_order],
+        )
         for name in ("first_order", "total_order"):
             indices[name] = {d: indices[name][k] for k, d in enumerate(self._dim_order)}
         return indices
