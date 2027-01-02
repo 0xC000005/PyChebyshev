@@ -31,10 +31,11 @@ from numpy.typing import ArrayLike
 from scipy.fft import dct, idct
 
 from pychebyshev._algebra import _same_domain
-from pychebyshev._parallel import _finite
+from pychebyshev._parallel import _evaluate_points
 from pychebyshev._progress import _maybe_progress
 from pychebyshev._types import DomainLike, NodesLike
 from pychebyshev.barycentric import (
+    _grid_points,
     _Interpolant,
     _own_grid,
     _own_values,
@@ -250,7 +251,7 @@ def _tt_cross(
     Parameters
     ----------
     func : callable
-        Function f(point) -> float where point is a list of floats.
+        Takes an (m, d) array of points and returns m values.
     grids : list of 1D ndarray
         Chebyshev nodes per dimension, in the original domain.
     max_rank : int
@@ -289,13 +290,20 @@ def _tt_cross(
     # a subsequent sweep), the cached value is returned immediately.
     _cache: dict[tuple, float] = {}
 
-    def _eval_func(grid_indices):
-        """Evaluate func at grid point, using cache to avoid redundant calls."""
-        key = tuple(int(grid_indices[dim]) for dim in range(d))
-        if key not in _cache:
-            point = [float(grids[dim][key[dim]]) for dim in range(d)]
-            _cache[key] = func(point)
-        return _cache[key]
+    def _values(indices):
+        """Evaluate func at each row of grid indices, in one call for those not in the cache."""
+        keys = list(map(tuple, np.asarray(indices).tolist()))
+        new = list(dict.fromkeys(key for key in keys if key not in _cache))
+        if new:
+            points = np.column_stack([g[list(i)] for g, i in zip(grids, zip(*new), strict=True)])
+            _cache.update(zip(new, func(points).tolist(), strict=True))
+        return np.array([_cache[key] for key in keys])
+
+    def _cross(left, nk, right):
+        """Function values for every left index, node and right index."""
+        a, i, b = np.indices((len(left), nk, len(right))).reshape(3, -1)
+        values = _values(np.column_stack((left[a], i, right[b])))
+        return values.reshape(len(left), nk, len(right))
 
     def _eval_tt(cores, points):
         """Evaluate TT at many grid index tuples, grouping them by node."""
@@ -371,7 +379,7 @@ def _tt_cross(
         selection, verification = _draw_points(), _draw_points()
 
     def _check_error(candidate, points):
-        exact = np.array([_eval_func(p) for p in points])
+        exact = _values(points)
         residual = _eval_tt(candidate, points) - exact
         error = math.hypot(*residual) / (math.hypot(*exact) or 1.0)
         return error, points[int(np.argmax(np.abs(residual)))]
@@ -436,12 +444,7 @@ def _tt_cross(
             # Each row corresponds to a (left multi-index, node j_k) pair.
             # Each column corresponds to a right multi-index.
             # Entry C[a*nk + i, b] = f(left[a], j_k=i, right[b]).
-            C = np.empty((rl * nk, rr))
-            for a in range(rl):
-                for i in range(nk):
-                    for b in range(rr):
-                        idx = list(left[a]) + [i] + list(right[b])
-                        C[a * nk + i, b] = _eval_func(idx)
+            C = _cross(left, nk, right).reshape(rl * nk, rr)
 
             # Step 2: SVD-based adaptive rank selection.
             # Decompose C = U @ diag(S) @ Vt. Keep singular values above
@@ -492,16 +495,7 @@ def _tt_cross(
         # ============================================================
         # Last core (from L→R): direct evaluation
         # ============================================================
-        k = d - 1
-        left = J_left[k]
-        rl = left.shape[0]
-        nk = n[k]
-        C_last = np.empty((rl, nk))
-        for a in range(rl):
-            for i in range(nk):
-                idx = list(left[a]) + [i]
-                C_last[a, i] = _eval_func(idx)
-        cores[d - 1] = C_last[:, :, np.newaxis]
+        cores[d - 1] = _cross(J_left[d - 1], n[d - 1], J_right[d - 1])
 
         # ============================================================
         # Half-sweep convergence check (after L→R, before R→L)
@@ -534,12 +528,7 @@ def _tt_cross(
 
             # Build cross matrix C of shape (rl, nk * rr).
             # Rows = left multi-indices, columns = (node j_k, right multi-index).
-            C = np.empty((rl, nk * rr))
-            for a in range(rl):
-                for i in range(nk):
-                    for b in range(rr):
-                        idx = list(left[a]) + [i] + list(right[b])
-                        C[a, i * rr + b] = _eval_func(idx)
+            C = _cross(left, nk, right).reshape(rl, nk * rr)
 
             # Transpose to get shape (nk * rr, rl), then SVD.
             # Working with C^T lets us apply maxvol to the (node, right)
@@ -587,15 +576,7 @@ def _tt_cross(
         # ============================================================
         # First core (from R→L): direct evaluation
         # ============================================================
-        right = J_right[0]
-        rr = right.shape[0]
-        nk = n[0]
-        C_first = np.empty((nk, rr))
-        for i in range(nk):
-            for b in range(rr):
-                idx = [i] + list(right[b])
-                C_first[i, b] = _eval_func(idx)
-        cores[0] = C_first[np.newaxis, :, :]  # (1, n_0, rr)
+        cores[0] = _cross(J_left[0], n[0], J_right[0])
 
         # ============================================================
         # Full convergence check after R→L
@@ -657,7 +638,7 @@ def _tt_svd(
     Parameters
     ----------
     func : callable
-        Function f(point) -> float.
+        Takes an (m, d) array of points and returns m values.
     grids : list of 1D ndarray
         Chebyshev nodes per dimension, in the original domain.
     max_rank : int
@@ -679,7 +660,6 @@ def _tt_svd(
     capped : bool
         Whether ``max_rank`` dropped singular values above the tolerance.
     """
-    d = len(grids)
     n = [len(g) for g in grids]
     full_size = math.prod(n)
 
@@ -687,12 +667,7 @@ def _tt_svd(
         print(f"  Building full tensor ({full_size:,} evaluations)...")
 
     # Build full tensor
-    T = np.empty(n)
-    total_evals = 0
-    for idx in np.ndindex(*n):
-        point = [float(grids[dim][idx[dim]]) for dim in range(d)]
-        T[idx] = func(point)
-        total_evals += 1
+    T = func(_grid_points(grids)).reshape(n)
 
     cores, capped = _tt_svd_from_tensor(T, max_rank, tol)
 
@@ -700,7 +675,7 @@ def _tt_svd(
         ranks = [1] + [c.shape[2] for c in cores]
         print(f"  TT-SVD ranks: {ranks}")
 
-    return cores, total_evals, capped
+    return cores, full_size, capped
 
 
 def _tt_svd_from_tensor(
@@ -889,6 +864,10 @@ class ChebyshevTT(_Interpolant):
         Maximum number of TT-Cross sweeps. Default is 10.
     max_derivative_order : int, optional
         Highest derivative order per dimension. Default is 2.
+    vectorized : bool, optional
+        If True, ``function`` takes an array of shape ``(m, num_dimensions)``, one
+        point per row, and returns ``m`` values. The build then needs few calls.
+        TT-Cross never sends the same point twice. Default is False.
 
     Examples
     --------
@@ -912,8 +891,10 @@ class ChebyshevTT(_Interpolant):
         tolerance: float = 1e-6,
         max_sweeps: int = 10,
         max_derivative_order: int = 2,
+        vectorized: bool = False,
     ):
         self.function = function
+        self.vectorized = vectorized
         self.domain, self.n_nodes = _own_grid(domain, n_nodes)
         _check_truncation(max_rank, tolerance)
         self.max_rank = max_rank
@@ -1016,11 +997,10 @@ class ChebyshevTT(_Interpolant):
         grids = [_make_nodes_for_dim(*self.domain[d], self.n_nodes[d]) for d in self._dim_order]
 
         # Step 2: Build value cores
-        function = self.function
+        columns = np.argsort(self._dim_order)
 
-        def storage_function(point):
-            point = self._user_point(point)
-            return _finite(function(point), point)
+        def storage_function(points):
+            return _evaluate_points(self.function, points[:, columns], self.vectorized)
 
         if method == "cross":
             if verbose:
@@ -1148,12 +1128,6 @@ class ChebyshevTT(_Interpolant):
                 self._coeff_cores[k - 1], self._coeff_cores[k]
             )
         self._cached_error_estimate = None
-
-    def _user_point(self, point):
-        """Map a point from storage order back to the caller's axis order."""
-        if self._dim_order == list(range(self.num_dimensions)):
-            return point
-        return [point[self._dim_order.index(d)] for d in range(self.num_dimensions)]
 
     def _remaining_order(self, removed):
         """Order of the cores that are left without some dimensions, renumbered from 0."""
@@ -1986,8 +1960,7 @@ class ChebyshevTT(_Interpolant):
         """
         self._check_dense_size(self.num_dimensions)
         nodes = self.nodes(self.domain, self.n_nodes)["nodes_per_dim"]
-        grids = np.meshgrid(*nodes, indexing="ij")
-        return np.stack([g.ravel() for g in grids], axis=-1)
+        return _grid_points(nodes)
 
     def clone(self) -> ChebyshevTT:
         """Return an independent deep copy of this interpolant.
@@ -2129,6 +2102,7 @@ class ChebyshevTT(_Interpolant):
         max_sweeps: int = 10,
         n_trials: int = 5,
         seed: int | None = 0,
+        vectorized: bool = False,
     ) -> ChebyshevTT:
         """Build a TT, looking for a dimension order that needs smaller ranks.
 
@@ -2163,6 +2137,8 @@ class ChebyshevTT(_Interpolant):
             when a pass finds nothing better. 0 keeps the given order. Default is 5.
         seed : int or None, optional
             Random seed for the builds. See ``build()``.
+        vectorized : bool, optional
+            Whether ``function`` takes an array of points, as in the constructor.
 
         Returns
         -------
@@ -2183,6 +2159,7 @@ class ChebyshevTT(_Interpolant):
             tt = cls(
                 function, domain, counts,
                 max_rank=rank, tolerance=tolerance, max_sweeps=max_sweeps,
+                vectorized=vectorized,
             )
             tt._dim_order = list(order)
             warning = tt._build(verbose=False, seed=seed)

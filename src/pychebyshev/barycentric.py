@@ -27,7 +27,7 @@ from numpy.polynomial.chebyshev import chebpts1
 from numpy.typing import ArrayLike
 from scipy.fft import dct
 
-from pychebyshev._parallel import _finite
+from pychebyshev._parallel import _evaluate_points, _normalize_n_workers
 from pychebyshev._types import (
     AutoNodesLike,
     Domain,
@@ -172,6 +172,11 @@ def _resample(values, axis, xs, nodes, weights):
     return np.moveaxis(np.tensordot(rows, values, (1, axis)), 0, axis)
 
 
+def _grid_points(axes):
+    """Every point of the grid, one per row. The last axis changes fastest."""
+    return np.column_stack([g.ravel() for g in np.meshgrid(*axes, indexing="ij")])
+
+
 def _probe(index, domain):
     """Irregular point *index* inside the domain, from the square roots of the primes.
 
@@ -310,6 +315,9 @@ class _Interpolant:
 
     descriptor: str = ""
     """A free text label. Pickles keep it, and ``print()`` shows it."""
+
+    vectorized: bool = False
+    """Whether ``function`` takes an array of points instead of one point."""
 
     _derivative_orders: tuple[tuple[int, ...], ...] = ()  # The index is the derivative id.
 
@@ -547,6 +555,14 @@ class ChebyshevApproximation(_Interpolant):
         ``n_nodes`` must be nested as ``List[List[int | None]]`` with
         ``len(n_nodes[d]) == len(special_points[d]) + 1``.  Default is
         ``None``.
+    n_workers : int, optional
+        Number of processes that call ``function``, one point at a time. -1 uses
+        every core. Cannot be combined with ``vectorized``. Default is None, no processes.
+    vectorized : bool, optional
+        If True, ``function`` takes an array of shape ``(m, num_dimensions)``, one
+        point per row, and returns ``m`` values. The build then needs few calls.
+        A fixed grid is one call, so split it inside ``function`` if memory is
+        short. Default is False.
 
     Examples
     --------
@@ -582,6 +598,7 @@ class ChebyshevApproximation(_Interpolant):
         special_points: SpecialPoints | KnotsLike | None = None,
         defer_build: bool = False,
         n_workers: int | None = None,
+        vectorized: bool = False,
     ):
         """Dispatch to ChebyshevSpline when special_points declares any kink.
 
@@ -631,6 +648,7 @@ class ChebyshevApproximation(_Interpolant):
                     max_n=max_n,
                     defer_build=defer_build,
                     n_workers=n_workers,
+                    vectorized=vectorized,
                 )
         return super().__new__(cls)
 
@@ -646,6 +664,7 @@ class ChebyshevApproximation(_Interpolant):
         special_points: SpecialPoints | KnotsLike | None = None,
         defer_build: bool = False,
         n_workers: int | None = None,
+        vectorized: bool = False,
     ):
         if isinstance(special_points, SpecialPoints):
             special_points = special_points.knots_per_dim
@@ -658,8 +677,8 @@ class ChebyshevApproximation(_Interpolant):
         self.max_n = max_n
         self.max_derivative_order = max_derivative_order
         self.special_points = special_points
-        from pychebyshev._parallel import _normalize_n_workers
-        self.n_workers = _normalize_n_workers(n_workers)
+        self.vectorized = vectorized
+        self.n_workers = _normalize_n_workers(n_workers, vectorized)
 
         # Normalize n_nodes — None means "auto this dim"
         if n_nodes is None:
@@ -836,8 +855,6 @@ class ChebyshevApproximation(_Interpolant):
 
     def _validate_auto_grid(self, auto_dims):
         """Check the next grid, retaining only the worst growable axis's samples."""
-        from pychebyshev._parallel import _evaluate_in_parallel
-
         errors = [0.0] * self.num_dimensions
         worst, sampled, calls = -1.0, None, 0
 
@@ -867,12 +884,9 @@ class ChebyshevApproximation(_Interpolant):
                 axes[dim] = 0.5 * (lo + hi) + 0.5 * (hi - lo) * nodes
                 self._check_interior_roots(dim, axes[dim])
             shape = tuple(map(len, axes))
-            points = [
-                [axis[i] for axis, i in zip(axes, idx, strict=True)]
-                for idx in np.ndindex(shape)
-            ]
-            values = _evaluate_in_parallel(
-                self.function, points, self.n_workers
+            points = _grid_points(axes)
+            values = _evaluate_points(
+                self.function, points, self.vectorized, self.n_workers
             ).reshape(shape)
             calls += len(points)
             # The probe grid differs from the fitted grid along ``dim`` only.
@@ -889,7 +903,7 @@ class ChebyshevApproximation(_Interpolant):
             if max(errors) > self.error_threshold:
                 break
             probe = _probe(index, self.domain)
-            expected = _finite(self.function(list(probe)), probe)
+            expected = _evaluate_points(self.function, [probe], self.vectorized)[0]
             diff = residual(expected, self._evaluate(probe, [[0] * self.num_dimensions])[0])
             calls += 1
             if diff > self.error_threshold:
@@ -1002,23 +1016,10 @@ class ChebyshevApproximation(_Interpolant):
         # Reuse an already evaluated probe grid when that axis wins.
         if sampled is not None:
             tensor_values = sampled
-        elif self.n_workers is None or self.n_workers == 1:
-            # Fast path: in-place fill (no intermediate list)
-            tensor_values = np.zeros(self.n_nodes)
-            for idx in np.ndindex(*self.n_nodes):
-                point = [self.node_arrays[d][idx[d]] for d in range(self.num_dimensions)]
-                tensor_values[idx] = _finite(self.function(point), point)
         else:
-            # Parallel path: build points list, dispatch to pool, reshape
-            from pychebyshev._parallel import _evaluate_in_parallel
-            points = [
-                [self.node_arrays[d][idx[d]] for d in range(self.num_dimensions)]
-                for idx in np.ndindex(*self.n_nodes)
-            ]
-            flat = _evaluate_in_parallel(
-                self.function, points, self.n_workers
-            )
-            tensor_values = flat.reshape(self.n_nodes)
+            tensor_values = _evaluate_points(
+                self.function, _grid_points(self.node_arrays), self.vectorized, self.n_workers
+            ).reshape(self.n_nodes)
 
         weights, diff_matrices = _axis_operators(self.node_arrays)
 
@@ -1285,8 +1286,7 @@ class ChebyshevApproximation(_Interpolant):
         """
         if None in self.n_nodes:
             self._check_built()
-        grids = np.meshgrid(*self.node_arrays, indexing="ij")
-        return np.stack([g.ravel() for g in grids], axis=-1).astype(np.float64)
+        return _grid_points(self.node_arrays)
 
     def clone(self) -> ChebyshevApproximation:
         """Return an independent deep copy of this interpolant.
@@ -1349,7 +1349,8 @@ class ChebyshevApproximation(_Interpolant):
         errors = []
         for n in ns:
             cheb = ChebyshevApproximation(
-                self.function, self.domain, [n] * self.num_dimensions
+                self.function, self.domain, [n] * self.num_dimensions,
+                vectorized=self.vectorized,
             )
             cheb.build()
             errors.append(cheb.error_estimate())
@@ -1582,8 +1583,7 @@ class ChebyshevApproximation(_Interpolant):
             _make_nodes_for_dim(lo, hi, n) for (lo, hi), n in zip(domain, n_nodes, strict=True)
         ]
 
-        grids = np.meshgrid(*nodes_per_dim, indexing="ij")
-        full_grid = np.column_stack([g.ravel() for g in grids])
+        full_grid = _grid_points(nodes_per_dim)
 
         return {
             "nodes_per_dim": nodes_per_dim,

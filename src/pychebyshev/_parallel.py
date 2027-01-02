@@ -18,7 +18,7 @@ def _finite(value, point):
     return value
 
 
-def _normalize_n_workers(n_workers):
+def _normalize_n_workers(n_workers, vectorized):
     """Validate and normalize n_workers ctor arg.
 
     Returns
@@ -29,10 +29,15 @@ def _normalize_n_workers(n_workers):
     Raises
     ------
     ValueError
-        If n_workers is 0, < -1, or not an int.
+        If n_workers is 0, < -1, or not an int, or if the function is vectorized.
     """
     if n_workers is None:
         return None
+    if vectorized:
+        raise ValueError(
+            "n_workers sends one point at a time, so it cannot be used with vectorized=True. "
+            "Split the points inside your function instead."
+        )
     if not isinstance(n_workers, int) or isinstance(n_workers, bool):
         raise ValueError(f"n_workers must be int or None, got {type(n_workers).__name__}")
     if n_workers == 0:
@@ -44,29 +49,33 @@ def _normalize_n_workers(n_workers):
     return n_workers
 
 
-def _evaluate_in_parallel(function, points, n_workers):
-    """Evaluate ``function(point)`` at every point.
+def _evaluate_points(function, points, vectorized=False, n_workers=None):
+    """Evaluate ``function`` at every row of ``points``, a list or an (m, d) array.
 
-    Parameters
-    ----------
-    function : callable
-        Takes a point and returns a number. Picklable if there are several workers.
-    points : iterable of points
-        Iterable of point lists or arrays.
-    n_workers : int | None
-        Effective worker count (already normalized via _normalize_n_workers).
-
-    Returns
-    -------
-    np.ndarray
-        Shape (N,) float64 array of results.
+    All builds call the function here. A vectorized function gets every row in one call.
+    Otherwise it gets one list of floats per call, in ``n_workers`` processes if there
+    are several. Returns m finite values.
     """
-    points_list = [list(p) for p in points]
+    points = np.asarray(points, dtype=np.float64)
+    if vectorized:
+        # Copies, because the function may change its input or reuse its output array.
+        values = np.array(function(points.copy()), dtype=np.float64)
+        if values.shape != (len(points),):
+            raise ValueError(
+                f"a vectorized function must return one value per row, shape ({len(points)},) "
+                f"for points of shape {points.shape}, got shape {values.shape}"
+            )
+        bad = np.flatnonzero(~np.isfinite(values))
+        if bad.size:
+            _finite(values[bad[0]], points[bad[0]])
+        return values
     if n_workers is None or n_workers == 1:
-        return np.array([_finite(function(p), p) for p in points_list], dtype=np.float64)
+        rows = (p.tolist() for p in points)
+        return np.array([_finite(function(p), p) for p in rows], dtype=np.float64)
+    points = points.tolist()
     # Slow points are often neighbours. Small chunks spread them over the workers.
-    chunksize = max(1, len(points_list) // (32 * n_workers))
+    chunksize = max(1, len(points) // (32 * n_workers))
     with ProcessPoolExecutor(max_workers=n_workers) as pool:
-        results = pool.map(function, points_list, chunksize=chunksize)
-        values = [_finite(y, p) for y, p in zip(results, points_list, strict=True)]
+        results = pool.map(function, points, chunksize=chunksize)
+        values = [_finite(y, p) for y, p in zip(results, points, strict=True)]
     return np.array(values, dtype=np.float64)
