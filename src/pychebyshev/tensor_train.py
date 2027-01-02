@@ -35,12 +35,12 @@ from pychebyshev._parallel import _evaluate_points
 from pychebyshev._progress import _maybe_progress
 from pychebyshev._types import DomainLike, NodesLike
 from pychebyshev.barycentric import (
-    _check_points,
     _grid_points,
     _Interpolant,
     _own_grid,
     _own_values,
     _tail_start,
+    _validate_points,
 )
 
 # ======================================================================
@@ -980,7 +980,7 @@ class ChebyshevTT(_Interpolant):
             self._check_dense_size()
         start = time.time()
         if check_points is not None:
-            check_points = _check_points(check_points, self.domain)
+            check_points = _validate_points(check_points, self.domain)
             expected = _evaluate_points(self.function, check_points, self.vectorized)
         cross_diagnostics = warning = None
 
@@ -1070,7 +1070,8 @@ class ChebyshevTT(_Interpolant):
             mean_square = np.ones((1, 1))
             for core in value_cores:
                 mean_square = np.einsum("ab,anc,bnd->cd", mean_square, core, core) / core.shape[1]
-            if warning is None and errors.max(initial=0) > self.tolerance * math.sqrt(mean_square[0, 0]):
+            allowed = self.tolerance * math.sqrt(mean_square[0, 0])
+            if warning is None and errors.max(initial=0) > allowed:
                 worst = int(errors.argmax())
                 warning = (
                     f"The model meets tolerance {self.tolerance:.2e} at its nodes but is off by "
@@ -2043,7 +2044,9 @@ class ChebyshevTT(_Interpolant):
             [laws[d] for d in self._dim_order],
         )
         for name in ("first_order", "total_order"):
-            indices[name] = {d: indices[name][k] for k, d in enumerate(self._dim_order)}
+            indices[name] = {
+                d: indices[name][self._dim_order.index(d)] for d in range(self.num_dimensions)
+            }
         return indices
 
     @classmethod

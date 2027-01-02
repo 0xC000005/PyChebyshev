@@ -13,7 +13,7 @@ def _finite(value, point):
 
     NaN and infinity are errors.
     """
-    if np.ndim(value) > 0:
+    if not isinstance(value, float) and np.ndim(value) > 0:  # np.ndim is slow on a float.
         value = np.array(value, dtype=np.float64)  # A copy, as the function may reuse its array.
         if value.ndim > 1:
             raise ValueError(
@@ -71,8 +71,8 @@ def _evaluate_points(function, points, vectorized=False, n_workers=None, several
     """
     points = np.asarray(points, dtype=np.float64)
     if vectorized:
-        # A copy, because the function may reuse its output array.
-        values = np.array(function(points), dtype=np.float64)
+        # Copies, because the function may change its input or reuse its output array.
+        values = np.array(function(points.copy()), dtype=np.float64)
         if values.ndim not in (1, 2) or len(values) != len(points):
             raise ValueError(
                 f"a vectorized function must return one result per row, {len(points)} "

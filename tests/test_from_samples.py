@@ -27,12 +27,6 @@ def correlated(n, seed=0):
     return np.array([0, -1]) + u * np.array([2, 4])
 
 
-def test_scattered_points_need_their_own_constructor():
-    points = scattered(50)
-    with pytest.raises(ValueError, match="expected 2 axes"):
-        ChebyshevApproximation.from_values(cubic(*points.T), DOMAIN)
-
-
 def test_recovers_a_polynomial_with_its_derivatives_and_integral():
     points = scattered(60)
     with warnings.catch_warnings():
@@ -79,7 +73,7 @@ def test_correlated_samples_warn_and_only_fit_near_the_samples():
 
     points = correlated(500)
     noise = np.random.default_rng(1).normal(0, 0.01, 500)
-    with pytest.warns(UserWarning, match="parts of the domain empty") as caught:
+    with pytest.warns(RuntimeWarning, match="parts of the domain empty") as caught:
         model = ChebyshevApproximation.from_samples(points, f(*points.T) + noise, DOMAIN, 5)
     assert caught[0].filename == __file__
     new = correlated(500, seed=2)

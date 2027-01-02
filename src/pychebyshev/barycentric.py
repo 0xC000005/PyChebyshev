@@ -272,7 +272,7 @@ def _check_point(point, domain):
     return point
 
 
-def _check_points(points, domain):
+def _validate_points(points, domain):
     """Return the rows as a float array. Raise ValueError unless all are in the domain."""
     points = np.asarray(points, dtype=float)
     if points.ndim == 1 and len(domain) == 1:
@@ -422,7 +422,7 @@ class _Interpolant:
         """
         self._check_built()
         order = self._order(derivative_order, derivative_id)
-        return self._evaluate_batch(_check_points(points, self.domain), order)
+        return self._evaluate_batch(_validate_points(points, self.domain), order)
 
     def eval_multi(
         self, point: PointLike, derivative_orders: Sequence[Sequence[int]]
@@ -555,8 +555,8 @@ class ChebyshevApproximation(_Interpolant):
     vectorized : bool, optional
         If True, ``function`` takes an array of shape ``(m, num_dimensions)``, one
         point per row, and returns ``m`` values, or an array of shape ``(m, outputs)``.
-        The build then needs few calls. A fixed grid is one call, so split it inside ``function`` if memory is
-        short. Default is False.
+        The build then needs few calls. A fixed grid is one call, so split it inside
+        ``function`` if memory is short. Default is False.
 
     Examples
     --------
@@ -814,7 +814,8 @@ class ChebyshevApproximation(_Interpolant):
             progress bar (requires ``pychebyshev[viz]``). Default is False.
         check_points : array_like of shape (N, num_dimensions), optional
             Points that an automatic grid must also fit within ``error_threshold``,
-            such as a narrow peak that the built-in checks can miss.
+            such as a narrow peak that the built-in checks can miss. Models with
+            knots (``special_points``) do not take them.
 
         Returns
         -------
@@ -845,17 +846,21 @@ class ChebyshevApproximation(_Interpolant):
             the points is outside the domain.
         """
         self._check_function()
-        named = () if check_points is None else _check_points(check_points, self.domain)
         # Derived models have no recorded request; their counts are resolved.
-        if any(n is None for n in getattr(self, "_original_n_nodes", self.n_nodes)):
+        automatic = any(n is None for n in getattr(self, "_original_n_nodes", self.n_nodes))
+        if check_points is None:
+            check_points = ()
+        elif automatic:
+            check_points = _validate_points(check_points, self.domain)
+        else:
+            raise ValueError("check_points needs automatic node counts (error_threshold)")
+        if automatic:
             previous = self.__dict__.copy()
             try:
-                self._build_with_threshold(verbose, named)
+                self._build_with_threshold(verbose, check_points)
             except Exception:
                 self.__dict__ = previous
                 raise
-        elif check_points is not None:
-            raise ValueError("check_points needs automatic node counts (error_threshold)")
         else:
             self._build_fixed_grid(verbose=verbose)
         return self
@@ -1816,7 +1821,7 @@ class ChebyshevApproximation(_Interpolant):
 
         Warns
         -----
-        UserWarning
+        RuntimeWarning
             If the condition number of the fit is above 500. The samples are
             then too few or leave parts of the domain empty. Weaker correlation
             still makes the fit worse there without a warning.
@@ -1831,7 +1836,7 @@ class ChebyshevApproximation(_Interpolant):
         0.2
         """
         domain, _ = _own_grid(domain, None)
-        points = _check_points(points, domain)
+        points = _validate_points(points, domain)
         values = np.asarray(values, dtype=float)
         if values.shape != (len(points),):
             raise ValueError(f"values has shape {values.shape}, expected ({len(points)},)")
@@ -1858,6 +1863,7 @@ class ChebyshevApproximation(_Interpolant):
                 f"The samples are too few or leave parts of the domain empty (condition number "
                 f"{condition:.2g}). The model can be very wrong away from them. Use a lower "
                 f"degree, a smaller domain or more samples",
+                RuntimeWarning,
                 stacklevel=2,
             )
 

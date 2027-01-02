@@ -26,9 +26,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A function for `ChebyshevApproximation` can return a flat array of numbers, such as one price per
   strike. It is still called once per node. `eval()` returns all of them, and `output(j)` returns a
   model of one. `from_values()` takes the outputs on an extra last axis. The other classes raise an error.
+  An array of length 1 also gives a model with an output axis, so return a plain number for an
+  ordinary model.
 - `build(check_points=[[...], ...])` names points that a few random checks can miss, such as a
   narrow peak. It works on `ChebyshevTT`, on `ChebyshevTT.with_auto_order()` and on
-  `ChebyshevApproximation` with automatic node counts.
+  `ChebyshevApproximation` with automatic node counts. Models with knots do not take it.
 - `sobol_indices(distributions)` takes one `scipy.stats` distribution per input.
 - `ChebyshevApproximation.from_samples(points, values, domain, degree)` fits a model to existing
   results at scattered points by least squares. It is only reliable near the samples. It warns

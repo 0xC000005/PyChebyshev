@@ -151,7 +151,6 @@ def test_ishigami_matches_its_closed_form(kind):
 
 @pytest.mark.parametrize("knots", [[[], []], [[0], []], [[], [0]], [[0.3], [-0.5, 0.2]]])
 def test_knots_do_not_change_the_ranking(knots):
-    # Under the old arcsine law a knot at zero in the first input made the second one rank first.
     model = built(ChebyshevSpline(
         lambda x: x[0] + 1.05 * (0.3 * x[1] + 0.7 * x[1] ** 3), [[-1, 1]] * 2, [5, 5], knots))
     second = 1.05**2 * (0.3**2 / 3 + 2 * 0.3 * 0.7 / 5 + 0.7**2 / 7)
@@ -296,10 +295,7 @@ class TestSobolIndicesInstance:
         assert result["first_order"][0] == pytest.approx(1.0, abs=1e-3)
 
     def test_sobol_with_constant_and_linear_modes(self):
-        """f(x,y) = x + y + xy has energies 1/3, 1/3 and 1/9.
-
-        Regression test for the v0.20 DCT convention bug.
-        """
+        """f(x,y) = x + y + xy has energies 1/3, 1/3 and 1/9."""
         def f(x):
             return x[0] + x[1] + x[0] * x[1]
 
@@ -310,8 +306,7 @@ class TestSobolIndicesInstance:
         assert result["total_order"] == pytest.approx({0: 4 / 7, 1: 4 / 7})
 
     def test_sobol_with_three_term_function(self):
-        """f(x,y) = sin(x) + cos(y) + x*y — non-trivial mix of all three modes.
-        """
+        """f(x,y) = sin(x) + cos(y) + x*y — non-trivial mix of all three modes."""
         def f(x):
             return math.sin(x[0]) + math.cos(x[1]) + x[0] * x[1]
 
@@ -365,6 +360,7 @@ class TestTTSobolParity:
         tt.build(verbose=False)
         tt_reordered = tt.reorder([2, 0, 1])
         idx = tt_reordered.sobol_indices()
+        assert list(idx["first_order"]) == list(idx["total_order"]) == [0, 1, 2]
         # Dim 0 (user-frame) should still dominate
         assert idx["first_order"][0] > 0.99
         assert idx["first_order"][1] < 0.01

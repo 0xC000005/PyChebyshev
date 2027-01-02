@@ -164,17 +164,15 @@ class ChebyshevSlider(_Interpolant):
             slide_n_nodes = [self.n_nodes[d] for d in group]
 
             # Create wrapper function that fixes non-group dims at pivot
-            pivot = self.pivot_point
-
-            def make_slide_func(grp, pvt):
+            def make_slide_func(grp):
                 def slide_func(sub_points):
-                    points = np.tile(np.asarray(pvt, dtype=float), (len(sub_points), 1))
+                    points = np.tile(np.asarray(self.pivot_point, dtype=float), (len(sub_points), 1))
                     points[:, grp] = sub_points
                     return _evaluate_points(self.function, points, self.vectorized)
                 return slide_func
 
             slide = ChebyshevApproximation(
-                make_slide_func(group, pivot),
+                make_slide_func(group),
                 slide_domain,
                 slide_n_nodes,
                 max_derivative_order=self.max_derivative_order,
