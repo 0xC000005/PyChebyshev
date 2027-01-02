@@ -732,8 +732,8 @@ class TestGetEvaluationPointsFrame:
 
 class TestEvalMultiNoDimOrderMutation:
     """Issue #19: eval_multi must not mutate self._dim_order via try/finally
-    (race-prone under concurrent calls). The fix is structural: introduce
-    _eval_storage_frame and call it from eval_multi after permuting once."""
+    (race-prone under concurrent calls). The fix is structural: _sweep reads
+    the storage order and never changes it."""
 
     def test_eval_multi_source_does_not_assign_dim_order(self):
         """Source-level check: the body of eval_multi contains no
