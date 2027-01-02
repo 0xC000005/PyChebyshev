@@ -1070,22 +1070,20 @@ class ChebyshevApproximation(_Interpolant):
                 for d in range(self.num_dimensions)
             ]
 
-            def contract(current, d, columns):
-                """Contract axis d, once for all orders that agree up to this axis."""
-                if d == self.num_dimensions:
-                    results[block, columns] = current.reshape(-1, 1, *self._output_shape)
-                    return
-                for n in {orders[c][d] for c in columns}:
-                    row = rows[d]
-                    for _ in range(n):
-                        row = row @ self.diff_matrices[d]
-                    if d == 0:
-                        after = row @ current
-                    else:
-                        after = row[:, np.newaxis] @ current.reshape(*row.shape, -1)
-                    contract(after, d + 1, [c for c in columns if orders[c][d] == n])
-
-            contract(first, 0, list(range(len(orders))))
+            # Contract one axis at a time, once for all orders that agree so far.
+            partial = {(): first}
+            for d, row in enumerate(rows):
+                before, partial = partial, {}
+                for prefix in {tuple(order[: d + 1]) for order in orders}:
+                    weights, current = row, before[prefix[:-1]]
+                    for _ in range(prefix[-1]):
+                        weights = weights @ self.diff_matrices[d]
+                    if d > 0:
+                        weights = weights[:, np.newaxis]
+                        current = current.reshape(*row.shape, -1)
+                    partial[prefix] = weights @ current
+            for column, order in enumerate(orders):
+                results[block, column] = partial[tuple(order)].reshape(-1, *self._output_shape)
         return results
 
     def _evaluate(self, point, derivative_orders):
