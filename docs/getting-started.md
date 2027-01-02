@@ -166,6 +166,7 @@ print(round(at_the_money.eval([100, 0.2, 1]), 2))
 - All outputs share one grid. With `error_threshold`, it grows until the worst output meets the threshold, so
   bring outputs of very different size to a similar scale first.
 - With `vectorized=True`, return an array of shape `(m, outputs)`.
+- For an ordinary model, return a plain number. An array of length 1 counts as several outputs.
 - Only `ChebyshevApproximation` takes several outputs. The other classes raise an error.
 
 ## Passing data to your function { #passing-data-to-your-function }
