@@ -5,6 +5,14 @@ All notable changes to PyChebyshev will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `ChebyshevApproximation.from_samples(points, values, domain, degree)` fits a model to existing
+  results at scattered points by least squares. It is only reliable near the samples. It warns
+  when they are too few or leave parts of the domain empty.
+
 ## [0.22.0] - 2027-01-01
 
 ### Upgrading
