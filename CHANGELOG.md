@@ -39,6 +39,10 @@ These results change without a new build:
   strike. It is still called once per node. `eval()` returns all of them, and `output(j)` returns a model of one.
   `from_values()` takes the outputs on an extra last axis. See
   [Several outputs](https://0xc000005.github.io/PyChebyshev/getting-started/#several-outputs).
+- **Named check points.** `build(check_points=[[...], ...])` names points that a few random checks can miss, such as a
+  narrow peak. It works on `ChebyshevTT`, on `ChebyshevTT.with_auto_order()`, and on `ChebyshevApproximation` with
+  automatic node counts. See
+  [Name the points that matter](https://0xc000005.github.io/PyChebyshev/user-guide/tensor-train/#check-points).
 
 ### Other changes
 
