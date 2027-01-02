@@ -1,13 +1,13 @@
 ---
-title: Slow or outside pricers
-description: Build a model from prices computed in another system, or spread a slow build over several processes.
+title: Prices from another system
+description: Build a model from prices computed in another system, and deal with points that failed.
 ---
 
-# Slow or outside pricers
+# Prices from another system
 
-Build a model from prices that another system computed, or spread a slow build over several processes.
+Build a model from prices that another system computed, for example from a CSV file.
 
-## Values from another system
+## Quick start
 
 Ask for the grid, price every point, and load the prices. Your function never has to run inside Python.
 
@@ -65,7 +65,7 @@ It works like any other model, but it has no function, so it cannot build again.
 
 `ChebyshevTT.from_values(values, domain)` takes the same full grid and compresses it. Get the points from
 `ChebyshevApproximation.nodes()`; `ChebyshevTT.nodes()` returns only the nodes of each input. Sliders have
-neither method.
+neither method. If it warns that it stopped at `max_rank`, pass a larger `max_rank`.
 
 ### Pieces
 
@@ -119,52 +119,10 @@ print(f"{later.eval(point, [0, 0, 0]):.4f}")
 9.4134
 ```
 
-## Several processes { #parallel-builds }
-
-If your function is slow and runs in Python, set `n_workers`. Save this as a script and run it:
-
-```python title="parallel_build.py"
-import time
-from pychebyshev import ChebyshevApproximation
-
-def slow_price(x):
-    time.sleep(0.01)  # stands in for a slow pricer
-    spot, rate = x
-    return spot * (1 - rate) ** 2
-
-if __name__ == "__main__":
-    model = ChebyshevApproximation(
-        slow_price, [[80, 120], [0.01, 0.08]], [20, 20], n_workers=4
-    ).build()
-    print(model.n_evaluations, f"{model.eval([100, 0.05], [0, 0]):.4f}")
-```
-
-```text
-400 90.2500
-```
-
-With four workers this script takes 1.3 s. With one it takes 4.3 s.
-
-Without the `if __name__ == "__main__":` line the workers fail to start on macOS, Windows, and Linux with
-Python 3.14 or newer.
-
-- `None`, the default, uses one process. `-1` uses every core.
-- The function must be defined at the top level of a file. A lambda does not work. To pass data to it, use
-  [`functools.partial`](../getting-started.md#passing-data-to-your-function).
-- Starting the processes takes time. For a fast function one process is quicker.
-- Only `ChebyshevApproximation` and `ChebyshevSpline` take `n_workers`. Sliders, tensor trains and
-  `auto_knots()` raise `TypeError`.
-
-## Progress
-
-A build prints nothing by default. `build(verbose=True)` prints progress as text. `build(verbose=2)` adds a
-tqdm bar for splines, sliders and tensor trains. Dense models show no bar. The bar needs
-`pip install "pychebyshev[viz]"`.
-
 ## When some points fail
 
-If your function raises an error or returns NaN, `build()` stops and the prices so far are lost.
-`from_values()` does not accept NaN either. In order of safety:
+`from_values()` does not accept NaN. `build()` stops if your function returns NaN or raises an error, and the prices so
+far are lost unless you [record them](slow-builds.md#resume). In order of safety:
 
 1. **Shrink the domain** so that the failing corner is outside it.
 2. **Refill the gap from its neighbours,** if only one node per line is missing and the true price is smooth
@@ -178,7 +136,7 @@ This refills along one input. Choose the input that lost the fewest nodes per li
 from numpy.polynomial.chebyshev import chebfit, chebval
 
 def refill(values, nodes, domain, axis):
-    """Replace NaN along one input with a fit through the good nodes of the same line."""
+    """Replace NaN with a fit through the good nodes of the same line."""
     values = np.moveaxis(values.copy(), axis, -1)
     low, high = domain[axis]
     u = (2 * nodes[axis] - low - high) / (high - low)
@@ -193,7 +151,8 @@ broken = values.copy()
 spot, vol, maturity = np.meshgrid(*grid["nodes_per_dim"], indexing="ij")
 broken[(vol < 0.11) & (maturity < 0.5)] = np.nan
 refilled = refill(broken, grid["nodes_per_dim"], domain, axis=1)
-print(f"{np.isnan(broken).sum()} prices refilled, off by at most {np.abs(refilled - values).max():.4f}")
+error = np.abs(refilled - values).max()
+print(f"{np.isnan(broken).sum()} prices refilled, off by at most {error:.4f}")
 ```
 
 ```text
@@ -213,69 +172,3 @@ and a maturity below half a year:
 With no failures the largest error is 0.0005.
 
 Prices inside the corner are guesses. Check a few points just outside it with the real pricer.
-
-## Resume a build that stopped
-
-Wrap the function so that it writes every price to a file, and reads the file when it starts:
-
-```python
-import os
-
-class Recorded:
-    """Append every price to a CSV file and read it back on restart."""
-    def __init__(self, function, path):
-        self.function, self.path, self.seen = function, path, {}
-        if os.path.exists(path):
-            with open(path) as file:
-                text = file.read()
-            complete = text[:text.rfind("\n") + 1]  # drop a line that was cut off
-            with open(path, "w") as file:
-                file.write(complete)
-            for line in complete.splitlines():
-                *x, price = map(float, line.split(","))
-                self.seen[tuple(x)] = price
-
-    def __call__(self, x):
-        key = tuple(map(float, x))
-        if key not in self.seen:
-            self.seen[key] = float(self.function(x))
-            with open(self.path, "a") as file:
-                print(*key, self.seen[key], sep=",", file=file)
-        return self.seen[key]
-```
-
-After a crash, run the same script again. Here the pricer stops at call 1,000:
-
-```python
-from pathlib import Path
-
-Path("prices_so_far.csv").unlink(missing_ok=True)  # only so that this example can run twice
-calls = 0
-
-def unreliable(x):
-    global calls
-    calls += 1
-    if calls == 1000:
-        raise ConnectionError("the pricing server went away")
-    return call(x)
-
-try:
-    ChebyshevApproximation(Recorded(unreliable, "prices_so_far.csv"), domain, [13, 11, 11]).build()
-except ConnectionError as error:
-    print(error)
-
-calls_before = calls
-resumed = ChebyshevApproximation(
-    Recorded(unreliable, "prices_so_far.csv"), domain, [13, 11, 11]
-).build()
-print(calls - calls_before, "calls in the second run")
-print(np.array_equal(resumed.tensor_values, values))
-```
-
-```text
-the pricing server went away
-574 calls in the second run
-True
-```
-
-Delete the file when the pricer or the market data changes. Use this with one process, not with `n_workers`.

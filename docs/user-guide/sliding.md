@@ -67,7 +67,7 @@ the sum of the group grids, not for their product.
 - The full grid is too large, usually above about five inputs.
 - The effects between groups are weak, or zero as in this book.
 
-If the inputs all affect each other, use a [tensor train](tensor-train.md). The [home page](../index.md) compares all
+If the inputs all affect each other, use a [tensor train](tensor-train.md). The [home page](../index.md#choose-a-model) compares all
 four model classes.
 
 ## Choose the groups and the pivot
@@ -103,7 +103,7 @@ single   66 calls, error 4.7e+00, error_estimate() 3.6e-05
 
 ## Derivatives
 
-Derivatives work as in the other classes. This gives the first stock's Delta, its vanna, and the cross Gamma between
+Derivatives work as in the other classes. This gives the first stock's Delta, its Vanna, and the cross Gamma between
 the first two stocks:
 
 ```python

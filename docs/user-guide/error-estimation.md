@@ -61,9 +61,11 @@ nodes and compare the two.
 finer = ChebyshevApproximation(call, domain, [17, 15, 15]).build()
 
 def largest_gap(model, points, order):
-    return np.max(np.abs(model.eval_batch(points, order) - finer.eval_batch(points, order)))
+    gap = model.eval_batch(points, order) - finer.eval_batch(points, order)
+    return np.max(np.abs(gap))
 
-for name, order in [("Delta", [1, 0, 0]), ("Gamma", [2, 0, 0]), ("Vega", [0, 1, 0])]:
+greeks = {"Delta": [1, 0, 0], "Gamma": [2, 0, 0], "Vega": [0, 1, 0]}
+for name, order in greeks.items():
     print(f"{name}  random {largest_gap(model, random_points, order):.1e}"
           f"  corners {largest_gap(model, corners, order):.1e}")
 ```
@@ -78,7 +80,8 @@ Gamma is good inside the domain but not at the corners: an error of 0.017 is alm
 0.019. To fix the edges, build on a wider domain than you will query, and add nodes to cover the extra width.
 
 ```python
-wider = ChebyshevApproximation(call, [[76, 124], [0.1, 0.4], [0.25, 2]], [15, 11, 11]).build()
+wide_domain = [[76, 124], [0.1, 0.4], [0.25, 2]]
+wider = ChebyshevApproximation(call, wide_domain, [15, 11, 11]).build()
 print(f"Gamma  corners {largest_gap(wider, corners, [2, 0, 0]):.1e}")
 ```
 
@@ -86,10 +89,53 @@ print(f"Gamma  corners {largest_gap(wider, corners, [2, 0, 0]):.1e}")
 Gamma  corners 2.9e-03
 ```
 
+**The finer model costs 3,825 calls, and it is not exact either.** Once the gap is as small as its own error, the gap
+tells you no more. That is the case here: against the formula, its largest Gamma error at the corners is 0.002, and
+that of the wider model is 0.001. If your pricer is slow, it is cheaper to bump it at a few points, corners included,
+and compare those Greeks with the model.
+
+## `error_estimate()`
+
+`error_estimate()` guesses the error from the model alone. Use it to compare grids, not to sign off a model.
+
+```python
+print(f"{model.error_estimate():.1e}")
+```
+
+```text
+2.6e-03
+```
+
+On a fixed grid it makes no calls. It looks at the last two Chebyshev coefficients along each input and adds
+the inputs together. If they are small, more nodes would change little.
+[How it works](concepts.md#coefficients) explains why.
+
+For a smooth function the estimate and the true error fall together:
+
+```python
+for n in [5, 8, 10, 12]:
+    exp_model = ChebyshevApproximation(
+        lambda x: math.exp(x[0]), [[-1, 1]], [n]
+    ).build()
+    points = np.linspace(-1, 1, 1001)[:, None]
+    error = np.max(np.abs(exp_model.eval_batch(points) - np.exp(points[:, 0])))
+    estimate = exp_model.error_estimate()
+    print(f"{n:2d} nodes: estimate {estimate:.1e}, true error {error:.1e}")
+```
+
+```text
+ 5 nodes: estimate 4.4e-02, true error 6.4e-04
+ 8 nodes: estimate 4.5e-05, true error 2.2e-07
+10 nodes: estimate 2.0e-07, true error 6.0e-10
+12 nodes: estimate 5.5e-10, true error 1.1e-12
+```
+
+For a spline it is the largest estimate of any piece. For a slider it is the sum over its groups. For a tensor
+train it does not see rank error.
+
 ## What the estimate misses
 
-`error_estimate()` needs no test points, but it sees only the values on the grid. It cannot know what your
-function does between them.
+The estimate sees only the values on the grid. It cannot know what your function does between them.
 
 | Function | True largest error | `error_estimate()` |
 |---|---:|---:|
@@ -108,42 +154,6 @@ random test points. Only the tensor train gave a warning when it was built.
 
 Test points near the trouble catch all of these. A few random points can miss a narrow spike too, so use what you
 know about your function.
-
-## `error_estimate()`
-
-Use the estimate to compare grids, not to sign off a model.
-
-```python
-print(f"{model.error_estimate():.1e}")
-```
-
-```text
-2.6e-03
-```
-
-On a fixed grid it makes no calls. It looks at the last two Chebyshev coefficients along each input and adds
-the inputs together. If they are small, more nodes would change little.
-[How it works](concepts.md#coefficients) explains why.
-
-For a smooth function the estimate and the true error fall together:
-
-```python
-for n in [5, 8, 10, 12]:
-    exp_model = ChebyshevApproximation(lambda x: math.exp(x[0]), [[-1, 1]], [n]).build()
-    points = np.linspace(-1, 1, 1001)[:, None]
-    error = np.max(np.abs(exp_model.eval_batch(points) - np.exp(points[:, 0])))
-    print(f"{n:2d} nodes: estimate {exp_model.error_estimate():.1e}, true error {error:.1e}")
-```
-
-```text
- 5 nodes: estimate 4.4e-02, true error 6.4e-04
- 8 nodes: estimate 4.5e-05, true error 2.2e-07
-10 nodes: estimate 2.0e-07, true error 6.0e-10
-12 nodes: estimate 5.5e-10, true error 1.1e-12
-```
-
-For a spline it is the largest estimate of any piece. For a slider it is the sum over its groups. For a tensor
-train it does not see rank error.
 
 ## Automatic node counts { #automatic-node-counts }
 
@@ -170,6 +180,9 @@ counts them. A narrow feature can still fall between the checks.
 **It costs far more calls than a good guess.** The hand-picked grid at the top of this page needs 1,573. Use automatic
 counts when calls are cheap, or when you have no idea where to start.
 
+With four or more inputs this can need millions of calls: 24 nodes in each of five inputs is 8 million. Start with a
+loose threshold, or use a [tensor train](tensor-train.md).
+
 You can set the counts in three ways:
 
 | `n_nodes` | `error_threshold` | Result |
@@ -179,7 +192,9 @@ You can set the counts in three ways:
 | `[13, 11, None]` | needed | Only the `None` inputs are automatic |
 
 ```python
-mixed = ChebyshevApproximation(call, domain, [13, 11, None], error_threshold=1e-2).build()
+mixed = ChebyshevApproximation(
+    call, domain, [13, 11, None], error_threshold=1e-2
+).build()
 print(mixed.n_nodes, mixed.n_evaluations)
 ```
 

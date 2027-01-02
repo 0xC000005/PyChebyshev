@@ -19,7 +19,7 @@ It works when the function is smooth and the pattern is simple enough. Test poin
   rank to choose.
 - If the inputs fall into groups that barely affect each other, [sliding](sliding.md) needs even fewer calls.
 
-The [home page](../index.md) compares all four model classes.
+The [home page](../index.md#choose-a-model) compares all four model classes.
 
 ## Quick start { #quick-start }
 
@@ -74,7 +74,8 @@ for max_rank in [3, 8, 10, 15]:
         call, domain, n_nodes=[11] * 5, max_rank=max_rank, tolerance=1e-5
     ).build(seed=42)
     error = np.max(np.abs(trial.eval_batch(points) - exact))
-    print(f"{max_rank:8} {trial.total_build_evals:7,} {error:8.4f} {trial.error_estimate():10.4f}")
+    calls, estimate = trial.total_build_evals, trial.error_estimate()
+    print(f"{max_rank:8} {calls:7,} {error:8.4f} {estimate:10.4f}")
 ```
 
 ```text
@@ -123,11 +124,11 @@ price, delta, gamma, vega, rho = tt.eval_multi(point, [
     [0, 0, 0, 1, 0],
     [0, 0, 0, 0, 1],
 ])
-print(f"Delta {delta:.4f}, Gamma {gamma:.5f}, vega {vega:.3f}, rho {rho:.3f}")
+print(f"Delta {delta:.4f}, Gamma {gamma:.5f}, Vega {vega:.3f}, Rho {rho:.3f}")
 ```
 
 ```text
-Delta 0.6274, Gamma 0.01514, vega 37.842, rho 50.406
+Delta 0.6274, Gamma 0.01514, Vega 37.842, Rho 50.406
 ```
 
 The exact values are 0.6274, 0.01514, 37.842 and 50.405.
@@ -162,7 +163,8 @@ as_given = ChebyshevTT(book, book_domain, **settings).build()
 ordered = ChebyshevTT.with_auto_order(book, book_domain, **settings)
 
 for model in [as_given, ordered]:
-    print(f"order {model.dim_order}, ranks {model.tt_ranks}, {model.total_build_evals:,} calls")
+    print(f"order {model.dim_order}, ranks {model.tt_ranks}, "
+          f"{model.total_build_evals:,} calls")
 ```
 
 ```text

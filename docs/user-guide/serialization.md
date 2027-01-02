@@ -46,8 +46,8 @@ Call `load()` on the class that you saved. Another class raises an error.
 
 ## Which format { #formats }
 
-Pickle is the default. It keeps everything except your function, but may not load in another release before
-1.0. A `.pcb` file does, and C and other languages can read it.
+Pickle is the default. It keeps everything except your function, but until version 1.0 another release may not be able
+to load it. A `.pcb` file loads in other releases, and C and other languages can read it.
 
 ```python
 model.save("model.pcb", format="binary")

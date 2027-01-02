@@ -81,13 +81,13 @@ profit at each spot, averaged over volatility from 0.15 to 0.25 and maturity fro
 ```python
 total = model.integrate(dims=[1, 2], bounds=[(0.15, 0.25), (0.5, 1.5)])
 average = total / (0.1 * 1.0)
-print(f"profit {average.eval([100], [0]):.4f}")
-print(f"delta  {average.eval([100], [1]):.4f}")
+print(f"Profit {average.eval([100], [0]):.4f}")
+print(f"Delta  {average.eval([100], [1]):.4f}")
 ```
 
 ```text
-profit -0.0861
-delta  0.5988
+Profit -0.0861
+Delta  0.5988
 ```
 
 Bounds go with `dims` in the order you give them.
@@ -150,7 +150,9 @@ with `eval_batch()`.
   on the node count. Use `minimize()` or `maximize()` to look for one:
 
     ```python
-    touching = ChebyshevApproximation(lambda x: (x[0] - 0.3) ** 2, [[-1, 1]], [9]).build()
+    touching = ChebyshevApproximation(
+        lambda x: (x[0] - 0.3) ** 2, [[-1, 1]], [9]
+    ).build()
     value, where = touching.minimize()
     print(f"minimum {abs(value):.4f} at {where:.4f}")
     ```

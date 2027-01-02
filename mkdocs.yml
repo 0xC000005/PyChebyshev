@@ -99,7 +99,8 @@ nav:
           - Split at a kink: user-guide/spline.md
           - "Many inputs: tensor train": user-guide/tensor-train.md
           - "Many inputs: sliding": user-guide/sliding.md
-          - Slow or outside pricers: user-guide/from-values.md
+          - Prices from another system: user-guide/from-values.md
+          - Speed up a slow build: user-guide/slow-builds.md
       - Use a model:
           - Compute Greeks: user-guide/greeks.md
           - Combine trades: user-guide/algebra.md

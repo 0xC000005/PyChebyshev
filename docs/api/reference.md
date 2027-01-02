@@ -8,6 +8,9 @@ description: Every class and method of PyChebyshev, with arguments, results and 
 The four model classes share the same methods where they make sense. Arithmetic (`+`, `-`, and `*` or `/`
 by a number) works on all of them: see [Combine trades](../user-guide/algebra.md).
 
+`ChebyshevApproximation` and `ChebyshevSpline` also take `n_workers`: see
+[Several processes](../user-guide/slow-builds.md#parallel-builds).
+
 ::: pychebyshev.ChebyshevApproximation
 
 ::: pychebyshev.ChebyshevSpline

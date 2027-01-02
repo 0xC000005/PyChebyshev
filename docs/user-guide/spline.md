@@ -55,9 +55,10 @@ a straight line in spot. A curved function needs more.
 | Tiered fee or capped coupon | Each threshold |
 | abs(x) | 0 |
 
-**A smooth price needs no knot.** A payoff has a kink, but the price some time before expiry does not. For a
-Black-Scholes call with at least three months left, 16 nodes in spot gave a largest error of 0.00010. Two pieces with 8
-nodes each gave 0.00017.
+**A smooth price needs no knot.** A payoff has a kink, but the price some time before expiry does not. Take
+the three-input call from [Get started](../getting-started.md), with 15 nodes each in volatility and maturity. At 3,000
+random points, 16 nodes in spot gave a largest error of 0.00002. Two pieces with 8 nodes each gave 0.0003. Very close to
+expiry, or over a wide range of spots at low volatility, the price still bends sharply at the strike. There a knot helps.
 
 **A knot is a fixed value of one input.** It cannot follow a kink that moves, such as `max(spot - strike, 0)` when both are
 inputs. Model the payoff divided by the strike instead, with spot / strike as the input and a knot at 1. An exercise
@@ -97,33 +98,28 @@ print(uneven.total_build_evals)
 84
 ```
 
+A spline with separate counts per piece cannot be saved as `.pcb`, even if the counts are equal.
+
 ### `special_points`
 
-`ChebyshevApproximation(..., special_points=...)` returns a `ChebyshevSpline`. With `special_points`, give nested node
-counts, or leave them out and set `error_threshold`. `ChebyshevSpline(..., knots=...)` also accepts one count per input,
-which you need to save as `.pcb`.
+This is another way to build the same spline. Use `ChebyshevSpline` with `knots` unless you already have code that
+makes a `ChebyshevApproximation`. Here `n_nodes` needs one list per input, with one count per piece:
 
 ```python
 from pychebyshev import ChebyshevApproximation
 
-def barrier_call(x):
-    """Call payoff with strike 100 that pays only above 110."""
-    return max(x[0] - 100, 0) if x[0] > 110 else 0.0
-
-barrier = ChebyshevApproximation(
-    barrier_call, [[90, 150]], n_nodes=[[7, 7]], special_points=[[110]]
+same = ChebyshevApproximation(
+    payoff,
+    [[80, 120], [0.25, 1.0]],
+    n_nodes=[[7, 7], [7]],
+    special_points=[[100], []],
 ).build()
-print(type(barrier).__name__)
-print(f"{barrier.eval([109.99]):.2f} {barrier.eval([110]):.2f} {barrier.eval([110.01]):.2f}")
+print(type(same).__name__, same.total_build_evals)
 ```
 
 ```text
-ChebyshevSpline
-0.00 10.00 10.01
+ChebyshevSpline 98
 ```
-
-Both pieces are exact, except at the barrier itself. A point on a knot uses the piece on its right, so the model returns
-10 at 110, where the function returns 0.
 
 ## Values and derivatives on a knot
 
@@ -133,19 +129,40 @@ The slope has two different values at a kink, so a derivative across the knot ra
 try:
     spline.eval([100, 0.5], [1, 0])
 except ValueError as error:
-    print(error)
+    print(str(error).split(". The")[0])
 
 print(f"below {spline.eval([99.999, 0.5], [1, 0]):.4f}")
 print(f"above {spline.eval([100.001, 0.5], [1, 0]):.4f}")
 ```
 
 ```text
-Derivative w.r.t. dimension 0 is not defined at knot x[0]=100. The left and right derivatives may differ at this point.
+Derivative w.r.t. dimension 0 is not defined at knot x[0]=100
 below 0.0000
 above 0.9753
 ```
 
-Values on a knot work, and so do derivatives in the other inputs. Both come from the piece on the right.
+Values on a knot work, and so do derivatives in the other inputs. Both come from the piece on the right. This matters at
+a jump:
+
+```python
+def barrier_call(x):
+    """Call payoff with strike 100 that pays only above 110."""
+    return max(x[0] - 100, 0) if x[0] > 110 else 0.0
+
+barrier = ChebyshevSpline(
+    barrier_call, [[90, 150]], n_nodes=[7], knots=[[110]]
+).build()
+for spot in [109.99, 110, 110.01]:
+    print(f"{spot}: {barrier.eval([spot]):.2f}")
+```
+
+```text
+109.99: 0.00
+110: 10.00
+110.01: 10.01
+```
+
+Both pieces are exact, except at the barrier itself: there the model returns 10 and the function returns 0.
 
 ## Automatic node counts
 
@@ -205,4 +222,4 @@ Print `found.knots` and [test the result](error-estimation.md). The scan can go 
 - **The knot is beside the kink.** Then one piece still has a kink, and more nodes help only slowly.
 - **Too many pieces.** Three knots in each of four inputs make 4⁴ = 256 full grids.
 - **Too many inputs.** Each piece needs a full grid, so the limit on inputs is the same as for one polynomial. See
-  [Choose a model](../index.md).
+  [Choose a model](../index.md#choose-a-model).

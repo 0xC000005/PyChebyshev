@@ -7,18 +7,19 @@ What changed in each release of PyChebyshev.
 Only the documentation changed.
 
 The [site](https://0xc000005.github.io/PyChebyshev/) has a new layout, with fewer and shorter pages. Release notes are now on the site.
-These pages are gone:
+These pages are gone, or lost a part:
 
 | Old page | Now in |
 |---|---|
-| Roadmap | [What is next](https://0xc000005.github.io/PyChebyshev/#what-is-next) for plans, this page for history |
+| Roadmap | [Plans for the library](https://0xc000005.github.io/PyChebyshev/#what-is-next) for plans, this page for history |
 | Usage Patterns | [Get started](https://0xc000005.github.io/PyChebyshev/getting-started/) |
 | Ergonomics | [Passing data to your function](https://0xc000005.github.io/PyChebyshev/getting-started/#passing-data-to-your-function), [Compute Greeks](https://0xc000005.github.io/PyChebyshev/user-guide/greeks/) for derivative IDs, [Save and load](https://0xc000005.github.io/PyChebyshev/user-guide/serialization/) for labels and copies |
 | Error-Driven Construction | [Automatic node counts](https://0xc000005.github.io/PyChebyshev/user-guide/error-estimation/#automatic-node-counts) |
 | Special Points | [Split at a kink](https://0xc000005.github.io/PyChebyshev/user-guide/spline/) |
 | Extrusion & Slicing | [Combine trades](https://0xc000005.github.io/PyChebyshev/user-guide/algebra/#different-inputs) |
 | Tensor Train Algebra | [Combine trades](https://0xc000005.github.io/PyChebyshev/user-guide/algebra/) and the [API](https://0xc000005.github.io/PyChebyshev/api/reference/) |
-| Build & Diagnostics | [Parallel builds](https://0xc000005.github.io/PyChebyshev/user-guide/from-values/#parallel-builds) and [Plots](https://0xc000005.github.io/PyChebyshev/user-guide/error-estimation/#plots) |
+| Build & Diagnostics | [Parallel builds](https://0xc000005.github.io/PyChebyshev/user-guide/slow-builds/#parallel-builds) and [Plots](https://0xc000005.github.io/PyChebyshev/user-guide/error-estimation/#plots) |
+| Adaptive Refinement: `auto_knots()` and `with_auto_order()` | [Find the kinks](https://0xc000005.github.io/PyChebyshev/user-guide/spline/#find-kinks) and [Input order](https://0xc000005.github.io/PyChebyshev/user-guide/tensor-train/#input-order). The old page now covers Sobol indices only |
 
 Some statements on the old pages were wrong or easy to miss. The code has not changed:
 

@@ -33,7 +33,9 @@ def call(x, strike=100, rate=0.03):
 domain = [[80, 120], [0.1, 0.4], [0.25, 2]]  # spot, volatility, maturity
 strikes = np.linspace(85, 115, 40)
 trades = [
-    ChebyshevApproximation(partial(call, strike=k), domain, [13, 11, 11]).build()
+    ChebyshevApproximation(
+        partial(call, strike=k), domain, [13, 11, 11]
+    ).build()
     for k in strikes
 ]
 
@@ -42,19 +44,19 @@ book = reduce(add, trades)
 point = [100, 0.2, 1]
 print(f"book   {book.eval(point, [0, 0, 0]):.4f}")
 print(f"direct {sum(call(point, strike=k) for k in strikes):.4f}")
-print(f"delta  {book.eval(point, [1, 0, 0]):.4f}")
+print(f"Delta  {book.eval(point, [1, 0, 0]):.4f}")
 ```
 
 ```text
 book   406.1944
 direct 406.1942
-delta  23.8546
+Delta  23.8546
 ```
 
 Use `reduce`, because Python's `sum()` starts from the number 0 and a model cannot be added to a number.
 
 The book is a normal model. It has the same size as one trade, and you can evaluate it, differentiate it or
-save it. Adding models changes nothing but rounding:
+save it. Adding these models changes nothing but rounding:
 
 ```python
 low, high = np.array(domain).T
@@ -103,12 +105,13 @@ def vol_trade(x):
     spot, vol = x
     return call([spot, vol, 1], strike=110)
 
-a = ChebyshevApproximation(rate_trade, [[80, 120], [0.01, 0.08]], [13, 7]).build()
-b = ChebyshevApproximation(vol_trade, [[80, 120], [0.1, 0.4]], [13, 11]).build()
+spots, vols, rates = (80, 120), (0.1, 0.4), (0.01, 0.08)
+a = ChebyshevApproximation(rate_trade, [spots, rates], [13, 7]).build()
+b = ChebyshevApproximation(vol_trade, [spots, vols], [13, 11]).build()
 
 # The common inputs are spot, rate, volatility.
-a3 = a.extrude((2, (0.1, 0.4), 11))    # add volatility at position 2
-b3 = b.extrude((1, (0.01, 0.08), 7))   # add the rate at position 1
+a3 = a.extrude((2, vols, 11))  # add volatility at position 2
+b3 = b.extrude((1, rates, 7))  # add the rate at position 1
 both = a3 + b3
 
 print(f"model  {both.eval([100, 0.05, 0.25], [0, 0, 0]):.4f}")
@@ -126,7 +129,7 @@ first. Use the range and the node count of the other model. To add several input
 `slice()` does the opposite: it fixes an input at one value and removes it.
 
 ```python
-today = both.slice(1, 0.05)            # fix the rate: spot and volatility are left
+today = both.slice(1, 0.05)  # fix the rate: spot and volatility are left
 print(f"{today.eval([100, 0.25], [0, 0]):.4f}")
 ```
 
@@ -151,7 +154,8 @@ Different grids raise `ValueError`. Different model types raise `TypeError`. A m
 raises `RuntimeError`.
 
 ```python
-wider = ChebyshevApproximation(call, [[80, 120.001], [0.1, 0.4], [0.25, 2]], [13, 11, 11]).build()
+wide_domain = [[80, 120.001], [0.1, 0.4], [0.25, 2]]
+wider = ChebyshevApproximation(call, wide_domain, [13, 11, 11]).build()
 try:
     book + wider
 except ValueError as error:
@@ -174,6 +178,8 @@ higher degree than either of them, so it does not fit on the same grid.
 ## Tensor trains
 
 - Adding two tensor trains adds their ranks. The sum is rounded back to the larger `max_rank` of the two.
+  This can lose accuracy, and there is no warning. Test the sum, and build both models with a larger `max_rank` if it
+  is not good enough.
 - Tensor trains also need the same `dim_order`; use [`reorder()`](tensor-train.md#input-order).
 - They do not check `max_derivative_order`. The result keeps that of the left model.
 - `inner_product()` multiplies the Chebyshev coefficients of two models and adds them up. It is not the

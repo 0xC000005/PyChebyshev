@@ -89,6 +89,9 @@ except ValueError as error:
 point[0]=130.0 is outside domain [80, 120]
 ```
 
+Choose ranges a little wider than the values you will ask for, because errors are often largest at the edges. If the
+market moves outside them, build a new model with a wider domain.
+
 Several threads can evaluate the same finished model at the same time.
 
 ## Several values at once
@@ -141,7 +144,7 @@ print(f"{otm_call.eval(point):.4f}")
 ```
 
 A lambda works too: `lambda x: call(x, strike=110, rate=0.05)`. Use `partial` when you
-[build with several processes](user-guide/from-values.md#parallel-builds), because a lambda cannot be sent to
+[build with several processes](user-guide/slow-builds.md#parallel-builds), because a lambda cannot be sent to
 another process.
 
 ## How many nodes

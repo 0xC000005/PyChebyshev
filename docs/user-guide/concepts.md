@@ -26,8 +26,8 @@ largest at the edges.
 
 ## Convergence { #convergence }
 
-With n nodes the error shrinks roughly like ρ^(-n), where ρ is larger the further the function stays smooth outside
-the interval. Each piece of a spline has its own ρ. A kink inside the interval breaks the rule. Compare three
+For a smooth function each extra node divides the error by about ρ. This number is larger the further the function stays
+smooth outside the interval. Each piece of a spline has its own ρ. A kink inside the interval breaks the rule. Compare three
 functions:
 
 ```python

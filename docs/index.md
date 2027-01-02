@@ -34,7 +34,11 @@ price. The direct method steps back through 252 days.
 | Largest Delta error | | 0.0002 |
 | Largest Gamma error | | 0.0005 |
 
+`knock_out_call` is your pricer: it takes a list of numbers and returns one number. The box below has the whole script.
+
 ```python
+from pychebyshev import ChebyshevApproximation
+
 --8<-- "examples/quick_start.py:model"
 ```
 
@@ -63,7 +67,7 @@ It pays off when **all three** are true:
 - **The function is smooth,** or you know where its kinks are. Monte Carlo prices are noisy, so use the
   same random numbers at every grid point.
 
-## Choose a model
+## Choose a model { #choose-a-model }
 
 | Your function | Use |
 |---|---|
@@ -72,18 +76,22 @@ It pays off when **all three** are true:
 | Many inputs, in groups that barely affect each other | [`ChebyshevSlider`](user-guide/sliding.md) |
 | Many inputs that do affect each other | [`ChebyshevTT`](user-guide/tensor-train.md) |
 
-## What is next { #what-is-next }
+There is no solver here for early exercise. The [C# version](https://0xc000005.github.io/ChebyshevSharp/) has one.
 
-Version 1.0 will mean a stable API: no breaking changes without a new major version. Until then, each
-release lists its breaking changes in the [release notes](release-notes.md). There are no plans for GPU
-support, automatic differentiation or built-in log transforms of the inputs.
-
-## Next
+## Where to go next
 
 - [Get started](getting-started.md): build, evaluate and save a model.
 - [Check the accuracy](user-guide/error-estimation.md) before you use the numbers.
 - [Compute Greeks](user-guide/greeks.md), [add trades into one model](user-guide/algebra.md) or
   [load prices computed in another system](user-guide/from-values.md).
+- Worked studies of an [American put](https://0xc000005.github.io/ChebyshevSharp/docs/american-option-dynamic-chebyshev.html)
+  and a [callable bond](https://0xc000005.github.io/ChebyshevSharp/docs/callable-bond-surrogate.html) are on the site of the C# version.
 
 These pages describe the latest code on GitHub. The [release notes](release-notes.md) list what the latest
 release does not have yet.
+
+## Plans for the library { #what-is-next }
+
+Version 1.0 will mean a stable API: no breaking changes without a new major version. Until then, each
+release lists its breaking changes in the [release notes](release-notes.md). There are no plans for GPU
+support, automatic differentiation or built-in log transforms of the inputs.

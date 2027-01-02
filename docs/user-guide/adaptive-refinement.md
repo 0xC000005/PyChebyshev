@@ -20,7 +20,8 @@ model = ChebyshevApproximation(f, [[-1, 1]] * 3, [5, 5, 5]).build()
 result = model.sobol_indices()
 
 for i in range(3):
-    print(f"input {i}: alone {result['first_order'][i]:.3f}, total {result['total_order'][i]:.3f}")
+    alone, total = result["first_order"][i], result["total_order"][i]
+    print(f"input {i}: alone {alone:.3f}, total {total:.3f}")
 print(f"variance {result['variance']:.3f}")
 ```
 
