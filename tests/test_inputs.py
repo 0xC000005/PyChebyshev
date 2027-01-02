@@ -496,3 +496,54 @@ class TestTypedHelpers:
         cheb.build(verbose=False)
         assert isinstance(cheb, ChebyshevApproximation)
         assert cheb.get_special_points() == [[], []]
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.int16])
+@pytest.mark.parametrize("kind", KINDS)
+def test_numpy_bounds_give_the_same_model_as_floats(kind, dtype):
+    # Halfway between two int16 bounds overflows. Near 100 a float32 step is 8e-6.
+    ends = np.array([100, 100.001] if dtype is np.float32 else [20000, 20010], dtype=dtype)
+    knot = np.array([100.0005] if dtype is np.float32 else [20004], dtype=dtype)
+    lo, hi = map(float, ends)
+
+    def build(convert):
+        bounds, options = [convert(ends), [0, 1]], {}
+        if kind == "spline":
+            options["knots"] = [convert(knot), []]
+        if kind == "slider":
+            options["pivot_point"] = [convert(ends)[0], 0.5]
+        points = []
+
+        def ramp(p):
+            points.append(list(p))
+            return (p[0] - lo) / (hi - lo) + p[1]
+
+        return make(kind, bounds, [5, 3], ramp, **options), points
+
+    model, points = build(lambda a: a)
+    plain, plain_points = build(lambda a: [float(x) for x in a])
+    assert points == plain_points
+    assert all(type(x) is float for bounds in model.domain for x in bounds)
+    assert model.eval([lo, 0]) == pytest.approx(0, abs=1e-10)
+    assert model.extrude((0, tuple(ends), 3)).domain[0] == [lo, hi]
+    x = np.float32(lo + 0.3 * (hi - lo))
+    assert model.slice(0, x).eval([0.5]) == pytest.approx(plain.eval([float(x), 0.5]), abs=1e-10)
+
+
+def test_numpy_bounds_survive_a_portable_file(tmp_path):
+    bounds = np.array([[100, 100.001]], dtype=np.float32)
+    lo, hi = map(float, bounds[0])
+    for knots in (None, np.array([[100.0005]], dtype=np.float32)):
+        model = ChebyshevSpline(lambda p: (p[0] - lo) / (hi - lo), bounds, [5], knots).build()
+        model.save(tmp_path / "m.pcb", format="binary")
+        again = ChebyshevSpline.load(tmp_path / "m.pcb")
+        for x in np.linspace(lo, hi, 7):
+            assert again.eval([x]) == model.eval([x])
+
+
+def test_points_beside_a_float32_knot_agree_in_eval_and_eval_batch():
+    knot = np.float32(0.1)  # 1.5e-9 above 0.1
+    spline = ChebyshevSpline(lambda p: abs(p[0] - float(knot)), [[0, 1]], [3], [[knot]]).build()
+    below = [0.1, 0.1 + 1e-9]
+    assert spline.eval([below[1]], [1]) == pytest.approx(-1, abs=1e-9)
+    assert spline.eval_batch([[x] for x in below], [1]) == pytest.approx([-1, -1], abs=1e-9)

@@ -4,7 +4,40 @@ What changed in each release of PyChebyshev.
 
 ## Unreleased
 
-Only the documentation changed.
+### Wrong answers fixed
+
+Build these models again. A saved model keeps its old values.
+
+- **Tensor trains.** A cross build could report success while it disagreed with a value it had already sampled. It now
+  checks the fit against every sampled value, goes on if one disagrees, and warns if it runs out of sweeps.
+  A wrong fit can still pass if no sample shows the error.
+- **Automatic node counts.** The two points that check the finished fit had related coordinates, so a function such as
+  T3(x) T3(y) (x - y - z + w) passed with an error of 1 in 8 of its 24 input orders. The coordinates are now independent. On a
+  very narrow domain such a point could also land on an endpoint.
+- **NumPy bounds and knots.** Bounds, knots and pivots of type `float32` or a small integer type moved the nodes, and the
+  same model gave other values after a `.pcb` save. They are now converted to `float` on entry. Messages and
+  `domain` show `80.0` where you passed `80`.
+
+These results change without a new build:
+
+- **Roots of a spline.** Two roots close to a knot, one on each side, were merged into one. Only a root at the knot
+  itself, which both pieces find, is merged now.
+- **Integrals over a small part of a wide domain** lost digits. The integral of 1 over [0, 1] on a domain of [0, 1e12]
+  was 0.99998.
+- **Sliders with one group** lost small values when the value at the pivot was large.
+- **Adding splines.** Splines are refused if an end differs by a large part of the first or last piece. The result used
+  to depend on the order of the two.
+- **`spline.extrude([])`** shared its values with the original, so `*=` on the result changed both.
+
+### Other changes
+
+- `ChebyshevTT.reorder()` gives a `RuntimeWarning` if `max_rank` is too small for the new order.
+- After `with_auto_order()`, `total_build_evals` counts the calls of all its builds, not only of the one it returns.
+- With automatic node counts, the value on an input with one fixed node no longer counts as an error. A constant
+  used to run to `max_n` and warn.
+- `plot_convergence(max_n=2)` builds with two nodes. It used to start at four.
+
+### Documentation
 
 The [site](https://0xc000005.github.io/PyChebyshev/) has a new layout, with fewer and shorter pages. Release notes are now on the site.
 These pages are gone, or lost a part:
@@ -21,7 +54,7 @@ These pages are gone, or lost a part:
 | Build & Diagnostics | [Parallel builds](https://0xc000005.github.io/PyChebyshev/user-guide/slow-builds/#parallel-builds) and [Plots](https://0xc000005.github.io/PyChebyshev/user-guide/error-estimation/#plots) |
 | Adaptive Refinement: `auto_knots()` and `with_auto_order()` | [Find the kinks](https://0xc000005.github.io/PyChebyshev/user-guide/spline/#find-kinks) and [Input order](https://0xc000005.github.io/PyChebyshev/user-guide/tensor-train/#input-order). The old page now covers Sobol indices only |
 
-Some statements on the old pages were wrong or easy to miss. The code has not changed:
+Some statements on the old pages were wrong or easy to miss:
 
 - **Spline error.** The printed formula is not an upper limit on the error. Compare the model with your
   function at test points.

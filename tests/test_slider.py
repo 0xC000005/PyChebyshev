@@ -623,3 +623,13 @@ def test_large_grid_count_does_not_overflow():
 def test_slider_pivot_must_be_inside_the_domain(pivot):
     with pytest.raises(ValueError, match="pivot_point"):
         ChebyshevSlider(sum, [[0, 1]] * 2, [4, 4], [[0], [1]], [0.5, pivot])
+
+
+def test_one_group_keeps_small_values_next_to_a_large_pivot():
+    # The middle node is 0, where the function is 1. At the pivot it is 1e16.
+    def f(x):
+        return 1 + 1e16 * x[0] ** 2
+
+    slider = ChebyshevSlider(f, [[-1, 1]], [3], [[0]], [1.0]).build()
+    assert slider.eval([0.0]) == 1
+    assert slider.eval_batch([[0.0]]) == [1]

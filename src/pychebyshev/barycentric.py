@@ -173,10 +173,17 @@ def _resample(values, axis, xs, nodes, weights):
 
 
 def _probe(index, domain):
-    """Point *index* of a golden-ratio sequence. No two of its coordinates are equal."""
+    """Irregular point *index* inside the domain, from the square roots of the primes.
+
+    No sum of multiples of these roots is zero, so a function that vanishes when the
+    inputs add up in some simple way does not vanish here.
+    """
     d = len(domain)
-    weights = (np.arange(1, d + 1) + index * d) * 0.6180339887498949 % 1
-    return [float((1 - t) * lo + t * hi) for t, (lo, hi) in zip(weights, domain, strict=True)]
+    primes = [p for p in range(2, 20 * d) if all(p % k for k in range(2, p))][index * d:]
+    lo, hi = np.array(domain).T
+    t = np.sqrt(primes[:d]) % 1
+    # On a very narrow domain the result can round to an endpoint.
+    return np.clip((1 - t) * lo + t * hi, np.nextafter(lo, hi), np.nextafter(hi, lo)).tolist()
 
 
 def _validate_refinement(threshold, max_n):
@@ -216,8 +223,12 @@ def _plain_counts(n):
 
 
 def _own_grid(domain, n_nodes):
-    """Copy the domain and node counts, after checking there is one entry per dimension."""
-    domain = [list(b) for b in (domain.bounds if isinstance(domain, Domain) else domain)]
+    """Copy the domain and node counts, after checking there is one entry per dimension.
+
+    The bounds become Python floats, so that NumPy types cannot overflow or round later.
+    """
+    bounds = domain.bounds if isinstance(domain, Domain) else domain
+    domain = [[float(x) for x in b] for b in bounds]
     if isinstance(n_nodes, Ns):
         n_nodes = n_nodes.counts
     if n_nodes is not None:
@@ -1161,6 +1172,7 @@ class ChebyshevApproximation(_Interpolant):
         Returns one float per dimension; ``error_estimate()`` returns the sum.
         Automatic sizing passes ``last_only`` because it also checks residuals
         between the nodes, and the second coefficient would only enlarge grids.
+        A fixed axis with one node has only a constant term, which is then left out.
         Split out so ``_build_with_threshold`` can pick the worst-contributing
         dim to refine.
 
@@ -1175,8 +1187,8 @@ class ChebyshevApproximation(_Interpolant):
         for d, n in enumerate(self.n_nodes):
             # Nodes run in decreasing order in the DCT-II convention.
             coeffs = dct(np.flip(self.tensor_values, d), type=2, axis=d)
-            start = n - 1 if last_only else _tail_start(n)
-            tail = np.abs(np.moveaxis(coeffs, d, 0)[start:]).max()
+            start = max(1, n - 1) if last_only else _tail_start(n)
+            tail = np.abs(np.moveaxis(coeffs, d, 0)[start:]).max(initial=0)
             per_dim.append(float(tail) / (n if n > 1 else 2))  # The constant term is halved.
         return per_dim
 
@@ -1307,8 +1319,9 @@ class ChebyshevApproximation(_Interpolant):
         target_error : float | None
             If provided, draws a horizontal dashed line at this level.
         max_n : int
-            Largest N to try. N starts at 4 and doubles. Each step builds a full
-            grid of ``N ** num_dimensions`` points, so this suits one or two inputs.
+            Largest N to try. N starts at 4, or at ``max_n`` if that is less, and
+            doubles. Each step builds a full grid of ``N ** num_dimensions`` points,
+            so this suits one or two inputs.
         ax : matplotlib.axes.Axes | None
             Pre-existing axes to plot into. Creates a new figure if None.
 
@@ -1330,7 +1343,7 @@ class ChebyshevApproximation(_Interpolant):
                 "(this object has function=None — built via from_values, algebra, or load)"
             )
 
-        ns = [4]
+        ns = [max(1, min(4, max_n))]
         while 2 * ns[-1] <= max_n:
             ns.append(2 * ns[-1])
         errors = []
@@ -1924,10 +1937,9 @@ class ChebyshevApproximation(_Interpolant):
         self._check_built()
 
         from pychebyshev._calculus import (
-            _compute_fejer1_weights,
-            _compute_sub_interval_weights,
             _integration_dims,
             _normalize_bounds,
+            _quadrature_weights,
         )
 
         # Normalize dims
@@ -1951,16 +1963,8 @@ class ChebyshevApproximation(_Interpolant):
 
         # Process dimensions in descending order to avoid index shift
         for d in sorted(dims, reverse=True):
-            a, b = domain[d]
-            scale = (b - a) / 2.0
-            bd = per_dim_bounds[dim_to_idx[d]]
-            if bd is None:
-                quad_w = _compute_fejer1_weights(n_nodes[d])
-            else:
-                t_lo = 2.0 * (bd[0] - a) / (b - a) - 1.0
-                t_hi = 2.0 * (bd[1] - a) / (b - a) - 1.0
-                quad_w = _compute_sub_interval_weights(n_nodes[d], t_lo, t_hi)
-            tensor = np.tensordot(tensor, quad_w * scale, axes=([d], [0]))
+            quad_w = _quadrature_weights(nodes[d], domain[d], per_dim_bounds[dim_to_idx[d]])
+            tensor = np.tensordot(tensor, quad_w, axes=([d], [0]))
             del nodes[d]
             del wts[d]
             del diff_matrices[d]

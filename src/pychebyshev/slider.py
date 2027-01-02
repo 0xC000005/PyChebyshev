@@ -94,7 +94,7 @@ class ChebyshevSlider(_Interpolant):
         self.domain, self.n_nodes = _own_grid(domain, n_nodes)
         num_dimensions = len(self.domain)
         self.partition = partition = [list(group) for group in partition]
-        self.pivot_point = list(pivot_point)
+        self.pivot_point = [float(x) for x in pivot_point]
         _validate_length("pivot_point", self.pivot_point, num_dimensions)
         for d, (x, (lo, hi)) in enumerate(zip(self.pivot_point, self.domain, strict=True)):
             if not lo <= x <= hi:
@@ -208,11 +208,9 @@ class ChebyshevSlider(_Interpolant):
             for i, (slide, group) in enumerate(zip(self.slides, self.partition, strict=True))
             if not active_slides or i in active_slides
         ]
-        if active_slides:
-            return values[0]
-        result = self.pivot_value
-        for value in values:
-            result += value - self.pivot_value
+        result = values[0]
+        for value in values[1:]:
+            result = result + (value - self.pivot_value)
         return result
 
     def _evaluate(self, point, orders):

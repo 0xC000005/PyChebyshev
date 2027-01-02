@@ -189,15 +189,16 @@ why the [order of the inputs](tensor-train.md#input-order) matters.
 Every value is remembered, so no grid point is called twice. Each pass back and forth usually improves the choices.
 
 **Checks and stop reasons.** After each direction the build compares the model with your function at 32 random grid
-points. A fit that meets `tolerance` must also pass at 32 others. If it does not, those points join the first set and
-the build goes on. Grids of up to 64 points are checked completely. The best fit so far is always kept.
+points. A fit that meets `tolerance` must also pass at 32 others, and on all the values sampled so far. If it does not,
+the points that show the error join the first set and the build goes on. Grids of up to 64 points are checked
+completely. The best fit so far is always kept.
 `cross_diagnostics.stop_reason` is one of:
 
 | Reason | Meaning |
 |---|---|
-| `tolerance` | The fit passed both checks |
+| `tolerance` | The fit passed all checks |
 | `stagnation` | The error is below 0.001, and three checks in a row brought no improvement of 10% |
-| `verification_failed` | The fit passed the first check but not the second, and no passes were left |
+| `verification_failed` | The fit passed the first check but not the others, and no passes were left |
 | `sweep_limit` | It used all its passes, 10 by default (`max_sweeps`) |
 
 All reasons but the first give a `RuntimeWarning`. All checks use grid points, so they cannot tell you whether there

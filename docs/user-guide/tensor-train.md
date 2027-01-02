@@ -182,16 +182,17 @@ for model in [as_given, ordered]:
 
 ```text
 order [0, 1, 2, 3, 4, 5], ranks [1, 8, 13, 13, 13, 7, 1], 19,526 calls
-order [0, 3, 1, 4, 2, 5], ranks [1, 9, 2, 9, 2, 8, 1], 2,804 calls
+order [0, 3, 1, 4, 2, 5], ranks [1, 9, 2, 9, 2, 8, 1], 22,330 calls
 ```
 
 `with_auto_order()` put each volatility next to its own spot. After reordering you still use your own order of the
 inputs everywhere: in points, derivative orders, `slice()` and the rest. Only `dim_order` shows how the model is
 stored.
 
-**What it costs.** The call count above is for the final build only. `with_auto_order()` first builds your order, then
-searches on that model without calling your function, then builds the best order it found. Here that makes 22,330
-calls in total. If your order misses the tolerance, there is one more build on a coarse grid.
+**What it costs.** `with_auto_order()` first builds your order, then searches on that model without calling your
+function, then builds the best order it found. The count above covers both builds. The second one needed only 2,804
+calls, so save the order if you will build again. If your order misses the tolerance, there is one more build on a
+coarse grid.
 
 If you know which inputs belong together, list them that way yourself and use plain `build()`.
 
@@ -210,7 +211,8 @@ print(both.dim_order)
 ```
 
 `reorder()` does not call your function. It can raise the ranks, and it rounds to the model's own `max_rank` and
-`tolerance` unless you pass others. See [Combine trades](algebra.md) for the other rules.
+`tolerance` unless you pass others. You get a `RuntimeWarning` if `max_rank` is too small for the new order. See
+[Combine trades](algebra.md) for the other rules.
 
 ## Small grids (SVD)
 

@@ -15,7 +15,7 @@ def _normalize_extrusion_params(params, ndim):
     """
     if isinstance(params, tuple) and len(params) == 3 and isinstance(params[0], (int, np.integer)):
         params = [params]
-    params = [tuple(p) for p in params]
+    params = [(d, tuple(map(float, bounds)), n) for d, bounds, n in params]
 
     new_ndim = ndim + len(params)
     seen = set()
@@ -48,7 +48,7 @@ def _normalize_slicing_params(params, ndim):
         params = params[0]
     if isinstance(params, tuple) and len(params) == 2 and isinstance(params[0], (int, np.integer)):
         params = [params]
-    params = [tuple(p) for p in params]
+    params = [(d, float(value)) for d, value in params]
 
     if len(params) >= ndim:
         raise ValueError(f"Cannot slice all {ndim} dimensions (would produce 0D result)")

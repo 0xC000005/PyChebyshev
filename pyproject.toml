@@ -75,7 +75,7 @@ also_copy = ["examples/"]
 pytest_add_cli_args_test_selection = [
     "tests/",
     "-k",
-    "not rank_cap_prevents and not rank_cap_warns and not auto_order_warns_only",
+    "not rank_cap_prevents and not rank_cap_warns and not auto_order_warns_only and not reorder_warns_when_the_rank_limit_drops_too_much",
 ]
 
 [dependency-groups]

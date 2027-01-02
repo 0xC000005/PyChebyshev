@@ -86,7 +86,7 @@ except ValueError as error:
 ```
 
 ```text
-point[0]=130.0 is outside domain [80, 120]
+point[0]=130.0 is outside domain [80.0, 120.0]
 ```
 
 Choose ranges a little wider than the values you will ask for, because errors are often largest at the edges. If the
