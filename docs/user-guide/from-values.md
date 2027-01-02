@@ -170,7 +170,7 @@ loaded = ChebyshevApproximation.load("my_proxy.pkl")
 
 | Error                        | Raised when                                     |
 |------------------------------|--------------------------------------------------|
-| `ValueError` (shape)        | `values` does not have one axis per dimension    |
+| `ValueError` (shape)        | `values` does not have one axis per dimension, plus at most one for [several outputs](usage.md#several-outputs) |
 | `ValueError` (NaN/Inf)      | `values` contains non-finite values              |
 | `ValueError` (pieces)       | The number of pieces is wrong, or two pieces on the same interval have different node counts |
 | `ValueError` (domain)       | `lo >= hi` for any dimension                     |
@@ -208,7 +208,7 @@ Objects created via `from_values()` support **all** PyChebyshev operations:
 
 | Parameter               | Type              | Description                        |
 |-------------------------|-------------------|------------------------------------|
-| `values`                | array             | Function values, one axis per dimension. The shape gives the node counts |
+| `values`                | array             | Function values, one axis per dimension. The shape gives the node counts. An extra last axis holds [several outputs](usage.md#several-outputs) |
 | `domain`                | list of (float, float) | Bounds per dimension          |
 | `max_derivative_order`  | int (default 2)   | Maximum derivative order           |
 

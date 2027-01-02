@@ -91,7 +91,8 @@ price, delta, gamma, vega, rho = cheb.eval_multi(point, [
 
 ## Function Signature
 
-The function takes one argument, a list with one float per dimension, and returns a number:
+The function takes one argument, a list with one float per dimension, and returns a number
+(or [several](#several-outputs)):
 
 ```python
 def my_func(point):
@@ -101,6 +102,45 @@ def my_func(point):
 
 If it needs other data, see
 [Passing data to your function](ergonomics.md#passing-data-to-your-function).
+
+## Several Outputs
+
+One pricing run often returns many numbers, such as one price per strike. Return them as a flat
+array or list. The function is still called once per node, and there is one model to keep:
+
+```python
+import numpy as np
+from scipy.stats import norm
+from pychebyshev import ChebyshevApproximation
+
+strikes = np.linspace(80, 120, 40)
+
+def smile(point):
+    S, T, sigma = point
+    d1 = (np.log(S / strikes) + (0.02 + sigma**2 / 2) * T) / (sigma * np.sqrt(T))
+    d2 = d1 - sigma * np.sqrt(T)
+    return S * norm.cdf(d1) - strikes * np.exp(-0.02 * T) * norm.cdf(d2)
+
+model = ChebyshevApproximation(smile, [[80, 120], [0.25, 2], [0.1, 0.4]], [13, 9, 9]).build()
+model.n_evaluations               # 1053, where one model per strike needs 42120
+
+model.eval([100, 1, 0.2])         # 40 prices
+model.eval([100, 1, 0.2], [1, 0, 0])   # 40 deltas
+model.eval_batch(points)          # shape (N, 40)
+
+one_strike = model.output(20)     # an ordinary model of one strike
+```
+
+Derivatives, `slice()`, `extrude()`, `integrate()`, arithmetic and pickling work on all outputs
+together. `roots()`, `minimize()`, `maximize()`, `sobol_indices()`, the 2-D plots and the binary
+format need one output, so call `output(j)` first.
+
+All outputs share one grid. With `error_threshold`, the grid grows until the worst output meets the
+threshold, so put outputs of very different size on a similar scale first. `error_estimate()` also
+covers all outputs at once.
+
+Only `ChebyshevApproximation` takes several outputs. To use values computed elsewhere, give
+`from_values()` an array with the outputs on an extra last axis.
 
 ## Next Steps
 

@@ -18,6 +18,21 @@ def _finite(value, point):
     return value
 
 
+def _finite_outputs(value, point):
+    """As ``_finite``, but the function may also return a flat array of numbers."""
+    if np.ndim(value) == 0:
+        return _finite(value, point)
+    value = np.array(value, dtype=float)  # A copy, as the function may reuse its array.
+    if value.ndim > 1:
+        raise ValueError(
+            f"the function must return a number or a flat array, got shape {value.shape}"
+        )
+    bad = value[~np.isfinite(value)]
+    if bad.size:
+        _finite(bad[0], point)
+    return value
+
+
 def _normalize_n_workers(n_workers):
     """Validate and normalize n_workers ctor arg.
 
@@ -50,7 +65,8 @@ def _evaluate_in_parallel(function, points, n_workers):
     Parameters
     ----------
     function : callable
-        Takes a point and returns a number. Picklable if there are several workers.
+        Takes a point and returns a number or a flat array. Picklable if there are
+        several workers.
     points : iterable of points
         Iterable of point lists or arrays.
     n_workers : int | None
@@ -59,14 +75,14 @@ def _evaluate_in_parallel(function, points, n_workers):
     Returns
     -------
     np.ndarray
-        Shape (N,) float64 array of results.
+        Float64 array of shape (N,), or (N, m) if the function returns m numbers.
     """
-    points_list = [list(p) for p in points]
     if n_workers is None or n_workers == 1:
-        return np.array([_finite(function(p), p) for p in points_list], dtype=np.float64)
+        return np.array([_finite_outputs(function(p), p) for p in map(list, points)])
+    points_list = [list(p) for p in points]
     # Slow points are often neighbours. Small chunks spread them over the workers.
     chunksize = max(1, len(points_list) // (32 * n_workers))
     with ProcessPoolExecutor(max_workers=n_workers) as pool:
         results = pool.map(function, points_list, chunksize=chunksize)
-        values = [_finite(y, p) for y, p in zip(results, points_list, strict=True)]
-    return np.array(values, dtype=np.float64)
+        values = [_finite_outputs(y, p) for y, p in zip(results, points_list, strict=True)]
+    return np.array(values)

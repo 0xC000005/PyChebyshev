@@ -271,7 +271,7 @@ class TestFromValuesApprox:
     # --- Edge cases ---
 
     def test_shape_mismatch_raises(self):
-        values = np.zeros((5, 5))
+        values = np.zeros((5, 5, 5))  # (5, 5) would be five outputs.
         with pytest.raises(ValueError, match="shape"):
             ChebyshevApproximation.from_values(values, [[-1, 1]])
 
