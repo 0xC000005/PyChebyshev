@@ -35,12 +35,17 @@ These results change without a new build:
   value per row. A NumPy function is then called a few times instead of thousands of times. All four classes take it, and
   so do `ChebyshevSpline.auto_knots()` and `ChebyshevTT.with_auto_order()`. See
   [Many points per call](https://0xc000005.github.io/PyChebyshev/user-guide/slow-builds/#vectorized).
+- **Several outputs.** A function for `ChebyshevApproximation` can return a flat array of numbers, such as one price per
+  strike. It is still called once per node. `eval()` returns all of them, and `output(j)` returns a model of one.
+  `from_values()` takes the outputs on an extra last axis. See
+  [Several outputs](https://0xc000005.github.io/PyChebyshev/getting-started/#several-outputs).
 
 ### Other changes
 
 - **Your function now always gets a list of Python floats**, unless you set `vectorized=True`. Dense models, splines and
   sliders used to pass NumPy floats. NumPy methods such as `x[0].clip(0, 1)` no longer work, and `1 / x[0]` at zero
   raises `ZeroDivisionError`.
+- A derivative of a dense model at one point takes about as long as the value. It used to take longer for the later inputs.
 - `ChebyshevTT.reorder()` gives a `RuntimeWarning` if `max_rank` is too small for the new order.
 - After `with_auto_order()`, `total_build_evals` counts the calls of all its builds, not only of the one it returns.
 - With automatic node counts, the value on an input with one fixed node no longer counts as an error. A constant

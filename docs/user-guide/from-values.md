@@ -110,6 +110,8 @@ use `order="F"`.
 A transposed array is accepted without an error, so check a few prices against your pricer. Avoid the exact middle
 of the domain: there a transposed array can give the right price too.
 
+For [several outputs](../getting-started.md#several-outputs), put them on an extra last axis of the values.
+
 ### Fill in the values later
 
 With `defer_build=True` you make the model first and give it the values later. The model then holds its own

@@ -245,7 +245,9 @@ def write_approx(f: BinaryIO, cheb) -> None:
     _write_u32_array(f, n_nodes)
 
     if cheb.tensor_values.shape != tuple(cheb.n_nodes):
-        raise ValueError("Tensor shape does not match n_nodes")
+        raise ValueError(
+            "the binary format holds one output; save model.output(j), or use format='pickle'"
+        )
     tensor_values = np.ascontiguousarray(cheb.tensor_values, dtype=np.float64)
     _write_f64_array(f, tensor_values.ravel(order="C"))
 
