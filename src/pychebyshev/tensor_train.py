@@ -2061,7 +2061,9 @@ class ChebyshevTT(_Interpolant):
             [laws[d] for d in self._dim_order],
         )
         for name in ("first_order", "total_order"):
-            indices[name] = {d: indices[name][k] for k, d in enumerate(self._dim_order)}
+            indices[name] = {
+                d: indices[name][self._dim_order.index(d)] for d in range(self.num_dimensions)
+            }
         return indices
 
     @classmethod
