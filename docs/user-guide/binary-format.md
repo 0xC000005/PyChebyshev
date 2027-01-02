@@ -1,50 +1,25 @@
-# Portable Binary Format (`.pcb`)
+---
+title: Binary file format
+description: The layout of a .pcb file, byte by byte, with two worked examples and advice for writing a reader in another language.
+---
 
-PyChebyshev v0.14 introduced a portable binary serialization format alongside
-the default pickle format. The goal: let consumers in **C or any
-other language** read PyChebyshev interpolants without a Python runtime.
+# Binary file format
 
-The format is intentionally minimal — a fixed header, length-prefixed
-sections, raw little-endian `f64` blobs. A C reference reader at
-`examples/binary_reader/` weighs ~240 lines.
+The `.pcb` format lets C and other languages read a model without Python.
 
-## Replacing an existing file
+A file holds a fixed header, a few counts, and raw little-endian `f64` arrays. The C reader in
+[`examples/binary_reader/`](https://github.com/0xC000005/PyChebyshev/tree/main/examples/binary_reader) has about
+250 lines. To choose between this format and pickle, see
+[Save and load](serialization.md#formats).
 
-Binary saves buffer the serialized model in memory before writing directly
-to the destination. An interrupted write can leave a partial file.
-See [Replacing an existing model](serialization.md#replacing-an-existing-model).
+## Which models can be saved { #which-models-can-be-saved }
 
-`.pcb` saves also check the tensor size and reject non-finite samples.
+- `ChebyshevApproximation`: all.
+- `ChebyshevSpline`: every piece must have the same node counts, given as one number per dimension or chosen
+  automatically. Nested counts cannot be saved, even when they are equal.
+- `ChebyshevSlider` and `ChebyshevTT`: pickle only.
 
-## When to use which format
-
-| Format | Use when |
-|---|---|
-| **Pickle** (default) | Python-only round-trips; need full fidelity (build metadata, error caches) |
-| **Binary** (`.pcb`) | Cross-language consumers; sharing models with code in C or another language; long-term archival without Python pickle compatibility risk |
-
-Pickle stays the default because every existing user keeps working with no
-change. Opt into binary explicitly:
-
-```python
-cheb.save("model.pcb", format='binary')      # portable
-cheb.save("model.pkl")                       # pickle (default)
-
-ChebyshevApproximation.load("model.pcb")     # auto-detects
-```
-
-`load()` sniffs the first 4 bytes — `b"PCB\x00"` routes to the binary
-reader, anything else to the pickle reader.
-
-## Coverage in v0.14
-
-- **`ChebyshevApproximation`** — full support.
-- **`ChebyshevSpline`** — full support, with one restriction: the spline
-  must use **flat** `n_nodes` (a single `int` per dim, shared across pieces).
-  Splines with nested per-piece `n_nodes` (the `[[n00, n01], …]` form
-  introduced for special points) cannot be saved as `.pcb`, because the format
-  stores one count per dimension; use pickle for those.
-- **`ChebyshevSlider`**, **`ChebyshevTT`** — pickle only in v0.14.
+`.pcb` saves reject non-finite values.
 
 ## Format specification (v1)
 
@@ -114,9 +89,9 @@ with the piece on its right.
 
 ### Versioning policy
 
-- New required fields → bump **major**. v1 readers reject `major != 1`.
-- New optional trailing fields → bump **minor**. v1 readers ignore unknown
-  trailing data.
+- New required fields raise the **major** version. v1 readers reject `major != 1`.
+- New optional fields at the end raise the **minor** version. v1 readers ignore unknown
+  data at the end.
 - Reserved header bytes MUST be zero in v1.
 
 ## Worked example: `f(x,y) = x + y`
@@ -196,8 +171,6 @@ and `[0, 1]`. Each piece carries its own 3-node Chebyshev grid.
 
 ## Writing a reader in another language
 
-The format is small enough to implement in an afternoon:
-
 1. Read 4 bytes; verify equal to `b"PCB\x00"`.
 2. Read major/minor version; reject unknown major.
 3. Read class tag; dispatch.
@@ -209,27 +182,24 @@ The format is small enough to implement in an afternoon:
    Multiply each node difference by `4 / (b - a)` in the weights. The factor
    cancels, and the products stay in range on any domain.
 
-`examples/binary_reader/reader.c` is the reference. It is intentionally
-minimal: ~240 lines, stdlib + `libm` only.
+`examples/binary_reader/reader.c` is the reference. It uses only the standard C library and `libm`.
 
 ## What the format does not store
 
-These fields are dropped on `format='binary'`:
-
-| Field | Replacement |
+| Field | After loading |
 |---|---|
-| `function` | always dropped (also dropped by pickle) |
-| `barycentric_weights`, `diff_matrices` | recomputed on load |
-| `_cached_error_estimate` | recomputed lazily |
-| `build_time`, `n_evaluations`, `method` | not preserved (use pickle for full fidelity) |
-| `max_derivative_order` | resets to default `2` on load — re-set manually after `load()` if you need higher orders |
-| `descriptor` | silently dropped on binary save; restored as `""` on load — pickle preserves |
-| Derivative-id registry | not stored; reset to empty on binary load — pickle preserves |
+| `function` | `None`, as with pickle |
+| Weights and differentiation matrices | Calculated again |
+| `error_estimate()` | Calculated again when you ask for it |
+| `build_time`, `n_evaluations` | Zero |
+| `max_derivative_order` | 2. Set it again if you need higher orders |
+| `descriptor` | Empty |
+| Derivative IDs | None |
 
-If you need any of those preserved, use pickle.
+Pickle keeps all of these except the function, or calculates them again.
 
 ## Security
 
-Only load files you trust. `load()` looks at the contents, not the file name: a file without the
+Load only files you trust. `load()` looks at the contents, not the file name: a file without the
 binary header is loaded with pickle, which can run code. So a file named `model.pcb` is not safe
-just because of its name. To write the portable format, pass `format="binary"` to `save()`.
+just because of its name.

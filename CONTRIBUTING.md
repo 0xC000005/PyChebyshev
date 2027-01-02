@@ -11,9 +11,8 @@ uv build
 ```
 
 Review the edits that ruff suggests before applying them. For numerical fixes, include a regression test
-and explain how you obtained the expected value. For benchmark changes,
-record the dependency versions, input points and error metric. See the
-[benchmark instructions](docs/benchmarks.md).
+and explain how you obtained the expected value. For benchmark changes, rerun
+`scripts/benchmark.py` and update the [benchmarks page](docs/benchmarks.md).
 
 ## Mutation tests
 

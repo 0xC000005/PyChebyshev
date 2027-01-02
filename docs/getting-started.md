@@ -1,124 +1,200 @@
-# Getting Started
+---
+title: Get started
+description: Install PyChebyshev, build a model of a pricing function, read prices and Greeks from it, and save it.
+hide:
+  - navigation
+---
 
-## Installation
+# Get started
 
-PyChebyshev requires **Python 3.11 or newer**.
+Build a model of a pricing function, read values and Greeks from it, and save it for later.
 
-### From PyPI
+## Installation { #installation }
+
+PyChebyshev needs Python 3.11 or newer. NumPy and SciPy are installed with it.
 
 ```bash
 pip install pychebyshev
 ```
 
-### From source (development)
+To change the code itself, read [CONTRIBUTING.md](https://github.com/0xC000005/PyChebyshev/blob/main/CONTRIBUTING.md).
 
-```bash
-git clone https://github.com/0xC000005/PyChebyshev.git
-cd PyChebyshev
-uv sync
-```
+## Build a model
 
-## Quick Start
-
-### 1. Define your function
-
-PyChebyshev can approximate any smooth function. The function signature is
-`f(point) -> float`, where `point` is a list of coordinates. If your function needs
-other data, see [Passing data to your function](user-guide/ergonomics.md#passing-data-to-your-function).
+Write a function that takes one argument, a list with one number per input, and returns a number. Then give
+the range of each input and the number of nodes in it.
 
 ```python
 import math
-
-def my_func(x):
-    return math.sin(x[0]) + math.cos(x[1])
-```
-
-### 2. Build the interpolant
-
-```python
+from scipy.special import ndtr
 from pychebyshev import ChebyshevApproximation
 
-cheb = ChebyshevApproximation(
-    function=my_func,
-    domain=[[-3, 3], [-3, 3]],  # bounds per dimension
-    n_nodes=[15, 15],            # Chebyshev nodes per dimension
-).build()
+def call(x, strike=100, rate=0.03):
+    spot, vol, maturity = x
+    sd = vol * math.sqrt(maturity)
+    d = (math.log(spot / strike) + (rate + vol**2 / 2) * maturity) / sd
+    return spot * ndtr(d) - strike * math.exp(-rate * maturity) * ndtr(d - sd)
+
+domain = [[80, 120], [0.1, 0.4], [0.25, 2]]  # spot, volatility, maturity
+model = ChebyshevApproximation(call, domain, [13, 11, 11]).build()
+print(model.n_evaluations)
 ```
 
-### 3. Evaluate
-
-```python
-# Function value
-value = cheb.eval([1.0, 2.0])
-
-# First derivative w.r.t. x[0]
-dfdx0 = cheb.eval([1.0, 2.0], [1, 0])
-
-# Second derivative w.r.t. x[1]
-d2fdx1 = cheb.eval([1.0, 2.0], [0, 2])
+```text
+1573
 ```
 
-### 4. Evaluate price + all Greeks at once
+The Black-Scholes formula stands in for a slow pricer here, so that you can check the results. The
+build called it at every point of a 13 x 11 x 11 grid. From now on, the model does not call it again.
 
-For maximum efficiency when computing multiple derivatives at the same point:
+This page uses `ChebyshevApproximation`, the model for smooth functions of a few inputs. The home page
+shows [when to use another one](index.md#choose-a-model).
+
+## Evaluate
+
+| Method | Use it for |
+|---|---|
+| `eval(point)` | The value, or one derivative, at one point |
+| `eval_batch(points)` | The value, or one derivative, at many points |
+| `eval_multi(point, orders)` | Several derivatives at one point, such as a price and its Greeks |
+
+All four model classes have these methods, with the same arguments.
 
 ```python
-results = cheb.eval_multi(
-    [1.0, 2.0],
-    [
-        [0, 0],  # function value
-        [1, 0],  # df/dx0
-        [0, 1],  # df/dx1
-        [2, 0],  # d2f/dx0^2
-    ],
+point = [100, 0.2, 1]  # spot, volatility, maturity
+price = model.eval(point)
+delta = model.eval(point, [1, 0, 0])
+print(f"{price:.4f}  {delta:.4f}")
+```
+
+```text
+9.4134  0.5987
+```
+
+The second argument says how many times to differentiate in each input. `[1, 0, 0]` is the first derivative
+in spot. Orders go up to `max_derivative_order`, 2 by default. You can raise it on a finished model:
+`model.max_derivative_order = 3`. A model loaded from a `.pcb` file always starts with 2.
+
+A point outside the domain raises `ValueError`, even if it is only just outside. So does a
+point that is not finite or has the wrong number of inputs:
+
+```python
+try:
+    model.eval([130, 0.2, 1])
+except ValueError as error:
+    print(error)
+```
+
+```text
+point[0]=130.0 is outside domain [80, 120]
+```
+
+Several threads can evaluate the same finished model at the same time.
+
+## Several values at once
+
+Use `eval_multi()` for a price and its Greeks. This shares the work that the derivatives have in common,
+so it is faster than separate calls.
+
+```python
+price, delta, gamma, vega = model.eval_multi(
+    point, [[0, 0, 0], [1, 0, 0], [2, 0, 0], [0, 1, 0]]
 )
-# results = [value, dfdx0, dfdx1, d2fdx0]
+print(f"{price:.4f}  {delta:.4f}  {gamma:.4f}  {vega:.4f}")
 ```
 
-This shares barycentric weights across all derivative orders, saving ~25% compared
-to separate calls.
+```text
+9.4134  0.5987  0.0193  38.6667
+```
 
-### 5. Save for later
+Vega here is per 1.00 of volatility. [Compute Greeks](user-guide/greeks.md#units) explains the units.
 
-Save the built interpolant to skip rebuilding next time:
+Use `eval_batch()` for many points. Give it one row per point:
 
 ```python
-cheb.save("my_interpolant.pkl")
+scenarios = [[90, 0.25, 1], [100, 0.25, 1], [110, 0.25, 1]]
+print(model.eval_batch(scenarios).round(4))
+print(model.eval_batch(scenarios, [1, 0, 0]).round(4))
 ```
 
-Load it back — no rebuild needed:
+```text
+[ 6.1981 11.3484 18.0344]
+[0.43   0.5968 0.7344]
+```
+
+## Passing data to your function { #passing-data-to-your-function }
+
+The model passes only the point to your function. If the function needs anything else, fix it first with
+`functools.partial`:
 
 ```python
-from pychebyshev import ChebyshevApproximation
+from functools import partial
 
-cheb = ChebyshevApproximation.load("my_interpolant.pkl")
-value = cheb.eval([1.0, 2.0])
+otm_call = ChebyshevApproximation(
+    partial(call, strike=110, rate=0.05), domain, [13, 11, 11]
+).build()
+print(f"{otm_call.eval(point):.4f}")
 ```
 
-See [Saving & Loading](user-guide/serialization.md) for details.
+```text
+6.0401
+```
 
-## Choosing Node Counts
+A lambda works too: `lambda x: call(x, strike=110, rate=0.05)`. Use `partial` when you
+[build with several processes](user-guide/from-values.md#parallel-builds), because a lambda cannot be sent to
+another process.
 
-- **10-15 nodes** per dimension is typical for smooth analytic functions
-- More nodes = higher accuracy but more build-time evaluations ($n_1 \times n_2 \times \cdots$)
-- For 5D with 11 nodes: $11^5 = 161{,}051$ function evaluations at build time
-- Convergence is **exponential** for analytic functions — a few extra nodes can eliminate errors entirely
+## How many nodes
 
-## Choosing the Right Class
+More nodes give a smaller error and a slower build. The number of calls is the product of the node
+counts, so it grows fast: five inputs with 11 nodes each need 161,051 calls.
 
-| Class | Dimensions | Build Cost | Derivatives | Best For |
-|-------|-----------|-----------|-------------|----------|
-| [`ChebyshevApproximation`](user-guide/usage.md) | 1--5 | $n^d$ evals | Analytical | Full accuracy with spectral derivatives |
-| [`ChebyshevSpline`](user-guide/spline.md) | 1--5 | $\text{pieces} \times n^d$ evals | Analytical (per piece) | Functions with kinks at known locations |
-| [`ChebyshevTT`](user-guide/tensor-train.md) | 5+ | $O(d \cdot n \cdot r^2)$ evals | Analytical, up to `max_derivative_order` per dimension | High-dimensional problems where full grids are infeasible |
-| [`ChebyshevSlider`](user-guide/sliding.md) | 5+ | Sum of slide grids | Analytical (per slide) | Functions with additive/separable structure |
+This loop measures the largest error at 200 random points and the eight corners of the domain:
 
-## Next Steps
+```python
+import itertools
+import numpy as np
 
-- [Computing Greeks](user-guide/greeks.md) -- analytical derivatives for pricing
-- [Chebyshev Algebra](user-guide/algebra.md) -- combine interpolants via `+`, `-`, `*`, `/`
-- [Extrusion & Slicing](user-guide/extrude-slice.md) -- add/fix dimensions to combine interpolants on different risk-factor sets
-- [Chebyshev Calculus](user-guide/calculus.md) -- integration, rootfinding & optimization on interpolants
-- [Error Estimation](user-guide/error-estimation.md) -- validate accuracy without test points
-- [Saving & Loading](user-guide/serialization.md) -- persist built interpolants
-- [Benchmarks](benchmarks.md) -- performance comparison with MoCaX C++
+low, high = np.array(domain).T
+points = np.vstack([
+    np.random.default_rng(0).uniform(low, high, (200, 3)),
+    list(itertools.product(*domain)),
+])
+exact = np.array([call(p) for p in points])
+
+for n in (7, 11, 15, 19):
+    trial = ChebyshevApproximation(call, domain, [n, n, n]).build()
+    error = np.abs(trial.eval_batch(points) - exact).max()
+    print(f"{n:2d} nodes  {trial.n_evaluations:5d} calls  error {error:.6f}")
+```
+
+```text
+ 7 nodes    343 calls  error 0.058625
+11 nodes   1331 calls  error 0.003802
+15 nodes   3375 calls  error 0.000164
+19 nodes   6859 calls  error 0.000005
+```
+
+For a smooth function each extra node cuts the error by a roughly constant factor, until rounding takes over.
+A kink stops this: [split there](user-guide/spline.md).
+
+Start with about 10 nodes per input. Then [check the accuracy](user-guide/error-estimation.md), and add
+nodes where you need them. The library can also
+[choose the counts](user-guide/error-estimation.md#automatic-node-counts), at the price of more calls.
+
+## Save
+
+Save the model, so that you build it only once:
+
+```python
+model.save("call.pkl")
+loaded = ChebyshevApproximation.load("call.pkl")
+print(f"{loaded.eval(point):.4f}")
+```
+
+```text
+9.4134
+```
+
+Load only files you trust: a pickle file can run code. [Save and load](user-guide/serialization.md) covers
+the other format and what is not saved.

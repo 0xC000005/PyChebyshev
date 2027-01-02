@@ -1,38 +1,35 @@
-# API Reference
+---
+title: API
+description: Every class and method of PyChebyshev, with arguments, results and errors.
+---
 
-## ChebyshevApproximation
+# API
+
+The four model classes share the same methods where they make sense. Arithmetic (`+`, `-`, and `*` or `/`
+by a number) works on all of them: see [Combine trades](../user-guide/algebra.md).
 
 ::: pychebyshev.ChebyshevApproximation
 
-## ChebyshevSlider
+::: pychebyshev.ChebyshevSpline
 
 ::: pychebyshev.ChebyshevSlider
 
-## ChebyshevSpline
-
-::: pychebyshev.ChebyshevSpline
-
-## ChebyshevTT
-
 ::: pychebyshev.ChebyshevTT
-
-Arithmetic (`+`, `-`, `*` and `/` by a number) works on all four classes. See
-[Chebyshev Algebra](../user-guide/algebra.md).
 
 ## Input and result types
 
 ::: pychebyshev.Domain
+    options:
+      heading_level: 3
 
 ::: pychebyshev.Ns
+    options:
+      heading_level: 3
 
 ::: pychebyshev.SpecialPoints
+    options:
+      heading_level: 3
 
 ::: pychebyshev.tensor_train.CrossDiagnostics
-
-## Module Functions
-
-::: pychebyshev.barycentric.compute_barycentric_weights
-
-::: pychebyshev.barycentric.compute_differentiation_matrix
-
-::: pychebyshev.barycentric.barycentric_interpolate
+    options:
+      heading_level: 3

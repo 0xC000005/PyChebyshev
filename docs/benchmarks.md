@@ -1,82 +1,48 @@
+---
+title: Benchmarks
+description: Build cost, accuracy and speed of a full-grid model and a tensor train, with the script that measures them.
+---
+
 # Benchmarks
 
-## Dense 5D Black-Scholes comparison
+Two models of a Black-Scholes call, measured with one short script.
 
-Both methods used 11 nodes along each of five dimensions (161,051 samples).
-The accuracy test sampled 200 points uniformly with NumPy seed 42. Spot ranged from 80 to 120, strike from 90 to 110, maturity from 0.25 to 1 year, volatility from 0.15 to 0.35 and the rate from 0.01 to 0.08. Dividend yield was fixed at 0.02.
+- **Full grid:** `ChebyshevApproximation` with three inputs (spot, maturity and volatility) and 11 nodes each.
+- **Tensor train:** the [`ChebyshevTT` quick start](user-guide/tensor-train.md#quick-start), with five inputs.
 
-### Maximum relative error
+```text
+Python 3.13.9, NumPy 2.6.0, SciPy 1.18.1
+Tensor train: stopped by tolerance, ranks [1, 11, 13, 13, 8, 1]
 
-For each output, the table gives the maximum absolute difference divided by the absolute reference value at the same point, expressed as a percentage. The reference was `blackscholes` 0.2.2. Theta uses the negative maturity derivative. These are sample maxima, not bounds over the domain.
+               calls     error   value  + Greeks    batch
+Full grid      1,331   1.6e-04      10        18      0.5
+Tensor train  11,030   3.1e-04      66       266      3.7
+```
 
-| Output | PyChebyshev 0.21.1 | MoCaX Standard 4.3.1 |
-|---|---:|---:|
-| Price | 0.0467% | 0.0315% |
-| Delta | 0.8139% | 0.0463% |
-| Gamma | 0.2905% | 0.3920% |
-| Vega | 0.1034% | 0.0101% |
-| Theta | 0.0527% | 0.0101% |
-| Rho | 0.0139% | 0.0469% |
+| Column | Meaning |
+|---|---|
+| calls | Calls to the pricing function during the build |
+| error | Largest price error at 1,000 random points |
+| value | Microseconds for one price with `eval()` |
+| + Greeks | Microseconds for price, Delta and Gamma with one `eval_multi()` |
+| batch | Microseconds per price with `eval_batch()` on 1,000 points |
 
-### Timing
+`stopped by tolerance` means that the tensor-train build met its tolerance of 1e-5, so it gave no warning.
 
-One run on an Intel Core i7-12700K with Python 3.13, NumPy 2.3.4 and SciPy 1.16.2. Query times are means across 1,000 points (seed 99). PyChebyshev shares work across derivatives with `eval_multi()`. The MoCaX wrapper makes six calls per point for the combined query.
+The times come from one thread of an Intel Core i7-12700K. Each is the best of seven repeats. They will differ on your
+machine, and a little from run to run.
 
-| Method | Build | Price | Price and five Greeks |
-|---|---:|---:|---:|
-| PyChebyshev | 0.381 s | 0.0766 ms | 0.4642 ms |
-| MoCaX Standard | 1.065 s | 0.4898 ms | 2.9443 ms |
+The two rows are different problems, so they do not show which class is better. A tensor train is slower per value, but a
+full grid with five inputs would need 161,051 calls.
 
-These figures came from [`compare_methods_time_accuracy.py`](https://github.com/0xC000005/PyChebyshev/blob/606015b/compare_methods_time_accuracy.py), which is no longer in the repository. To rerun it, check out commit `606015b`.
+To run it yourself, from the root of the repository:
 
-### Earlier evaluation method comparison
+```bash
+OPENBLAS_NUM_THREADS=1 python scripts/benchmark.py
+```
 
-The following timings are from a separate run.
+??? example "The script"
 
-| Method | Price Only | Price + 5 Greeks | Notes |
-|--------|-----------|------------------|-------|
-| `eval()` | 0.065 ms | 0.39 ms | One call per derivative |
-| `eval_multi()` | — | 0.29 ms | Shared weights across derivatives |
-
-Use `eval()` for one result and `eval_multi()` for several derivatives at the same point.
-
-## Tensor Train (TT) vs MoCaX Extend
-
-The PyChebyshev column comes from [`compare_tensor_train.py`](https://github.com/0xC000005/PyChebyshev/blob/606015b/compare_tensor_train.py)
-at commit `606015b`, run on Python 3.13
-with 11 nodes per dimension, rank cap 15, cross seed 42 and dividend yield
-0.02. The [quick start](user-guide/tensor-train.md#quick-start) uses zero
-dividends and a looser tolerance, so its evaluation count differs. The MoCaX column records
-an earlier run with a random subgrid. Its budget and timing environment
-differ, so these figures do not establish a speedup at equal cost.
-
-### Build
-
-| Metric | PyChebyshev TT | MoCaX TT |
-|--------|----------------|----------|
-| Build time | 1.55s | 5.73s |
-| Function evaluations | 17,567 | 8,000 |
-| TT ranks | [1, 11, 15, 15, 8, 1] | (not exposed) |
-| Compression ratio | 27.7x | N/A |
-
-### Price Accuracy (50 random test points)
-
-| Metric | PyChebyshev TT | MoCaX TT |
-|--------|----------------|----------|
-| Mean error | 0.0003% | 0.093% |
-| Max error | 0.0039% | 0.712% |
-| Median error | 0.0002% | 0.045% |
-
-### Evaluation Speed (1000 random points)
-
-| Method | PyChebyshev TT | MoCaX TT |
-|--------|----------------|----------|
-| Single eval | 0.127 ms | -- |
-| Batch eval | 0.0092 ms | 0.246 ms |
-
-### Greeks Accuracy (10 scenarios, FD vs analytical)
-
-| Greek | PyChebyshev avg error | MoCaX avg error |
-|-------|-----------------------|-----------------|
-| Delta | 0.0010% | 0.379% |
-| Gamma | 0.0058% | 1.604% |
+    ```python
+    --8<-- "scripts/benchmark.py"
+    ```

@@ -32,6 +32,7 @@ def knock_out_call(x):
     return float(one_day(math.log(spot)) @ value)
 
 
+# --8<-- [start:model]
 model = ChebyshevApproximation(
     knock_out_call,
     domain=[[90, 120], [0.15, 0.40], [0.00, 0.05]],  # spot, volatility, rate
@@ -41,3 +42,4 @@ model = ChebyshevApproximation(
 market = [100, 0.25, 0.03]
 price, delta, gamma = model.eval_multi(market, [[0, 0, 0], [1, 0, 0], [2, 0, 0]])
 print(f"{price:.4f}  {delta:.4f}  {gamma:.4f}")
+# --8<-- [end:model]

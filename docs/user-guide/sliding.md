@@ -1,155 +1,151 @@
-# Sliding Technique
+---
+title: "Many inputs: sliding"
+description: Use ChebyshevSlider when a function has many inputs that fall into groups that barely affect each other.
+---
 
-The **Sliding Technique** enables Chebyshev approximation of high-dimensional functions by decomposing them into a sum of low-dimensional interpolants. This sidesteps the curse of dimensionality at the cost of losing cross-group interactions.
+# Many inputs: sliding
 
-## Motivation
+`ChebyshevSlider` splits the inputs into groups, fits a small model to each group and adds them up.
 
-A full tensor Chebyshev interpolant on \(n\) dimensions with \(m\) nodes per dimension requires \(m^n\) function evaluations. For \(n = 10\) and \(m = 11\), that is over 25 billion evaluations — clearly infeasible.
+It is the cheapest way to handle many inputs, but it ignores every effect between groups.
 
-The sliding technique partitions the dimensions into small groups and builds a separate Chebyshev interpolant (a **slide**) for each group, with all other dimensions fixed at a **pivot point**. The total cost becomes the *sum* of the group grid sizes rather than their *product*.
+## Quick start
 
-## Algorithm
-
-Given \(f: \mathbb{R}^n \to \mathbb{R}\), a pivot point \(\mathbf{z} = (z_1, \ldots, z_n)\), and a partition of dimensions into \(k\) groups (Ruiz & Zeron 2022, Ch. 7):
-
-1. Evaluate the **pivot value** \(v = f(\mathbf{z})\).
-2. For each group \(i\), build a **slide** \(s_i\) — a Chebyshev interpolant on the group's dimensions, with all other dimensions fixed at their pivot values.
-3. Evaluate using the additive formula:
-
-\[
-f(\mathbf{x}) \approx v + \sum_{i=1}^{k} \bigl[ s_i(\mathbf{x}_{G_i}) - v \bigr]
-\]
-
-where \(\mathbf{x}_{G_i}\) denotes the components of \(\mathbf{x}\) belonging to group \(i\).
-
-## When to Use Sliding
-
-Sliding works well when:
-
-- The function is **additively separable** or nearly so (e.g., \(\sin(x_1) + \sin(x_2) + \sin(x_3)\)).
-- Cross-group interactions are **weak** relative to within-group effects.
-- The number of dimensions is **too large** for full tensor interpolation (say, \(n > 6\)).
-
-Sliding does **not** work well when:
-
-- Variables in different groups are **strongly coupled** (e.g., Black-Scholes where \(S\), \(T\), and \(\sigma\) interact multiplicatively).
-- High accuracy is required far from the pivot point.
-
-!!! tip "Alternative: Tensor Train"
-    For general (non-separable) high-dimensional functions, consider
-    [`ChebyshevTT`](tensor-train.md) instead. TT-Cross captures cross-variable
-    coupling that the sliding decomposition misses. Its derivatives are also analytical.
-
-!!! tip "Choosing the partition"
-    Group variables that have strong non-linear interactions together. For example, if \(f = x_1^3 x_2^2 + x_3\), group \((x_1, x_2)\) in one slide and \(x_3\) in another.
-
-## Usage
+A book of three calls on three stocks. The inputs are three spots and three volatilities. Suppose your system returns
+only the total value, and slowly.
 
 ```python
 import math
+import numpy as np
+from scipy.special import ndtr
 from pychebyshev import ChebyshevSlider
 
-# Additively separable function
-def f(x):
-    return math.sin(x[0]) + math.sin(x[1]) + math.sin(x[2])
+def call(spot, strike, maturity, vol, rate):
+    sd = vol * math.sqrt(maturity)
+    d = (math.log(spot / strike) + (rate + vol**2 / 2) * maturity) / sd
+    return spot * ndtr(d) - strike * math.exp(-rate * maturity) * ndtr(d - sd)
 
+def book(x):
+    """Inputs: three spots, then the three volatilities."""
+    return sum(call(x[i], strike, 1, x[i + 3], 0.03)
+               for i, strike in enumerate([95, 100, 105]))
+
+domain = [[80, 120]] * 3 + [[0.1, 0.4]] * 3
 slider = ChebyshevSlider(
-    function=f,
-    domain=[[-1, 1], [-1, 1], [-1, 1]],
-    n_nodes=[11, 11, 11],
-    partition=[[0], [1], [2]],       # each dim is its own slide
-    pivot_point=[0.0, 0.0, 0.0],
+    book,
+    domain,
+    n_nodes=[11] * 6,
+    partition=[[0, 3], [1, 4], [2, 5]],    # each spot with its own volatility
+    pivot_point=[100, 100, 100, 0.25, 0.25, 0.25],
 ).build()
 
-# Evaluate function value
-val = slider.eval([0.5, 0.3, -0.2])
-
-# Evaluate derivative w.r.t. x0
-dfdx0 = slider.eval([0.5, 0.3, -0.2], [1, 0, 0])
-
-# Evaluate many points at once
-vals = slider.eval_batch([[0.5, 0.3, -0.2], [0.1, 0.0, 0.9]])
+point = [105, 100, 90, 0.2, 0.25, 0.3]
+print(f"model {slider.eval(point):.4f}, exact {book(point):.4f}")
+print(f"{slider.total_build_evals} calls")
 ```
 
-### Multi-dimensional slides
+```text
+model 33.6522, exact 33.6522
+363 calls
+```
 
-For functions with within-group coupling, use larger groups:
+The full grid would need 1,771,561 calls. The slider needs one small grid per group, 3 x 121 calls, plus one call at
+the pivot that the count leaves out.
+
+## How it works
+
+While one group moves, all other inputs stay at the **pivot point**. The model starts from the value at the pivot and
+adds the change that each group makes on its own:
+
+$$f(x) \approx f(z) + \sum_i \bigl[ s_i(x_i) - f(z) \bigr]$$
+
+Here $z$ is the pivot, $x_i$ holds the inputs of group $i$, and $s_i$ is the small model of that group. So you pay for
+the sum of the group grids, not for their product.
+
+## When to use it
+
+- The full grid is too large, usually above about five inputs.
+- The effects between groups are weak, or zero as in this book.
+
+If the inputs all affect each other, use a [tensor train](tensor-train.md). The [home page](../index.md) compares all
+four model classes.
+
+## Choose the groups and the pivot
+
+**Put inputs that affect each other in the same group.** The groups are the most important choice. Here is the same
+book with each input on its own, tested at 1,000 random points:
 
 ```python
-def g(x):
-    return x[0]**3 * x[1]**2 + math.sin(x[2]) + math.sin(x[3])
-
-slider = ChebyshevSlider(
-    function=g,
-    domain=[[-2, 2], [-2, 2], [-1, 1], [-1, 1]],
-    n_nodes=[12, 12, 8, 8],
-    partition=[[0, 1], [2], [3]],    # 2D + 1D + 1D
-    pivot_point=[0.0, 0.0, 0.0, 0.0],
+single = ChebyshevSlider(
+    book, domain, n_nodes=[11] * 6,
+    partition=[[0], [1], [2], [3], [4], [5]],
+    pivot_point=[100, 100, 100, 0.25, 0.25, 0.25],
 ).build()
+
+low, high = np.array(domain).T
+points = np.random.default_rng(0).uniform(low, high, (1000, 6))
+exact = np.array([book(p) for p in points])
+for name, model in [("pairs ", slider), ("single", single)]:
+    error = np.max(np.abs(model.eval_batch(points) - exact))
+    print(f"{name} {model.total_build_evals:4} calls, error {error:.1e}, "
+          f"error_estimate() {model.error_estimate():.1e}")
 ```
 
-### Build cost comparison
-
-```python
-# Full tensor: 12 * 12 * 8 * 8 = 9,216 evaluations
-# Sliding:     12*12 + 8 + 8   = 160 evaluations  (57x fewer)
-print(f"Slider build evaluations: {slider.total_build_evals}")
+```text
+pairs   363 calls, error 3.7e-05, error_estimate() 9.4e-04
+single   66 calls, error 4.7e+00, error_estimate() 3.6e-05
 ```
+
+**`error_estimate()` does not see the effects between groups.** Here it is even smaller for the model that is wrong by
+4.7. Only [test points](error-estimation.md) show the problem.
+
+**Put the pivot where you need the best accuracy,** such as today's market. The model is most accurate close to it.
 
 ## Derivatives
 
-The slider supports analytical derivatives through its slides. Only the slide containing the differentiated dimension contributes:
-
-\[
-\frac{\partial}{\partial x_j} f(\mathbf{x}) \approx \frac{\partial}{\partial x_j} s_i(\mathbf{x}_{G_i})
-\]
-
-where \(j \in G_i\). The pivot value \(v\) is constant and drops out.
+Derivatives work as in the other classes. This gives the first stock's Delta, its vanna, and the cross Gamma between
+the first two stocks:
 
 ```python
-# Multiple derivatives at once
-results = slider.eval_multi(
-    [0.5, 0.3, -0.2, 0.1],
-    [
-        [0, 0, 0, 0],  # function value
-        [1, 0, 0, 0],  # d/dx0
-        [0, 1, 0, 0],  # d/dx1
-        [0, 0, 1, 0],  # d/dx2
-    ],
-)
+delta, vanna, cross_gamma = slider.eval_multi(point, [
+    [1, 0, 0, 0, 0, 0],
+    [1, 0, 0, 1, 0, 0],
+    [1, 1, 0, 0, 0, 0],
+])
+print(f"{delta:.4f}  {vanna:.4f}  {cross_gamma:.4f}")
 ```
 
-## Limitations
+```text
+0.7735  -0.8286  0.0000
+```
 
-### Cross-group derivatives are zero
+**A cross derivative between two groups is always exactly zero.** That is right for this book. In general it is not,
+so put two inputs in one group if you need their cross derivative.
 
-Because slides are independent functions of disjoint variable groups, **mixed partial derivatives across groups are exactly zero**. For example, with partition `[[0, 1], [2]]`:
+## What goes wrong
 
-- \(\frac{\partial^2 f}{\partial x_0 \partial x_1}\) — computed within the `[0, 1]` slide (correct)
-- \(\frac{\partial^2 f}{\partial x_0 \partial x_2}\) — returns 0 (x₀ and x₂ are in different slides)
+Errors grow when inputs in different groups move away from the pivot together. Take one call with five free inputs,
+one input per group:
 
-This is mathematically correct for the sliding approximation, but may differ from the true function's cross-derivatives. If cross-group sensitivities matter, group those variables together or use full tensor interpolation.
+```python
+one_call = ChebyshevSlider(
+    lambda x: call(*x),
+    domain=[[80, 120], [90, 110], [0.25, 1], [0.15, 0.35], [0.01, 0.08]],
+    n_nodes=[11] * 5,
+    partition=[[0], [1], [2], [3], [4]],
+    pivot_point=[100, 100, 0.6, 0.25, 0.045],
+).build()
 
-### Accuracy degrades far from pivot
+for p in [[80, 110, 0.25, 0.15, 0.01], [90, 105, 0.4, 0.2, 0.02]]:
+    print(f"model {one_call.eval(p):7.3f}, exact {call(*p):.3f}")
+```
 
-The sliding approximation is most accurate near the pivot point. As the evaluation point moves away from the pivot in multiple dimensions simultaneously, cross-coupling errors accumulate.
+```text
+model -10.185, exact 0.000
+model  -2.209, exact 0.751
+```
 
-For example, take a Black-Scholes call on \(S \in [80, 120]\), \(K \in [90, 110]\), \(T \in [0.25, 1]\), \(\sigma \in [0.15, 0.35]\) and \(r \in [0.01, 0.08]\), with 11 nodes per dimension, one dimension per group and the pivot at \((100, 100, 0.6, 0.25, 0.045)\). Far from the pivot the slider can return a negative price:
+The model returns negative prices. All five inputs of a call affect each other, so no split suits it. Use a [tensor
+train](tensor-train.md) instead.
 
-| \((S, K, T, \sigma, r)\) | Exact | Slider |
-|---|---|---|
-| \((80, 110, 0.25, 0.15, 0.01)\) | 0.00002 | -10.18 |
-| \((90, 105, 0.4, 0.2, 0.02)\) | 0.751 | -2.209 |
-
-## References
-
-- Ruiz, I. & Zeron, M. (2022). *Machine Learning for Risk Calculations.*
-  Wiley Finance. Chapter 7.
-
-## API Reference
-
-::: pychebyshev.slider.ChebyshevSlider
-    options:
-      show_source: false
-      docstring_style: numpy
-      members_order: source
+The method is described in Ruiz, I. & Zeron, M. (2022), *Machine Learning for Risk Calculations*, Wiley, chapter 7.

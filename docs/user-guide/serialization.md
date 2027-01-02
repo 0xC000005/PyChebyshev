@@ -1,150 +1,115 @@
-# Saving & Loading Interpolants
+---
+title: Save and load
+description: Save a finished model to a file, load it without calling your function again, and choose between pickle and .pcb.
+---
 
-## Why Save?
+# Save and load
 
-Building a Chebyshev interpolant is the expensive step — it evaluates your function
-at every node in the tensor grid (e.g. $11^5 = 161{,}051$ evaluations for a 5-D
-problem). Once built, evaluation takes microseconds.
+Save a finished model to a file, and load it later without calling your function again.
 
-Saving a built interpolant lets you:
-
-- **Build once, evaluate forever** — skip the build step in production
-- **Share models** — distribute pre-built interpolants to team members or across machines
-- **Persist across sessions** — save your work and reload it later
-
-## Saving a Built Interpolant
-
-[`ChebyshevApproximation`](usage.md), [`ChebyshevSpline`](spline.md),
-[`ChebyshevSlider`](sliding.md) and [`ChebyshevTT`](tensor-train.md) all
-support `save()` and `load()`. The default format is pickle.
+## Save
 
 ```python
 import math
 from pychebyshev import ChebyshevApproximation
 
-def my_func(x):
+def f(x):
     return math.sin(x[0]) * math.exp(-x[1])
 
-cheb = ChebyshevApproximation(
-    my_func, [[-1, 1], [0, 2]], [15, 15]
-).build()
-
-# Save to disk
-cheb.save("interpolant.pkl")
+model = ChebyshevApproximation(f, [[-1, 1], [0, 2]], [15, 15]).build()
+model.save("model.pkl")
 ```
 
-For a `ChebyshevSlider`:
+The other classes work the same way.
+
+## Load
 
 ```python
-from pychebyshev import ChebyshevSlider
-
-slider = ChebyshevSlider(
-    my_func, [[-1, 1], [0, 2]], [15, 15],
-    partition=[[0], [1]],
-    pivot_point=[0.0, 1.0],
-).build()
-
-slider.save("slider.pkl")
+loaded = ChebyshevApproximation.load("model.pkl")
+print(repr(loaded))
+print(loaded.eval([0.5, 1.0]) == model.eval([0.5, 1.0]))
 ```
 
-For a [`ChebyshevTT`](tensor-train.md):
+```text
+ChebyshevApproximation(dims=2, nodes=[15, 15], built=True)
+True
+```
+
+`print(loaded)` shows more, such as the domain, so you can check that you have the right model.
+
+Call `load()` on the class that you saved. Another class raises an error.
+
+!!! warning "Load only files you trust"
+
+    A pickle file can run any code when it is loaded. `load()` looks at the contents of the file, not at its
+    name, so a file called `model.pcb` can still be a pickle.
+
+## Which format { #formats }
+
+Pickle is the default. It keeps everything except your function, but may not load in another release before
+1.0. A `.pcb` file does, and C and other languages can read it.
 
 ```python
-from pychebyshev import ChebyshevTT
-
-tt = ChebyshevTT(my_func, [[-1, 1], [0, 2]], [15, 15], max_rank=10).build()
-tt.save("tt_model.pkl")
+model.save("model.pcb", format="binary")
+portable = ChebyshevApproximation.load("model.pcb")  # same call
+print(portable.eval([0.5, 1.0]) == model.eval([0.5, 1.0]))
 ```
 
-### Replacing an existing model
+```text
+True
+```
 
-Save to an ordinary file. The model is serialized once in memory before the
-destination is opened. If serialization fails, the old file stays intact.
-Allow enough memory for the serialized model.
+| | Pickle | `.pcb` |
+|---|---|---|
+| Classes | All four | `ChebyshevApproximation`, and `ChebyshevSpline` [with equal node counts in every piece](binary-format.md#which-models-can-be-saved) |
+| Other releases | Warns, and may not load | Loads |
+| Other languages | No | Yes: see the [file format](binary-format.md) |
+| Label and derivative IDs | Kept | Lost |
+| `max_derivative_order` | Kept | Back to 2 |
 
-The write is not atomic. A crash or a full disk can leave a partial file, and
-readers can see an incomplete model. To protect an existing file, save under a
-new name in the same directory and replace the old file after the save succeeds.
+Pickles from 0.21.1 or older raise `ValueError`. Build those models again.
 
-## Loading an Interpolant
+## Replacing an existing model { #replacing-an-existing-model }
 
-Use the `load()` class method — no rebuild needed:
+`save()` overwrites the file. A crash or a full disk during the write can leave a partial file, and another
+program can read it half-written. To avoid both, save under a new name in the same folder, then
+replace the old file:
 
 ```python
-from pychebyshev import ChebyshevApproximation, ChebyshevSlider, ChebyshevTT
+import os
 
-# Load and evaluate immediately
-cheb = ChebyshevApproximation.load("interpolant.pkl")
-value = cheb.eval([0.5, 1.0])
-
-# Works the same for sliders
-slider = ChebyshevSlider.load("slider.pkl")
-value = slider.eval([0.5, 1.0])
-
-# And for Tensor Train
-tt = ChebyshevTT.load("tt_model.pkl")
-value = tt.eval([0.5, 1.0])
+model.save("model.new.pkl")
+os.replace("model.new.pkl", "model.pkl")
 ```
 
-A loaded model supports `eval()`, `eval_batch()` and `eval_multi()`, like the original.
+`save()` prepares the whole file in memory first, so you need enough memory for a second copy of the model.
 
-## Inspecting Objects
+## Label and copy
 
-Use `repr()` for a compact summary and `print()` for a detailed view:
+`descriptor` is a text label that shows when you print the model. `clone()` returns an independent copy.
 
 ```python
-cheb = ChebyshevApproximation.load("interpolant.pkl")
-
-repr(cheb)
-# ChebyshevApproximation(dims=2, nodes=[15, 15], built=True)
-
-print(cheb)
-# ChebyshevApproximation (2D, built)
-#   Nodes:       [15, 15] (225 total)
-#   Domain:      [-1, 1] x [0, 2]
-#   Build:       0.002s, 225 evaluations
-#   Derivatives: up to order 2
+model.descriptor = "desk A, 1 January"
+copy = model.clone()
+copy.descriptor = "test copy"
+print(model.descriptor)
 ```
 
-For a slider:
+```text
+desk A, 1 January
+```
+
+Pickle and `clone()` keep the label. A `.pcb` file does not, and neither do models that you make by
+adding, slicing or integrating others.
+
+## What is not saved
+
+Your function is not saved, and `clone()` does not copy it either. To build such a model again, set the
+function first:
 
 ```python
-print(slider)
-# ChebyshevSlider (5D, 2 slides, built)
-#   Partition: [[0, 1, 2], [3, 4]]
-#   Pivot:     [100.0, 1.0, 0.25, 0.05, 0.2]
-#   Nodes:     [11, 11, 11, 11, 11] (1,452 vs 161,051 full tensor)
-#   Domain:    [80.0, 120.0] x [0.5, 2.0] x [0.01, 0.5] x [0.01, 0.1] x [0.05, 0.5]
-#   Slides:
-#     [0] dims [0, 1, 2]: 1,331 evals, built in 0.189s
-#     [1] dims [3, 4]:     121 evals, built in 0.021s
+loaded.function = f
+loaded.build()
 ```
 
-This is useful for verifying that a loaded interpolant matches your expectations
-before using it.
-
-## Limitations
-
-- **A saved model does not keep a pricing function secret.** Anyone with the file can evaluate it.
-
-- **The original function is not saved.** After loading, `obj.function`
-  is `None`.
-
-- **Calling `build()` on a loaded object requires reassigning a function first:**
-
-    ```python
-    cheb = ChebyshevApproximation.load("interpolant.pkl")
-    cheb.function = my_func  # reassign before rebuilding
-    cheb.build()
-    ```
-
-- **Version compatibility.** Loading a pickle saved by a different version of
-  PyChebyshev emits a warning. Before 1.0, pickles may not work in other releases:
-  rebuild the model, or use the [binary format](binary-format.md) where it is supported.
-  A pickle from 0.21.1 or older raises `ValueError`.
-
-!!! warning "Security"
-
-    Loading a pickle file uses Python's `pickle` module. Pickle can execute arbitrary
-    code during deserialization. **Only load files you trust.** Do not load
-    interpolants from untrusted or unverified sources.
+**A saved model does not keep your pricing function secret.** Anyone with the file can evaluate it.

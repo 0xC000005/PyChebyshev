@@ -1,6 +1,8 @@
 ---
 title: Fast copies of slow pricing functions
 description: PyChebyshev replaces a slow, smooth Python function of several inputs with a polynomial, and gives you its values and Greeks in microseconds.
+hide:
+  - navigation
 ---
 
 # PyChebyshev
@@ -15,10 +17,13 @@ not called again. It needs only NumPy and SciPy.
 pip install pychebyshev
 ```
 
+[Get started](getting-started.md){ .md-button .md-button--primary }
+[API](api/reference.md){ .md-button }
+
 ## What you gain
 
 Take a one-year knock-out call that is checked against its barrier every day. It has no closed-form
-price. The direct method below steps back through 252 days.
+price. The direct method steps back through 252 days.
 
 | | Direct | PyChebyshev |
 |---|---:|---:|
@@ -30,12 +35,18 @@ price. The direct method below steps back through 252 days.
 | Largest Gamma error | | 0.0005 |
 
 ```python
---8<-- "examples/quick_start.py"
+--8<-- "examples/quick_start.py:model"
 ```
 
 ```text
 10.3053  0.6889  0.0077
 ```
+
+??? example "The whole script, with the pricer"
+
+    ```python
+    --8<-- "examples/quick_start.py"
+    ```
 
 The second argument of `eval_multi` says how many times to differentiate in each input.
 
@@ -61,6 +72,12 @@ It pays off when **all three** are true:
 | Many inputs, in groups that barely affect each other | [`ChebyshevSlider`](user-guide/sliding.md) |
 | Many inputs that do affect each other | [`ChebyshevTT`](user-guide/tensor-train.md) |
 
+## What is next { #what-is-next }
+
+Version 1.0 will mean a stable API: no breaking changes without a new major version. Until then, each
+release lists its breaking changes in the [release notes](release-notes.md). There are no plans for GPU
+support, automatic differentiation or built-in log transforms of the inputs.
+
 ## Next
 
 - [Get started](getting-started.md): build, evaluate and save a model.
@@ -68,6 +85,5 @@ It pays off when **all three** are true:
 - [Compute Greeks](user-guide/greeks.md), [add trades into one model](user-guide/algebra.md) or
   [load prices computed in another system](user-guide/from-values.md).
 
-These pages describe the development version. The
-[changelog](https://github.com/0xC000005/PyChebyshev/blob/main/CHANGELOG.md) lists what the latest release
-does not have yet.
+These pages describe the latest code on GitHub. The [release notes](release-notes.md) list what the latest
+release does not have yet.
