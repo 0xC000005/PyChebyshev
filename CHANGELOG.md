@@ -29,8 +29,18 @@ These results change without a new build:
   to depend on the order of the two.
 - **`spline.extrude([])`** shared its values with the original, so `*=` on the result changed both.
 
+### New
+
+- **Many points per call.** With `vectorized=True`, your function gets an array with one point per row and returns one
+  value per row. A NumPy function is then called a few times instead of thousands of times. All four classes take it, and
+  so do `ChebyshevSpline.auto_knots()` and `ChebyshevTT.with_auto_order()`. See
+  [Many points per call](https://0xc000005.github.io/PyChebyshev/user-guide/slow-builds/#vectorized).
+
 ### Other changes
 
+- **Your function now always gets a list of Python floats**, unless you set `vectorized=True`. Dense models, splines and
+  sliders used to pass NumPy floats. NumPy methods such as `x[0].clip(0, 1)` no longer work, and `1 / x[0]` at zero
+  raises `ZeroDivisionError`.
 - `ChebyshevTT.reorder()` gives a `RuntimeWarning` if `max_rank` is too small for the new order.
 - After `with_auto_order()`, `total_build_evals` counts the calls of all its builds, not only of the one it returns.
 - With automatic node counts, the value on an input with one fixed node no longer counts as an error. A constant

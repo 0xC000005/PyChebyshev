@@ -15,7 +15,7 @@ from pychebyshev import (
     ChebyshevSpline,
     ChebyshevTT,
 )
-from pychebyshev._parallel import _evaluate_in_parallel
+from pychebyshev._parallel import _evaluate_points
 from pychebyshev._progress import _maybe_progress
 
 
@@ -70,7 +70,7 @@ class TestParallelBuildApproximation:
 
     def test_workers_share_slow_neighbours(self, tmp_path):
         function = partial(_wait_for_both_workers, tmp_path)
-        workers = _evaluate_in_parallel(function, [[i] for i in range(640)], 2)
+        workers = _evaluate_points(function, [[i] for i in range(640)], n_workers=2)
         assert len(set(workers[600:])) == 2
 
     def test_n_workers_minus_one_uses_cpu_count(self):
@@ -307,6 +307,6 @@ def test_parallel_points_are_sent_in_chunks(monkeypatch):
     monkeypatch.setattr(_parallel, "ProcessPoolExecutor", Pool)
     for count in (3, 1000):
         points = [[float(i)] for i in range(count)]
-        result = _parallel._evaluate_in_parallel(lambda x: 2 * x[0], points, 2)
+        result = _parallel._evaluate_points(lambda x: 2 * x[0], points, n_workers=2)
         assert result.tolist() == [2.0 * i for i in range(count)]
     assert sizes == [1, 15]

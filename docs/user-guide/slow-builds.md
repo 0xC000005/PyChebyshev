@@ -1,13 +1,54 @@
 ---
 title: Speed up a slow build
-description: Spread a build over several processes, show its progress, and resume it after a crash.
+description: Price many points per call, use several processes, show progress, and resume after a crash.
 ---
 
 # Speed up a slow build
 
-Spread a build over several processes, show its progress, and resume it after a crash.
+Price many points per call, use several processes, show progress, and resume after a crash.
 
 If another system computes the prices, [load them from a file](from-values.md) instead.
+
+## Many points per call { #vectorized }
+
+By default a build calls your function once per point. A NumPy function spends most of that time on
+starting calls. With `vectorized=True` it gets an array with one point per row and returns one
+value per row:
+
+```python
+import numpy as np
+from scipy.special import ndtr
+from pychebyshev import ChebyshevTT
+
+calls = 0
+
+def black_scholes(x):  # x has shape (m, 5)
+    global calls
+    calls += 1
+    spot, strike, maturity, vol, rate = x.T  # one column per input
+    sd = vol * np.sqrt(maturity)
+    d = (np.log(spot / strike) + (rate + vol**2 / 2) * maturity) / sd
+    return spot * ndtr(d) - strike * np.exp(-rate * maturity) * ndtr(d - sd)  # shape (m,)
+
+domain = [[80, 120], [90, 110], [0.25, 1], [0.15, 0.35], [0.01, 0.08]]
+model = ChebyshevTT(
+    black_scholes, domain, [11] * 5, max_rank=15, tolerance=1e-5, vectorized=True
+).build()
+print(model.total_build_evals, "points in", calls, "calls")
+print(round(model.eval([100, 100, 1, 0.2, 0.05]), 3))
+```
+
+```text
+10847 points in 20 calls
+10.451
+```
+
+- All four classes take it, and so do `ChebyshevSpline.auto_knots()` and `ChebyshevTT.with_auto_order()`.
+- It does not help when the time goes into the pricing itself.
+- A dense grid arrives in one call. Split it inside your function if memory is short.
+- `n_workers` sends single points, so the two cannot be combined. To use several processes, split the
+  array inside your function. This also works for sliders and tensor trains, which have no `n_workers`.
+- Without `vectorized=True`, your function gets a list of Python floats.
 
 ## Several processes { #parallel-builds }
 
