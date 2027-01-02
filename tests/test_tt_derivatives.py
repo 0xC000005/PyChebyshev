@@ -35,9 +35,11 @@ def test_mixed_derivatives_of_polynomial_are_exact(point):
         (2, 2, 2): 24 * x,
     }
     orders = [list(o) for o in expected]
-    for model in (tt, tt.reorder([2, 0, 1])):
+    # With z stored between x and y, the order (1, 1, 0) leaves a gap.
+    for model in (tt, tt.reorder([2, 0, 1]), tt.reorder([0, 2, 1])):
         actual = model.eval_multi(list(point), orders)
         assert actual == pytest.approx(list(expected.values()), rel=1e-9, abs=1e-9)
+        assert model.eval_batch([point], orders)[0] == pytest.approx(actual, rel=1e-12, abs=1e-12)
 
 
 def test_high_degree_endpoint_derivatives_are_exact():

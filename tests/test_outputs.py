@@ -48,11 +48,13 @@ def test_values_and_derivatives(model):
     x, y = POINTS.T
     zero = 0 * x
     dx = np.stack([2 * x * y, 3 + zero, zero], axis=-1)
-    dxyy = np.stack([zero, -6 * y, zero], axis=-1)
-    for order, want in [(None, expected(x, y)), ([1, 0], dx), ([0, 2], dxyy)]:
+    dyy = np.stack([zero, -6 * y, zero], axis=-1)
+    for order, want in [(None, expected(x, y)), ([1, 0], dx), ([0, 2], dyy)]:
         np.testing.assert_allclose(model.eval_batch(POINTS, order), want, atol=1e-12)
         for point, row in zip(POINTS, want, strict=True):
             np.testing.assert_allclose(model.eval(point, order), row, atol=1e-12)
+    both = model.eval_batch(POINTS, [[1, 0], [0, 2]])  # (points, orders, outputs)
+    np.testing.assert_allclose(both, np.stack([dx, dyy], axis=1), atol=1e-12)
     value, slope = model.eval_multi(POINTS[0], [[0, 0], [1, 0]])
     np.testing.assert_allclose(value, expected(*POINTS[0]), atol=1e-12)
     np.testing.assert_allclose(slope, dx[0], atol=1e-12)
