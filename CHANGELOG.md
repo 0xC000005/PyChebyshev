@@ -29,6 +29,13 @@ These results change without a new build:
   to depend on the order of the two.
 - **`spline.extrude([])`** shared its values with the original, so `*=` on the result changed both.
 
+### Sobol indices changed
+
+**Compute them again.** `sobol_indices()` now treats every input as uniform on its domain, so the indices and the variance
+both change. Before, inputs fell near the ends of each interval more often, so adding a knot changed the result and could
+change which input ranked first. To get the old numbers from a model without knots, pass
+`scipy.stats.arcsine(lo, hi - lo)` for each input.
+
 ### New
 
 - **Many points per call.** With `vectorized=True`, your function gets an array with one point per row and returns one
@@ -43,6 +50,8 @@ These results change without a new build:
   narrow peak. It works on `ChebyshevTT`, on `ChebyshevTT.with_auto_order()`, and on `ChebyshevApproximation` with
   automatic node counts. See
   [Name the points that matter](https://0xc000005.github.io/PyChebyshev/user-guide/tensor-train/#check-points).
+- **Your own input distributions.** `sobol_indices(distributions)` takes one `scipy.stats` distribution per input. See
+  [Which inputs matter](https://0xc000005.github.io/PyChebyshev/user-guide/adaptive-refinement/#distributions).
 
 ### Other changes
 
