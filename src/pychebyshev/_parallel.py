@@ -1,4 +1,4 @@
-"""Parallel function evaluation at build time via ProcessPoolExecutor."""
+"""Calls to the user's function at build time."""
 from __future__ import annotations
 
 import math
@@ -94,6 +94,6 @@ def _evaluate_points(function, points, vectorized=False, n_workers=None, several
     if values.ndim > 1 and not several_outputs:
         raise ValueError(
             f"the function must return one number per point here, got an array of "
-            f"{values.shape[1]}. Only ChebyshevApproximation takes several outputs"
+            f"length {values.shape[1]}. Only ChebyshevApproximation takes several outputs"
         )
     return values

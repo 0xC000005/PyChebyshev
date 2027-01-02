@@ -166,5 +166,5 @@ def test_other_builds_refuse_several_outputs(build, vectorized):
     def two(p):
         return np.stack([p.T[0], p.T[1]], axis=1) if vectorized else [p[0], p[1]]
 
-    with pytest.raises(ValueError, match="one number per point here, got an array of 2"):
+    with pytest.raises(ValueError, match="one number per point here, got an array of length 2"):
         build(two, vectorized)

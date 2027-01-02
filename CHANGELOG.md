@@ -7,11 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking changes
+
+- **Recompute Sobol results.** `sobol_indices()` now treats every input as uniform on its domain.
+  Indices and variances both change. The old inputs followed the arcsine distribution on each
+  interval, so adding a knot changed the result and could change which input ranked first. To get
+  the old numbers from a model without knots, pass `scipy.stats.arcsine(lo, hi - lo)` for each input.
+- Dense models and splines now pass a list of Python floats to your function, as `ChebyshevTT`
+  already did, and so do all calls from a `ChebyshevSlider`. They used to pass NumPy floats. NumPy
+  methods such as `x[0].clip(0, 1)` no longer work, and `1 / x[0]` at zero raises
+  `ZeroDivisionError`.
+
 ### Added
 
+- `vectorized=True` on all four classes, `ChebyshevSpline.auto_knots()` and
+  `ChebyshevTT.with_auto_order()`. Your function then gets an array with one point per row and
+  returns one value per row, so a NumPy function is called a few times instead of thousands of times.
+- A function for `ChebyshevApproximation` can return a flat array of numbers, such as one price per
+  strike. It is still called once per node. `eval()` returns all of them, and `output(j)` returns a
+  model of one. `from_values()` takes the outputs on an extra last axis. The other classes raise an error.
+- `build(check_points=[[...], ...])` names points that a few random checks can miss, such as a
+  narrow peak. It works on `ChebyshevTT`, on `ChebyshevTT.with_auto_order()` and on
+  `ChebyshevApproximation` with automatic node counts.
+- `sobol_indices(distributions)` takes one `scipy.stats` distribution per input.
 - `ChebyshevApproximation.from_samples(points, values, domain, degree)` fits a model to existing
   results at scattered points by least squares. It is only reliable near the samples. It warns
   when they are too few or leave parts of the domain empty.
+
+### Changed
+
+- A derivative of a dense model at one point takes about as long as the value. It used to take
+  longer for the later inputs.
+- Automatic node counts can need one more function call for each check that fails.
 
 ## [0.22.0] - 2027-01-01
 

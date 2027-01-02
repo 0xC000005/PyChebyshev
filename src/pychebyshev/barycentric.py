@@ -295,7 +295,7 @@ def _validate_counts(counts):
 class _Interpolant:
     """What all four model classes share.
 
-    A class supplies ``_evaluate(point, orders)``, one number per order, and
+    A class supplies ``_evaluate(point, orders)``, one result per order, and
     ``_evaluate_batch(points, order)``. Both get arguments that were checked here.
     """
 
@@ -1798,7 +1798,8 @@ class ChebyshevApproximation(_Interpolant):
         degree : int
             Highest total degree. In d dimensions the fit has
             ``math.comb(degree + d, d)`` terms. Use at least three times as many
-            samples. The model stores ``(degree + 1)**d`` values.
+            samples. The model stores ``(degree + 1)**d`` values, so this is practical
+            up to about 10 inputs.
         max_derivative_order : int, optional
             Maximum derivative order (default 2).
 
