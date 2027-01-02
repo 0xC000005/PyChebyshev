@@ -35,6 +35,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ChebyshevApproximation.from_samples(points, values, domain, degree)` fits a model to existing
   results at scattered points by least squares. It is only reliable near the samples. It warns
   when they are too few or leave parts of the domain empty.
+- `ChebyshevApproximation.basis(points)` returns the matrix that turns values on the grid into values
+  or derivatives at any points. Use it to solve equations for an unknown function.
+- `eval_grid(axes)` on all four classes evaluates every combination of one list of coordinates per
+  input, such as a spot and volatility ladder. It is fast on `ChebyshevApproximation`.
 
 ### Changed
 
