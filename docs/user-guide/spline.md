@@ -8,6 +8,12 @@ description: Use ChebyshevSpline when your function has a kink or a jump at a kn
 One polynomial cannot turn a corner. If your function has a kink or a jump, `ChebyshevSpline` splits the domain there
 and fits a separate polynomial on each side.
 
+<figure markdown="span">
+  ![Left: one polynomial through six nodes misses the corner of |x|. Right: two pieces with three nodes each follow it exactly.](../images/kink-light.svg#only-light)
+  ![Left: one polynomial through six nodes misses the corner of |x|. Right: two pieces with three nodes each follow it exactly.](../images/kink-dark.svg#only-dark)
+  <figcaption>Figure 1. The same six calls to |x|. One polynomial rounds off the corner; two pieces keep it.</figcaption>
+</figure>
+
 ## Quick start { #quick-start }
 
 ```python
@@ -63,6 +69,12 @@ expiry, or over a wide range of spots at low volatility, the price still bends s
 **A knot is a fixed value of one input.** It cannot follow a kink that moves, such as `max(spot - strike, 0)` when both are
 inputs. Model the payoff divided by the strike instead, with spot / strike as the input and a knot at 1. An exercise
 boundary moves with time, so a fixed knot cannot follow it.
+
+<figure markdown="span">
+  ![Left: with spot and strike as inputs, the kink is a diagonal line and a knot at 100 misses it. Right: with spot divided by strike as an input, the kink is a vertical line at 1.](../images/moving-kink-light.svg#only-light)
+  ![Left: with spot and strike as inputs, the kink is a diagonal line and a knot at 100 misses it. Right: with spot divided by strike as an input, the kink is a vertical line at 1.](../images/moving-kink-dark.svg#only-dark)
+  <figcaption>Figure 2. The kink of max(S − K, 0). Change the input and it stands still.</figcaption>
+</figure>
 
 **Each knot adds cost.** Every piece has its own full grid. This call spread has two kinks, so it has three pieces:
 
@@ -180,8 +192,8 @@ print(bent.get_used_ns())
 [[12], [12]]
 ```
 
-This works only if each piece is smooth right up to the knot. `abs(x) ** 1.5` is not: its second derivative is infinite
-at 0, so with the same threshold both pieces stop at 64 nodes with a warning.
+This works well only if each piece is smooth right up to the knot. `abs(x) ** 1.5` is not: its second derivative is
+infinite at 0, so with the same threshold both pieces stop at 64 nodes with a warning.
 
 ## Find the kinks { #find-kinks }
 

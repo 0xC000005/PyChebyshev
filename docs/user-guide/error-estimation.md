@@ -76,8 +76,8 @@ Gamma  random 1.9e-04  corners 1.7e-02
 Vega  random 9.1e-03  corners 4.2e-02
 ```
 
-Gamma is good inside the domain but not at the corners: an error of 0.017 is almost as large as Gamma at the money,
-0.019. To fix the edges, build on a wider domain than you will query, and add nodes to cover the extra width.
+Gamma is good inside the domain but not at the corners: a gap of 0.017 is almost as large as Gamma at the money, 0.019.
+To fix the edges, build on a wider domain than you will query, and add nodes to cover the extra width.
 
 ```python
 wide_domain = [[76, 124], [0.1, 0.4], [0.25, 2]]
@@ -89,10 +89,10 @@ print(f"Gamma  corners {largest_gap(wider, corners, [2, 0, 0]):.1e}")
 Gamma  corners 2.9e-03
 ```
 
-**The finer model costs 3,825 calls, and it is not exact either.** Once the gap is as small as its own error, the gap
-tells you no more. That is the case here: against the formula, its largest Gamma error at the corners is 0.002, and
-that of the wider model is 0.001. If your pricer is slow, it is cheaper to bump it at a few points, corners included,
-and compare those Greeks with the model.
+**The finer model costs 3,825 calls, and it is not exact either.** This 0.0029 is the gap between two fits. Against the
+formula, the largest Gamma error at the corners is only 0.001 for the wider model, and 0.002 for the finer one. Once the
+gap is as small as the finer model's own error, it tells you no more. If your pricer is slow, it is cheaper to bump it
+at a few points, corners included, and compare those Greeks with the model.
 
 ## `error_estimate()`
 
@@ -107,10 +107,10 @@ print(f"{model.error_estimate():.1e}")
 ```
 
 On a fixed grid it makes no calls. It looks at the last two Chebyshev coefficients along each input and adds
-the inputs together. If they are small, more nodes would change little.
+the inputs together. Small ones suggest that more nodes would change little, but the error can still be large.
 [How it works](concepts.md#coefficients) explains why.
 
-For a smooth function the estimate and the true error fall together:
+For a function as smooth as exp(x), the estimate and the true error fall together:
 
 ```python
 for n in [5, 8, 10, 12]:
@@ -137,6 +137,12 @@ train it does not see rank error.
 
 The estimate sees only the values on the grid. It cannot know what your function does between them.
 
+<figure markdown="span">
+  ![The function wiggles between -1 and 1. The model is a flat line at zero, because the function is zero at all three nodes.](../images/aliasing-light.svg#only-light)
+  ![The function wiggles between -1 and 1. The model is a flat line at zero, because the function is zero at all three nodes.](../images/aliasing-dark.svg#only-dark)
+  <figcaption>Figure 1. A wrong model with a perfect error estimate. The function is zero at all three nodes, so the model is zero everywhere.</figcaption>
+</figure>
+
 | Function | True largest error | `error_estimate()` |
 |---|---:|---:|
 | exp(x), the easy case | 1.8e-15 | 2.2e-17 |
@@ -144,16 +150,17 @@ The estimate sees only the values on the grid. It cannot know what your function
 | Kink: abs(x - 0.3) | 1.4e-2 | 1.6e-3 |
 | Jump at 0.3 | 0.98 | 2.4e-2 |
 | Narrow spike: exp(-((x - 0.01) / 0.01)²) | 0.64 | 1.8e-2 |
+| cos(41 arccos(x)), zero at every node | 1.0 | 2.6e-15 |
 | exp(x) rounded to 0.01 | 1.1e-2 | 3.8e-4 |
 | Slider on xy, with x and y in separate groups | 1.0 | 0 |
 | Tensor train on exp(xy + yz), with `max_rank=2` | 0.51 | 2.5e-6 |
 
-Every input runs from -1 to 1. The first six rows have one input with 41 nodes and 20,001 test points. The
+Every input runs from -1 to 1. The first seven rows have one input with 41 nodes and 20,001 test points. The
 slider has 41 nodes per input and is tested at (1, 1). The tensor train has 11 nodes per input and 2,000
 random test points. Only the tensor train gave a warning when it was built.
 
-Test points near the trouble catch all of these. A few random points can miss a narrow spike too, so use what you
-know about your function.
+Test points near the trouble catch all of these. A few random points can miss a narrow spike too, so use what you know
+about your function.
 
 ## Automatic node counts { #automatic-node-counts }
 

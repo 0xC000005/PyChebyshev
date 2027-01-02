@@ -34,7 +34,8 @@ price. The direct method steps back through 252 days.
 | Largest Delta error | | 0.0002 |
 | Largest Gamma error | | 0.0005 |
 
-`knock_out_call` is your pricer: it takes a list of numbers and returns one number. The box below has the whole script.
+`knock_out_call` is your pricer: it takes a list of numbers and returns one number. This script prints one price, its
+Delta and its Gamma:
 
 ```python
 from pychebyshev import ChebyshevApproximation
@@ -57,6 +58,7 @@ The second argument of `eval_multi` says how many times to differentiate in each
 The errors are the largest over 200 random points and a grid that includes the edges of the domain,
 against the direct price and its finite differences. Delta and Gamma are worst at the edges, so build
 on a slightly wider domain than you will query. The times are from one thread of an Intel Core i7-12700K.
+For timings you can rerun, on two other models, see [Benchmarks](benchmarks.md).
 
 ## Is it right for your problem?
 

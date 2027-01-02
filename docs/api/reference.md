@@ -5,8 +5,10 @@ description: Every class and method of PyChebyshev, with arguments, results and 
 
 # API
 
-The four model classes share the same methods where they make sense. Arithmetic (`+`, `-`, and `*` or `/`
-by a number) works on all of them: see [Combine trades](../user-guide/algebra.md).
+The four model classes are [`ChebyshevApproximation`](#pychebyshev.ChebyshevApproximation),
+[`ChebyshevSpline`](#pychebyshev.ChebyshevSpline), [`ChebyshevSlider`](#pychebyshev.ChebyshevSlider) and
+[`ChebyshevTT`](#pychebyshev.ChebyshevTT). They share the same methods where they make sense.
+Arithmetic (`+`, `-`, and `*` or `/` by a number) works on all of them: see [Combine trades](../user-guide/algebra.md).
 
 `ChebyshevApproximation` and `ChebyshevSpline` also take `n_workers`: see
 [Several processes](../user-guide/slow-builds.md#parallel-builds).

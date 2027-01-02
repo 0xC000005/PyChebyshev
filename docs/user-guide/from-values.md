@@ -45,7 +45,7 @@ with open("points.csv") as points, open("prices.csv", "w") as prices:
         print(call([float(x) for x in line.split(",")]), file=prices)
 ```
 
-Read the prices back and make the model:
+Read the prices back and make the model. They must be in the [same order](#order-of-the-values) as the points:
 
 ```python
 values = np.loadtxt("prices.csv").reshape(grid["shape"])
@@ -101,7 +101,14 @@ Each entry of `pieces` also has a `sub_domain`, which says where the piece lies.
 third. In `full_grid` the last input changes fastest, so a plain `reshape(grid["shape"])` is right. Do not
 use `order="F"`.
 
-A transposed array is accepted without an error, so check one known price, as above.
+<figure markdown="span">
+  ![A grid of two rows and three columns. The numbers 0, 1, 2 run along the first row and 3, 4, 5 along the second.](../images/grid-order-light.svg#only-light)
+  ![A grid of two rows and three columns. The numbers 0, 1, 2 run along the first row and 3, 4, 5 along the second.](../images/grid-order-dark.svg#only-dark)
+  <figcaption>Figure 1. The order of the values for two nodes in x and three in y. Go along y first, then move to the next x.</figcaption>
+</figure>
+
+A transposed array is accepted without an error, so check a few prices against your pricer. Avoid the exact middle
+of the domain: there a transposed array can give the right price too.
 
 ### Fill in the values later
 
@@ -130,7 +137,8 @@ far are lost unless you [record them](slow-builds.md#resume). In order of safety
    pricer fails because the price itself blows up.
 3. **Never fill with zero.** That damages the whole model, not only the corner.
 
-This refills along one input. Choose the input that lost the fewest nodes per line.
+This refills along one input. Choose the input that lost the fewest nodes per line. A line with one
+good node left gets a constant, and a line with none raises an error.
 
 ```python
 from numpy.polynomial.chebyshev import chebfit, chebval
