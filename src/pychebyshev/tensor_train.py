@@ -35,6 +35,7 @@ from pychebyshev._parallel import _finite
 from pychebyshev._progress import _maybe_progress
 from pychebyshev._types import DomainLike, NodesLike
 from pychebyshev.barycentric import (
+    _check_points,
     _Interpolant,
     _own_grid,
     _own_values,
@@ -201,6 +202,7 @@ def _tt_cross(
     max_sweeps: int,
     verbose: bool | int,
     seed: int | None = None,
+    check_nodes: Sequence[tuple] = (),
 ) -> tuple[list[np.ndarray], int, CrossDiagnostics]:
     """Build TT cores from a callable via alternating TT-Cross.
 
@@ -263,6 +265,8 @@ def _tt_cross(
     seed : int or None
         Random seed for reproducibility of index initialization and
         convergence test points.
+    check_nodes : sequence of tuple of int
+        Grid indices that always belong to the convergence test points.
 
     Returns
     -------
@@ -351,7 +355,7 @@ def _tt_cross(
 
     # A fixed comparison set makes scores comparable across sweeps. Reserve
     # a disjoint sample for the winner only. Tiny grids can be checked exactly.
-    seen: dict[tuple, None] = {}
+    seen: dict[tuple, None] = dict.fromkeys(check_nodes)
 
     def _draw_points():
         """Draw up to 32 grid points that have not been drawn before."""
@@ -364,7 +368,7 @@ def _tt_cross(
         selection = list(np.ndindex(*n))
         verification = []
     else:
-        selection, verification = _draw_points(), _draw_points()
+        selection, verification = [*seen, *_draw_points()], _draw_points()
 
     def _check_error(candidate, points):
         exact = [_eval_func(p) for p in points]
@@ -925,6 +929,7 @@ class ChebyshevTT(_Interpolant):
         verbose: bool | int = False,
         seed: int | None = 0,
         method: str = "cross",
+        check_points: ArrayLike | None = None,
     ) -> ChebyshevTT:
         """Build TT approximation and convert to Chebyshev coefficient cores.
 
@@ -960,6 +965,11 @@ class ChebyshevTT(_Interpolant):
             selected points. ``'svd'`` builds the full tensor and decomposes
             via truncated SVD -- only feasible for moderate dimensions
             ($d \\leq 6$) but useful for validation.
+        check_points : array_like of shape (N, num_dimensions), optional
+            Points where something happens that a few random samples can miss, such as
+            a narrow peak. TT-Cross must fit the grid node nearest to each one.
+            The finished model is then compared with the function at the points
+            themselves. An error there between nodes needs more nodes, not more rank.
 
         Returns
         -------
@@ -970,14 +980,16 @@ class ChebyshevTT(_Interpolant):
         -----
         RuntimeWarning
             If the build misses ``tolerance``. ``max_rank`` is then often too small.
+            Also if the error at one of ``check_points`` is larger than ``tolerance``
+            times the root mean square of the model on its grid.
         """
         self._check_function()
-        warning = self._build(verbose, seed, method)
+        warning = self._build(verbose, seed, method, check_points)
         if warning:
             warnings.warn(warning, RuntimeWarning, stacklevel=2)
         return self
 
-    def _build(self, verbose, seed, method="cross"):
+    def _build(self, verbose, seed, method="cross", check_points=None):
         """Build, and return a message if the result misses the tolerance."""
         if method not in ("cross", "svd"):
             raise ValueError(
@@ -985,6 +997,9 @@ class ChebyshevTT(_Interpolant):
             )
         if method != "cross":
             self._check_dense_size()
+        if check_points is not None:
+            check_points = _check_points(check_points, self.domain)
+            expected = [_finite(self.function(p), p) for p in check_points.tolist()]
         cross_diagnostics = warning = None
 
         start = time.time()
@@ -1012,6 +1027,12 @@ class ChebyshevTT(_Interpolant):
         if method == "cross":
             if verbose:
                 print("  Running TT-Cross...")
+            check_nodes = ()
+            if check_points is not None:
+                check_nodes = list(zip(*(
+                    np.abs(check_points[:, d, np.newaxis] - grid).argmin(axis=1).tolist()
+                    for d, grid in zip(self._dim_order, grids, strict=True)
+                ), strict=True))
             value_cores, n_evals, cross_diagnostics = _tt_cross(
                 storage_function,
                 grids,
@@ -1020,6 +1041,7 @@ class ChebyshevTT(_Interpolant):
                 max_sweeps=self.max_sweeps,
                 verbose=verbose,
                 seed=seed,
+                check_nodes=check_nodes,
             )
             if cross_diagnostics.stop_reason != "tolerance":
                 warning = (
@@ -1060,13 +1082,28 @@ class ChebyshevTT(_Interpolant):
         self.method = method
         self.cross_diagnostics = cross_diagnostics
         self._cached_error_estimate = None
-        self._build_time = time.time() - start
         self.built = True
+
+        if check_points is not None:
+            # A good fit at the nodes can still be wrong between them.
+            self._total_build_evals += len(expected)
+            errors = np.abs(self.eval_batch(check_points) - expected)
+            mean_square = np.ones((1, 1))
+            for core in value_cores:
+                mean_square = np.einsum("ab,anc,bnd->cd", mean_square, core, core) / core.shape[1]
+            if warning is None and errors.max(initial=0) > self.tolerance * math.sqrt(mean_square[0, 0]):
+                worst = int(errors.argmax())
+                warning = (
+                    f"The model meets tolerance {self.tolerance:.2e} at its nodes but is off by "
+                    f"{errors[worst]:.2e} at check point {check_points[worst].tolist()}. "
+                    f"Use more nodes."
+                )
+        self._build_time = time.time() - start
 
         if verbose:
             tt_storage = sum(c.size for c in self._coeff_cores)
             print(f"  Built in {self._build_time:.3f}s "
-                  f"({n_evals:,} function evaluations)")
+                  f"({self._total_build_evals:,} function evaluations)")
             print(f"  TT ranks: {self.tt_ranks}")
             print(f"  Compression: {full_tensor_size:,} -> {tt_storage:,} elements "
                   f"({full_tensor_size / tt_storage:.1f}x)")
@@ -2112,6 +2149,7 @@ class ChebyshevTT(_Interpolant):
         max_sweeps: int = 10,
         n_trials: int = 5,
         seed: int | None = 0,
+        check_points: ArrayLike | None = None,
     ) -> ChebyshevTT:
         """Build a TT, looking for a dimension order that needs smaller ranks.
 
@@ -2146,6 +2184,9 @@ class ChebyshevTT(_Interpolant):
             when a pass finds nothing better. 0 keeps the given order. Default is 5.
         seed : int or None, optional
             Random seed for the builds. See ``build()``.
+        check_points : array_like of shape (N, num_dimensions), optional
+            Points that every build must fit, in the original dimension order.
+            See ``build()``.
 
         Returns
         -------
@@ -2165,19 +2206,19 @@ class ChebyshevTT(_Interpolant):
                 max_rank=rank, tolerance=tolerance, max_sweeps=max_sweeps,
             )
             tt._dim_order = list(order)
-            return tt, tt._build(verbose=False, seed=seed)
+            return tt, tt._build(verbose=False, seed=seed, check_points=check_points)
 
         def quality(result):
-            tt, warning = result
-            if warning is None:
+            tt, _ = result
+            if tt.cross_diagnostics.stop_reason == "tolerance":
                 return 0, sum(tt.tt_ranks)
             return 1, _residual(tt.cross_diagnostics)
 
         given = list(range(len(domain)))
         best = build(given)
         if n_trials > 0 and len(domain) > 2:
-            model, warning = best
-            if warning:
+            model, _ = best
+            if model.cross_diagnostics.stop_reason != "tolerance":
                 # Its ranks are not reliable, so search a coarser model with more room.
                 model, _ = build(given, [min(n, 4) for n in n_nodes], 4 * max_rank)
             order = _sift(model, n_trials)

@@ -281,6 +281,20 @@ before the coefficient transform. The stop reason is one of the following.
 The best candidate is retained even when its improvement is below 10%.
 Check the fit on separate physical inputs before relying on it off the grid.
 
+### Name the points that matter
+
+The random checks can miss a narrow peak, and the build then reports success.
+If you know where something happens, name the point:
+
+```python
+tt.build(check_points=[[100.0, 0.02, 0.2]])   # one row per point
+```
+
+The sweeps must then fit the grid node nearest to each point. After the build,
+the model is compared with the function at the points themselves. A warning
+that says to use more nodes means that the peak is too narrow for the grid.
+This does not find features that you did not name.
+
 ### TT-SVD (validation build)
 
 For moderate dimensions ($d \leq 6$), the `method='svd'` option builds the

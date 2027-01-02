@@ -159,3 +159,61 @@ def test_rank_cap_warns_in_svd_and_from_values():
         with pytest.warns(RuntimeWarning, match="max_rank=3 without meeting tolerance 1.00e-06") as caught:
             build()
         assert [w.filename for w in caught] == [__file__]
+
+
+NODES = [math.cos((2 * i + 1) * math.pi / 34) for i in range(17)]
+
+
+def peak_at(centre, width=200):
+    """A smooth function plus a peak of height 5 that covers very few grid nodes."""
+    def f(x):
+        return math.exp(-0.3 * sum(x)) + 5 * math.exp(
+            -width * sum((a - b) ** 2 for a, b in zip(x, centre, strict=True))
+        )
+
+    return f
+
+
+@pytest.mark.parametrize("order", [[0, 1, 2, 3, 4], [3, 0, 4, 1, 2]])
+def test_check_points_reveal_a_peak_that_random_samples_miss(order):
+    # A different node in each dimension, so a wrong order would look elsewhere.
+    centre = [NODES[i] for i in (4, 7, 11, 2, 14)]
+    f = peak_at(centre)
+    tt = ChebyshevTT(f, [[-1, 1]] * 5, [17] * 5, tolerance=1e-5)
+    tt._dim_order = order
+    tt.build()
+    assert tt.cross_diagnostics.stop_reason == "tolerance"
+    assert abs(tt.eval(centre) - f(centre)) > 4.9
+    tt.build(check_points=[centre])
+    assert tt.eval(centre) == pytest.approx(f(centre), abs=1e-4)
+    assert tt.cross_diagnostics.selection_count == 33
+
+
+def test_auto_order_keeps_check_points():
+    centre = [NODES[i] for i in (4, 7, 11, 2)]
+    f = peak_at(centre)
+    tt = ChebyshevTT.with_auto_order(
+        f, [[-1, 1]] * 4, [17] * 4, tolerance=1e-5, check_points=[centre]
+    )
+    assert tt.eval(centre) == pytest.approx(f(centre), abs=1e-4)
+
+
+@pytest.mark.parametrize("method", ["cross", "svd"])
+def test_warns_when_a_check_point_is_wrong_between_nodes(method):
+    centre = [(NODES[4] + NODES[5]) / 2] * 3
+    f = peak_at(centre)
+    tt = ChebyshevTT(f, [[-1, 1]] * 3, [17] * 3, tolerance=1e-5)
+    with pytest.warns(RuntimeWarning, match="Use more nodes") as caught:
+        tt.build(method=method, check_points=[[0.1, 0.2, 0.3], centre])
+    assert caught[0].filename == __file__
+    assert str(centre) in str(caught[0].message)
+    assert abs(tt.eval(centre) - f(centre)) > 1
+
+
+def test_check_point_on_a_zero_of_the_function_gives_no_false_warning():
+    # Rounding error at a zero is not a miss. The function has size 1 elsewhere.
+    tt = ChebyshevTT(lambda x: x[0] * x[1] + x[2], [[-1, 1]] * 3, [5] * 3)
+    calls = tt.build().total_build_evals
+    assert tt.build(check_points=[[0.3, 0.5, -0.15]]).total_build_evals >= calls + 1
+    with pytest.raises(ValueError, match="outside domain"):
+        tt.build(check_points=[[0, 0, 2]])
