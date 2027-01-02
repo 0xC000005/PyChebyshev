@@ -1,22 +1,65 @@
-"""Sobol index computation from Chebyshev spectral coefficients.
+"""Sobol indices from Chebyshev coefficients, for independent inputs.
 
-References
-----------
-- Sobol (2001) — "Global sensitivity indices for nonlinear mathematical models"
-- Chebyshev expansion variance: ⟨T_n, T_n⟩ = 1/2 (n ≥ 1) or 1 (n = 0) under
-  weight ω(x) = 1/(π sqrt(1-x²)) on [-1, 1]. Multi-D: product of 1-D weights.
+Each axis moves to polynomials that are orthonormal under the law of that input. The
+first one is constant, so means are first coefficients and energies are sums of squares.
+
+Reference: Sobol (2001), "Global sensitivity indices for nonlinear mathematical models".
 """
 from __future__ import annotations
 
 import math
+from functools import cache
 
 import numpy as np
+from numpy.polynomial.chebyshev import chebvander
+from scipy.special import ndtr
 
+from pychebyshev.barycentric import _validate_length
 from pychebyshev.tensor_train import _orth_left_core, _orth_right_core
 
 # Variance this far below the squared mean is rounding noise from a constant.
 # ChebyshevSharp uses the same floor.
 _NOISE_FLOOR = 1e-28
+
+
+def _near_tail(law, lo, hi):
+    """Return the probability beyond [lo, hi] in the nearer tail, that of [lo, hi], and
+    the quantile function of that tail.
+    """
+    if law.cdf(lo) > 0.5:  # Far above the median every cdf value rounds to 1.
+        return law.sf(hi), law.sf(lo) - law.sf(hi), law.isf
+    return law.cdf(lo), law.cdf(hi) - law.cdf(lo), law.ppf
+
+
+def _input_laws(distributions, domain):
+    """Return one law per dimension. None means uniform."""
+    if distributions is None:
+        return [None] * len(domain)
+    _validate_length("distributions", distributions, len(domain))
+    for d, (law, (lo, hi)) in enumerate(zip(distributions, domain, strict=True)):
+        if law is not None and not _near_tail(law, lo, hi)[1] > 0:
+            raise ValueError(f"distributions[{d}] has no probability in [{lo}, {hi}]")
+    return distributions
+
+
+def _orthonormal_transform(law, lo, hi, n):
+    """Return the probability of [lo, hi] and the matrix that takes n Chebyshev
+    coefficients to polynomials orthonormal under the law within [lo, hi].
+    """
+    # Trapezoid rule in a standard normal z, mapped through the quantile function.
+    # It needs no density, and narrow laws and long tails keep their accuracy.
+    z = np.linspace(-8, 8, 20 * n + 200)
+    weights = np.exp(-z * z / 2)
+    weights /= weights.sum()
+    if law is None:
+        probability, t = hi - lo, 2 * ndtr(z) - 1
+    else:
+        beyond, probability, quantile = _near_tail(law, lo, hi)
+        x = np.clip(quantile(beyond + probability * ndtr(z)), lo, hi)
+        t = ((x - lo) - (hi - x)) / (hi - lo)
+    r = np.linalg.qr(np.sqrt(weights)[:, None] * chebvander(t, n - 1), mode="r")
+    # Pieces with different degrees share a basis only if its signs are fixed.
+    return probability, np.copysign(1.0, np.diag(r))[:, None] * r
 
 
 def _compute_chebyshev_coefficients(
@@ -57,24 +100,29 @@ def _compute_chebyshev_coefficients(
     return coeffs
 
 
-def _piecewise_sobol(pieces, shape):
-    """Conditional energies for independent, length-weighted local Chebyshev laws."""
+def _piecewise_sobol(pieces, shape, domain, distributions):
+    """Conditional energies of a grid of pieces. A dense model is one piece."""
     ndim = len(shape)
-    # Remove a common offset before the DCT. Subtracting a separate offset
-    # per piece would also remove genuine jumps in the conditional means.
-    offset = float(pieces[0].tensor_values.flat[0])
-    widths = [last[1] - first[0] for first, last in zip(
-        pieces[0].domain, pieces[-1].domain, strict=True
-    )]
+    laws = _input_laws(distributions, domain)
+    transform = cache(_orthonormal_transform)
     blocks = []
     for index, piece in zip(np.ndindex(shape), pieces, strict=True):
-        volume = math.prod((hi - lo) / widths[i] for i, (lo, hi) in enumerate(piece.domain))
+        axes = [
+            transform(law, lo, hi, n)
+            for law, (lo, hi), n in zip(laws, piece.domain, piece.n_nodes, strict=True)
+        ]
+        volume = math.prod(probability for probability, _ in axes)
+        if volume == 0:
+            continue
+        # Remove a common offset before the DCT. Subtracting a separate offset
+        # per piece would also remove genuine jumps in the conditional means.
+        if not blocks:
+            offset = float(piece.tensor_values.flat[0])
         c = _compute_chebyshev_coefficients(piece.tensor_values - offset, ndim)
         if not np.isfinite(c).all():
             raise ValueError("sobol_indices() requires finite spectral coefficients")
-        # In the normalized local measure every nonconstant mode has norm² 1/2.
-        for axis in range(ndim):
-            np.moveaxis(c, axis, 0)[1:] /= math.sqrt(2)
+        for axis, (_, r) in enumerate(axes):
+            c = np.moveaxis(np.tensordot(r, c, (1, axis)), 0, axis)
         blocks.append((index, volume, c))
 
     mass = math.fsum(v for _, v, _ in blocks)
@@ -136,7 +184,7 @@ def _piecewise_sobol(pieces, shape):
     return {"first_order": first, "total_order": total, "variance": energy / mass}
 
 
-def _compute_sobol_from_tt_cores(cores: list) -> dict:
+def _compute_sobol_from_tt_cores(cores: list, domain, laws) -> dict:
     """Compute first-order + total-order Sobol indices from TT coefficient cores.
 
     Gives the same result as the dense grid without forming it.
@@ -147,6 +195,8 @@ def _compute_sobol_from_tt_cores(cores: list) -> dict:
         TT cores in Chebyshev coefficient space. Each core has shape
         (r_{k-1}, n_k, r_k) with cores[0] starting from r_0=1 and
         cores[-1] ending at r_d=1.
+    domain, laws : list
+        Bounds and law of the input of each core.
 
     Returns
     -------
@@ -155,11 +205,10 @@ def _compute_sobol_from_tt_cores(cores: list) -> dict:
         where keys are storage-frame dim indices (0..len(cores)-1).
     """
     d = len(cores)
-    # Fold the square root of each Chebyshev norm into the cores, so energies are
-    # plain sums of squares.
-    cores = [core.copy() for core in cores]
-    for core in cores:
-        core[:, 1:, :] *= math.sqrt(0.5)
+    cores = [
+        np.einsum("mn,inj->imj", _orthonormal_transform(law, lo, hi, core.shape[1])[1], core)
+        for core, (lo, hi), law in zip(cores, domain, laws, strict=True)
+    ]
     # Orthonormal cores on the right keep the energy in the remaining core. Summing
     # squares there never cancels a large constant, unlike products of Gram matrices.
     for k in range(d - 1, 0, -1):

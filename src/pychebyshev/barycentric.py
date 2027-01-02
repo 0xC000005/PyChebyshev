@@ -1263,28 +1263,48 @@ class ChebyshevApproximation(_Interpolant):
         self._cached_error_estimate = total
         return total
 
-    def sobol_indices(self) -> dict:
+    def sobol_indices(self, distributions: Sequence | None = None) -> dict:
         """Compute first-order and total-order Sobol sensitivity indices.
 
-        Uses the Chebyshev spectral expansion of the interpolant to compute
-        variance-based sensitivity indices analytically (no Monte Carlo).
+        They are computed from the model's coefficients, without random sampling.
+
+        Parameters
+        ----------
+        distributions : sequence, optional
+            One entry per dimension: a frozen continuous ``scipy.stats`` distribution, or
+            None for uniform on the domain. By default every input is uniform. The inputs
+            are independent. A model knows nothing outside its domain, so each
+            distribution is conditioned on the domain.
 
         Returns
         -------
         dict
             ``{"first_order": {dim: index}, "total_order": {dim: index},
-            "variance": float}`` (variance under the Chebyshev probability law)
+            "variance": float}``
 
         Raises
         ------
         RuntimeError
             If ``build()`` has not been called.
+        ValueError
+            If a distribution has no probability in the domain, or the count is wrong.
+
+        Examples
+        --------
+        >>> from scipy import stats
+        >>> model = ChebyshevApproximation(lambda x: x[0] + x[1], [[0, 1], [0, 1]], [3, 3])
+        >>> model = model.build()
+        >>> print(f"{model.sobol_indices()['first_order'][0]:.3f}")
+        0.500
+        >>> laws = [stats.norm(0.5, 0.05), None]
+        >>> print(f"{model.sobol_indices(laws)['first_order'][0]:.3f}")
+        0.029
         """
         from pychebyshev._sensitivity import _piecewise_sobol
 
         self._check_one_output()
 
-        return _piecewise_sobol([self], (1,) * self.num_dimensions)
+        return _piecewise_sobol([self], (1,) * self.num_dimensions, self.domain, distributions)
 
     def get_num_evaluation_points(self) -> int:
         """Return the number of points where ``f`` was (or will be) evaluated.

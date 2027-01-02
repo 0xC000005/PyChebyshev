@@ -579,13 +579,18 @@ class ChebyshevSpline(_Interpolant):
         )
         return self._cached_error_estimate
 
-    def sobol_indices(self) -> dict:
-        """Compute Sobol indices aggregated across spline pieces.
+    def sobol_indices(self, distributions: Sequence | None = None) -> dict:
+        """Compute first-order and total-order Sobol sensitivity indices.
 
-        Each axis selects an interval in proportion to its length, then
-        uses the local Chebyshev measure within the interval. Conditional
-        means include differences between pieces. The returned variance
-        uses the normalized probability measure.
+        The pieces are combined, so knots do not change the input distribution.
+
+        Parameters
+        ----------
+        distributions : sequence, optional
+            One entry per dimension: a frozen continuous ``scipy.stats`` distribution, or
+            None for uniform on the domain. By default every input is uniform. The inputs
+            are independent. A model knows nothing outside its domain, so each
+            distribution is conditioned on the domain.
 
         Returns
         -------
@@ -597,12 +602,14 @@ class ChebyshevSpline(_Interpolant):
         ------
         RuntimeError
             If ``build()`` has not been called.
+        ValueError
+            If a distribution has no probability in the domain, or the count is wrong.
         """
         from pychebyshev._sensitivity import _piecewise_sobol
 
         self._check_built()
 
-        return _piecewise_sobol(self._pieces, self._shape)
+        return _piecewise_sobol(self._pieces, self._shape, self.domain, distributions)
 
     # ------------------------------------------------------------------
     # Properties
