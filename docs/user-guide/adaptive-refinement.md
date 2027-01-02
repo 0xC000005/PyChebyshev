@@ -5,10 +5,12 @@ description: Use Sobol indices to see how much of a model's variance comes from 
 
 # Which inputs matter
 
-`sobol_indices()` splits the variance of a model between its inputs, without calling your function again.
+`sobol_indices()` shows how much of a model's variance each input explains, alone and together with others. It does not
+call your function again.
 
-**These indices assume that inputs fall near the edges of the domain more often than uniform ones do.** They do not use
-your own distribution.
+**These indices do not use your own distribution.** They treat the inputs as independent, and each falls near the edges
+of its range more often than a uniform one would. On $[-1, 1]$ it is $\cos U$, with $U$ uniform between 0 and $\pi$.
+A spline does this [in each piece](#limits).
 
 ```python
 from pychebyshev import ChebyshevApproximation
@@ -32,11 +34,18 @@ input 2: alone 0.333, total 0.333
 variance 0.375
 ```
 
-- `first_order` is the share of the variance that an input causes alone.
-- `total_order` also counts everything it causes together with other inputs.
+- `first_order` is the share of the variance that an input explains alone.
+- `total_order` also counts everything it explains together with other inputs.
 
 **Use `total_order` to decide whether an input matters.** Inputs 0 and 1 act only through their product, so alone they
-explain nothing. Together they cause two thirds of the variance.
+explain nothing. Together they explain two thirds of the variance. Both totals count that same share, so the three totals
+add up to more than 1.
+
+<figure markdown="span">
+  ![Bars for x, y and z. x and y each have a total of 0.67, all of it together with another input. z has 0.33, all on its own.](../images/sobol-light.svg#only-light)
+  ![Bars for x, y and z. x and y each have a total of 0.67, all of it together with another input. z has 0.33, all on its own.](../images/sobol-dark.svg#only-dark)
+  <figcaption>Figure 1. Shares of the variance of xy + 0.5z. Alone, x and y explain nothing. Together they explain two thirds, and both totals count it.</figcaption>
+</figure>
 
 If an input has a small total, fix it at a typical value and build a smaller model without it. Then
 [check that model](error-estimation.md) against the full function, with the fixed input moving.

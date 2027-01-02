@@ -69,9 +69,11 @@ print(f"{area / (120 - start):.4f}")
 7.1039
 ```
 
-Starting at the root avoids the kink. With several roots, integrate each part where the profit is positive
-and add the results. With more than one input, give `bounds` as a list with one pair per input. `None` in the
-list means the full range.
+This is the average over the profitable spots only. Divide by 120 - 80 instead for the average of max(profit, 0) over
+the whole range. Fitting max(profit, 0) itself is less accurate, because it has a kink at the root. With several
+roots, integrate each part where the profit is positive and add the results.
+
+With more than one input, give `bounds` as a list with one pair per input. `None` in the list means the full range.
 
 ## Integrate out some inputs
 
@@ -90,6 +92,12 @@ Profit -0.0861
 Delta  0.5988
 ```
 
+<figure markdown="span">
+  ![Left: the model against y for x = 0.5 and x = 1.5, with the area under the second line shaded. Right: that area as a curve in x, with the points 2.5 and 6.5 marked.](../images/integrate-out-light.svg#only-light)
+  ![Left: the model against y for x = 0.5 and x = 1.5, with the area under the second line shaded. Right: that area as a curve in x, with the points 2.5 and 6.5 marked.](../images/integrate-out-dark.svg#only-dark)
+  <figcaption>Figure 1. Integrating y out of x² + y. Each line on the left becomes one point on the right.</figcaption>
+</figure>
+
 Bounds go with `dims` in the order you give them.
 
 A partial integral is a normal model of the same type. You can evaluate it, differentiate it, integrate it
@@ -99,9 +107,9 @@ again or save it. It has no function, so you cannot rebuild it.
 
 `roots()` works along one input, `dim`. Fix every other input with `fixed`. A model with one input needs neither.
 
-It returns a sorted array with every root inside the domain, so check its length before you use it. With a
-volatility of 0.4 and two years left, the call is worth more than 9.41 at every spot in the domain, and the
-array is empty:
+It returns a sorted array of the roots inside the domain, so check its length before you use it. Roots that only touch
+zero, and jumps, [need care](#what-goes-wrong). With a volatility of 0.4 and two years left, the
+call is worth more than 9.41 at every spot in the domain, and the array is empty:
 
 ```python
 print(len(model.roots(dim=0, fixed={1: 0.4, 2: 2})))
@@ -141,8 +149,8 @@ print(f"worst {worst:.3f} at spot {spot:.2f}")
 worst -0.617 at spot 95.12
 ```
 
-They search along one input only. For the worst case over several inputs, evaluate the model on many points
-with `eval_batch()`.
+They search along one input only. To estimate the worst case over several inputs, evaluate the model on many points
+with `eval_batch()`. The true minimum can be lower than the lowest of them.
 
 ## What goes wrong
 

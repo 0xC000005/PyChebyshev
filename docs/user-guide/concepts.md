@@ -14,21 +14,32 @@ mean.
 
 The library calls your function at a set of points, the nodes, and puts one polynomial through them. Evenly spaced
 points are a poor choice: with many of them the polynomial swings wildly near the ends of the interval, even for a
-smooth function. This is Runge's phenomenon (Trefethen 2013, chapter 13).
+smooth function. This is Runge's phenomenon [1, chapter 13].
 
-Chebyshev nodes crowd towards both ends, which stops this. On [-1, 1], with n nodes, they are
+Chebyshev nodes crowd towards both ends, which stops this.
 
-$$x_i = \cos\left(\frac{(2i-1)\pi}{2n}\right), \quad i = 1, \ldots, n$$
+<figure markdown="span">
+  ![A half circle with six points at equal angles. The points straight below them on the line from -1 to 1 are the nodes. They are 0.26 apart near the end and 0.52 apart in the middle.](../images/chebyshev-nodes-light.svg#only-light)
+  ![A half circle with six points at equal angles. The points straight below them on the line from -1 to 1 are the nodes. They are 0.26 apart near the end and 0.52 apart in the middle.](../images/chebyshev-nodes-dark.svg#only-dark)
+  <figcaption>Figure 1. Six nodes are six equal steps around a half circle, seen from above. That is why they crowd towards the ends.</figcaption>
+</figure>
 
-The library stretches them to your domain and stores them in ascending order. None of them lies on the edge of the
-domain. Just outside the last node the polynomial has nothing to hold on to, which is one reason why errors are often
-largest at the edges.
+**Definition 1: Chebyshev nodes**
+
+Counted from $i = 0$ in ascending order, the $n$ nodes on $[-1, 1]$ are
+
+$$t_i = -\cos\left(\frac{(2i+1)\pi}{2n}\right)$$
+
+Three nodes give -0.866, 0 and 0.866. On a domain $[a, b]$ the library uses $x_i = \frac{a+b}{2} + \frac{b-a}{2} t_i$,
+and stores the values in the same order. No node lies on the edge of the domain. Just outside the last node the
+polynomial has nothing to hold on to, which is one reason why errors are often largest at the edges.
 
 ## Convergence { #convergence }
 
-For a smooth function each extra node divides the error by about ρ. This number is larger the further the function stays
-smooth outside the interval. Each piece of a spline has its own ρ. A kink inside the interval breaks the rule. Compare three
-functions:
+If the function is smooth on the interval and at the complex numbers around it, it is called analytic. Then each extra
+node divides the error by about ρ on average, until only rounding or noise is left. The further the function stays
+smooth outside the interval, the larger ρ is. Each piece of a spline has its own ρ. A kink inside the interval breaks
+the rule. Compare three functions:
 
 ```python
 import numpy as np
@@ -58,35 +69,47 @@ exp(x)            6.0e-10   1.3e-15   1.3e-15
 abs(x)            1.0e-01   5.0e-02   2.5e-02
 ```
 
-- **exp(x)** is smooth everywhere, so the error drops faster than any fixed factor. At 20 nodes only rounding is left.
+- **exp(x)** is smooth at every complex number, so the error drops faster than any fixed factor. At 20 nodes only
+  rounding is left.
 - **1 / (1 + 25x²)** is smooth on the interval, but it is infinite at the complex numbers ±0.2i, close by. That gives
   ρ = 1.22: each extra node divides the error by about 1.22, so ten extra nodes divide it by about 7.
 - **abs(x)** has a kink. Twice the nodes only halves the error. [Split at the kink](spline.md) and the fast rate comes
-  back.
+  back, if both sides are smooth.
 
-A jump is worse: the error next to it never goes away. For the theory of smooth functions, see Trefethen (2013), chapter 8.
+<figure markdown="span">
+  ![Largest error against the number of nodes. exp(x) reaches rounding error at about 15 nodes, 1 / (1 + 25x²) falls in a steady line to about 1e-5 at 60 nodes, and |x| stays above 0.01.](../images/convergence-light.svg#only-light)
+  ![Largest error against the number of nodes. exp(x) reaches rounding error at about 15 nodes, 1 / (1 + 25x²) falls in a steady line to about 1e-5 at 60 nodes, and |x| stays above 0.01.](../images/convergence-dark.svg#only-dark)
+  <figcaption>Figure 2. The smoother the function, the faster the error falls. The kink in |x| makes extra nodes almost useless.</figcaption>
+</figure>
+
+A jump is worse: the error next to it never goes away. For the theory of analytic functions, see [1, chapter 8].
 
 ## Coefficients { #coefficients }
 
-The same polynomial can be written as a sum of Chebyshev polynomials:
+**Definition 2: Chebyshev coefficients**
 
-$$p(x) = c_0 T_0(x) + c_1 T_1(x) + \cdots + c_{n-1} T_{n-1}(x)$$
+These are the numbers $c_k$ that give the same polynomial as a sum of Chebyshev polynomials $T_k$. Here $t$ is $x$
+scaled to $[-1, 1]$:
 
-$T_k$ wiggles faster as k grows, and always stays between -1 and 1. So $c_k$ says how much detail of that size the
-function has. A discrete cosine transform turns the values at the nodes into these coefficients.
+$$p(x) = \sum_{k=0}^{n-1} c_k T_k(t)$$
 
-If the last coefficients are tiny, the detail has run out and more nodes would change little. That is what
-`error_estimate()` measures. It takes the larger of the last two along each input, because one of the two is zero for
-an even or odd function, and adds up the inputs.
+$T_k(t) = \cos(k \arccos t)$ wiggles faster as $k$ grows, and always stays between -1 and 1. So $c_k$ says how much
+detail of that size the function has. A discrete cosine transform turns the values at the nodes into these coefficients.
 
-The last coefficients can mislead. They come from the values at the nodes, and nothing else. A narrow spike between
-two nodes can leave no trace in them. With a kink, each coefficient is small but there are endlessly many of them left
-out, so the error is much larger than the last one. [Test points](error-estimation.md) catch both.
+If the last coefficients are tiny, the detail has usually run out and more nodes would change little. `error_estimate()`
+is built on this. It takes the larger of the last two along each input, because one of the two is zero for an even or
+odd function, and adds up the inputs.
+
+**A tiny estimate does not prove a small error.** The coefficients come from the values at the nodes, and nothing else.
+$T_n$ itself is zero at all $n$ nodes, so its model and its estimate are zero while the error is 1. A narrow spike
+between two nodes can leave no trace either. With a kink, each coefficient is small but there are endlessly many of them
+left out, so the error is much larger than the last one. Use [test points](error-estimation.md), some of them near the
+trouble.
 
 ## Evaluation
 
-The library does not use the coefficients to evaluate a grid model. It uses the barycentric formula (Berrut &
-Trefethen 2004), which works directly with the function values $f_i$ at the nodes:
+The library does not use the coefficients to evaluate a grid model. It uses the barycentric formula [2], which works
+directly with the function values $f_i$ at the nodes:
 
 $$p(x) = \frac{\sum_i \frac{w_i}{x - x_i} f_i}{\sum_i \frac{w_i}{x - x_i}}$$
 
@@ -100,19 +123,25 @@ weights cancels in the formula.
 ## Derivatives { #derivatives }
 
 The derivative of a polynomial is again a polynomial. Its values at the nodes come from the original values by one
-matrix multiplication. The matrix depends only on the nodes, so it is also computed once. A second derivative applies
-it twice. The result is then evaluated with the same formula as the value. There is no step size to choose.
+matrix multiplication. The matrix depends only on the nodes, so it is also computed once. A second derivative applies it
+twice. The result is then evaluated with the barycentric formula, like the value. There is no step size to choose.
 
 The derivative is exact for the polynomial, not for your function. A small error that wiggles quickly has a large
 slope, so each derivative loses accuracy. For 1 / (1 + 25x²) with 40 nodes, the largest error is 0.0007 in the value,
 0.04 in the first derivative and 23 in the second, where the function's own second derivative reaches 50. Both
 derivative errors are largest at the ends of the interval. With 80 nodes the three errors are 2e-7, 6e-5 and 0.13.
 
+<figure markdown="span">
+  ![Three error curves. The largest error is 0.0007 in the value, 0.04 in the first derivative and 23 in the second derivative. In both derivatives it sits at the ends of the interval.](../images/derivative-error-light.svg#only-light)
+  ![Three error curves. The largest error is 0.0007 in the value, 0.04 in the first derivative and 23 in the second derivative. In both derivatives it sits at the ends of the interval.](../images/derivative-error-dark.svg#only-dark)
+  <figcaption>Figure 3. The error of one model of 1 / (1 + 25x²) with 40 nodes. Each curve has its own scale. Every derivative makes the error larger, most of all at the ends.</figcaption>
+</figure>
+
 ## Several inputs
 
 With several inputs, the nodes form a grid and the model stores one value per grid point. To evaluate, the library
-applies the formula along the last input, which removes that input from the grid, then along the next one, until one
-number is left.
+applies the barycentric formula along the last input, which removes that input from the grid, then along the next one,
+until one number is left.
 
 The first step reads the whole grid, so time and memory grow with the grid. Seven inputs with 11 nodes each already
 mean 19 million values. Two classes avoid the full grid: a [slider](sliding.md) adds up small grids, and a [tensor
@@ -121,12 +150,11 @@ train](#tensor-train) stores a compressed one.
 ## Integrals and roots
 
 **Integrals.** The integral of a polynomial is a weighted sum of its values at the nodes. The library uses Fejér's
-weights, computed with a fast cosine transform (Waldvogel 2006). The result is exact for the polynomial, up to
-rounding.
+weights, computed with a fast cosine transform [3]. The result is exact for the polynomial, up to rounding.
 
-**Roots.** The roots of a polynomial are the eigenvalues of a small matrix built from its Chebyshev coefficients,
-called the colleague matrix (Trefethen 2013, chapter 18). The library keeps the real ones inside the domain. With
-several inputs you fix all but one first.
+**Roots.** The roots of a polynomial are the eigenvalues of a small matrix built from its Chebyshev coefficients, called
+the colleague matrix [1, chapter 18]. The library keeps the real ones inside the domain. With several inputs you fix all
+but one first.
 
 **Smallest and largest values.** These lie at an end of the domain or where the derivative is zero, so the library
 finds the roots of the derivative and compares.
@@ -136,22 +164,26 @@ A spline does this on each piece and combines the results. See [Integrals, roots
 ## Inside the tensor train { #tensor-train }
 
 **Cores and ranks.** A [`ChebyshevTT`](tensor-train.md) replaces the grid by a chain of small blocks, one per input,
-called cores (Oseledets 2011). Each core holds one matrix per node. To read a grid value, pick one matrix from each
-core and multiply them. The sizes of these matrices are the ranks. The [quick start](tensor-train.md#quick-start)
-stores 4,785 numbers instead of 161,051.
+called cores [4]. Each core holds one matrix per node. To read a grid value, pick one matrix from each core and multiply
+them. The [quick start](tensor-train.md#quick-start) stores 4,785 numbers instead of 161,051.
 
-If the function is a product of one-input functions, every rank is 1. The more the inputs before a cut affect those
-after it, the higher the rank at that cut. This is why the [order of the inputs](tensor-train.md#input-order) matters.
+**Definition 3: rank**
 
-**How the build samples.** The method is called TT-Cross (Oseledets & Tyrtyshnikov 2010). It goes through the inputs
-from first to last, then back:
+The rank at a cut between two inputs is the size that the matrices on either side share. The rank a function needs is
+the fewest terms in a sum that gives the grid values, where each term is a function of the inputs before the cut times a
+function of those after it.
+
+So $xy$ needs rank 1 and $x + y$ needs rank 2. The more complicated the link across a cut, the higher the rank. This is
+why the [order of the inputs](tensor-train.md#input-order) matters.
+
+**How the build samples.** The method is called TT-Cross [5]. It goes through the inputs from first to last, then back:
 
 1. At each cut, it calls your function on a small table: some choices of the inputs on one side against some choices
    on the other.
 2. It finds the rank of that table with a singular value decomposition, and limits it to `max_rank`.
-3. It keeps the rows that differ most from each other. The other rows are rebuilt from these, which needs the inverse
-   of a small matrix. Choosing rows with a large determinant (Goreinov et al. 1997) keeps that inverse from amplifying
-   errors.
+3. It keeps the rows that form a square matrix with a large determinant [6], and swaps rows while that makes the
+   determinant larger [7]. Every other row is rebuilt as a weighted sum of these. The large determinant keeps the
+   weights small, so they amplify errors less.
 4. The kept rows become the choices for the next cut.
 
 Every value is remembered, so no grid point is called twice. Each pass back and forth usually improves the choices.
@@ -177,17 +209,20 @@ coefficients. To evaluate, each core is combined with the Chebyshev polynomials 
 matrices are multiplied. For a derivative, the library uses the derivatives of the Chebyshev polynomials instead.
 
 **Changing the order.** `with_auto_order()` moves one input at a time through every position and keeps the best, a
-method known as sifting (Rudell 1993). It works on the finished cores, so it does not call your function.
+method known as sifting [8]. It works on the finished cores, so it does not call your function.
 
 ## References
 
-- Berrut, J.-P. & Trefethen, L. N. (2004). "Barycentric Lagrange Interpolation." *SIAM Review* 46(3), 501-517.
-- Goreinov, S. A., Tyrtyshnikov, E. E. & Zamarashkin, N. L. (1997). "A theory of pseudoskeleton approximations."
-  *Linear Algebra and its Applications* 261, 1-21.
-- Oseledets, I. V. (2011). "Tensor-Train Decomposition." *SIAM Journal on Scientific Computing* 33(5), 2295-2317.
-- Oseledets, I. V. & Tyrtyshnikov, E. E. (2010). "TT-cross approximation for multidimensional arrays." *Linear Algebra
-  and its Applications* 432(1), 70-88.
-- Rudell, R. (1993). "Dynamic variable ordering for ordered binary decision diagrams." *ICCAD*, 42-47.
-- Trefethen, L. N. (2013). *Approximation Theory and Approximation Practice.* SIAM.
-- Waldvogel, J. (2006). "Fast construction of the Fejér and Clenshaw-Curtis quadrature rules." *BIT Numerical
-  Mathematics* 46(1), 195-202.
+1. Trefethen, L. N. (2013). *Approximation Theory and Approximation Practice.* SIAM.
+2. Berrut, J.-P. & Trefethen, L. N. (2004). "Barycentric Lagrange Interpolation." *SIAM Review* 46(3), 501-517.
+3. Waldvogel, J. (2006). "Fast construction of the Fejér and Clenshaw-Curtis quadrature rules." *BIT Numerical
+   Mathematics* 46(1), 195-202.
+4. Oseledets, I. V. (2011). "Tensor-Train Decomposition." *SIAM Journal on Scientific Computing* 33(5), 2295-2317.
+5. Oseledets, I. V. & Tyrtyshnikov, E. E. (2010). "TT-cross approximation for multidimensional arrays." *Linear Algebra
+   and its Applications* 432(1), 70-88.
+6. Goreinov, S. A., Tyrtyshnikov, E. E. & Zamarashkin, N. L. (1997). "A theory of pseudoskeleton approximations."
+   *Linear Algebra and its Applications* 261, 1-21.
+7. Goreinov, S. A., Oseledets, I. V., Savostyanov, D. V., Tyrtyshnikov, E. E. & Zamarashkin, N. L. (2010). "[How to Find
+   a Good Submatrix](https://doi.org/10.1142/9789812836021_0015)." In *Matrix Methods: Theory, Algorithms and
+   Applications*, World Scientific, 247-256.
+8. Rudell, R. (1993). "Dynamic variable ordering for ordered binary decision diagrams." *ICCAD*, 42-47.

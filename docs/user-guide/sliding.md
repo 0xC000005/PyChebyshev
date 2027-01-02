@@ -7,7 +7,8 @@ description: Use ChebyshevSlider when a function has many inputs that fall into 
 
 `ChebyshevSlider` splits the inputs into groups, fits a small model to each group and adds them up.
 
-It is the cheapest way to handle many inputs, but it ignores every effect between groups.
+That takes few calls: 364 for the six inputs below, where the full grid needs 1.8 million. But it ignores every effect
+between groups.
 
 ## Quick start
 
@@ -41,16 +42,16 @@ slider = ChebyshevSlider(
 
 point = [105, 100, 90, 0.2, 0.25, 0.3]
 print(f"model {slider.eval(point):.4f}, exact {book(point):.4f}")
-print(f"{slider.total_build_evals} calls")
+print(f"{slider.total_build_evals} grid calls")
 ```
 
 ```text
 model 33.6522, exact 33.6522
-363 calls
+363 grid calls
 ```
 
-The full grid would need 1,771,561 calls. The slider needs one small grid per group, 3 x 121 calls, plus one call at
-the pivot that the count leaves out.
+The full grid would need 1,771,561 calls. The slider needs one small grid per group, 3 x 121 calls. One more call at the
+pivot makes 364.
 
 ## How it works
 
@@ -61,6 +62,12 @@ $$f(x) \approx f(z) + \sum_i \bigl[ s_i(x_i) - f(z) \bigr]$$
 
 Here $z$ is the pivot, $x_i$ holds the inputs of group $i$, and $s_i$ is the small model of that group. So you pay for
 the sum of the group grids, not for their product.
+
+<figure markdown="span">
+  ![The slider knows the function along two lines through the pivot. At the point (0.75, 0.5) it adds 1, 0.75 and 0.5 to get 2.25. The exact value is 2.625. The missing 0.375 is the product of x and y.](../images/slider-gap-light.svg#only-light)
+  ![The slider knows the function along two lines through the pivot. At the point (0.75, 0.5) it adds 1, 0.75 and 0.5 to get 2.25. The exact value is 2.625. The missing 0.375 is the product of x and y.](../images/slider-gap-dark.svg#only-dark)
+  <figcaption>Figure 1. A slider on (1 + x)(1 + y) with the pivot in the middle. It knows what x does alone and what y does alone. It never sees what they do together.</figcaption>
+</figure>
 
 ## When to use it
 
@@ -124,8 +131,8 @@ so put two inputs in one group if you need their cross derivative.
 
 ## What goes wrong
 
-Errors grow when inputs in different groups move away from the pivot together. Take one call with five free inputs,
-one input per group:
+Errors grow when inputs in different groups move away from the pivot together. Take one call with five free inputs, one
+input per group:
 
 ```python
 one_call = ChebyshevSlider(
@@ -148,4 +155,8 @@ model  -2.209, exact 0.751
 The model returns negative prices. All five inputs of a call affect each other, so no split suits it. Use a [tensor
 train](tensor-train.md) instead.
 
-The method is described in Ruiz, I. & Zeron, M. (2022), *Machine Learning for Risk Calculations*, Wiley, chapter 7.
+The method is described in [1, chapter 7].
+
+## References
+
+1. Ruiz, I. & Zeron, M. (2022). *Machine Learning for Risk Calculations.* Wiley.

@@ -13,6 +13,12 @@ A full grid with 11 nodes in each of five inputs needs 161,051 calls. Each furth
 `ChebyshevTT` picks a small part of the grid, calls your function there, and fills in the rest from the pattern it
 finds.
 
+<figure markdown="span">
+  ![Numbers stored against the number of inputs. The full grid reaches trillions at 12 inputs, a tensor train of rank 5 needs about 3,000 and a slider with pairs of inputs about 700.](../images/grid-cost-light.svg#only-light)
+  ![Numbers stored against the number of inputs. The full grid reaches trillions at 12 inputs, a tensor train of rank 5 needs about 3,000 and a slider with pairs of inputs about 700.](../images/grid-cost-dark.svg#only-dark)
+  <figcaption>Figure 1. Why the full grid stops working. Each extra input multiplies it by 11, but only adds a little to a tensor train or a slider. The line for the tensor train assumes that rank 5 is enough.</figcaption>
+</figure>
+
 It works when the function is smooth and the pattern is simple enough. Test points tell you whether it is.
 
 - If you can afford the full grid, use [`ChebyshevApproximation`](../getting-started.md). It is simpler and has no
@@ -57,8 +63,8 @@ default. Call counts and ranks can differ a little on another machine.
 
 ## Choose `max_rank`
 
-The ranks say how strongly the inputs on either side of a cut affect each other. `max_rank` limits them. A higher
-limit allows a better fit and costs more calls.
+The [ranks](concepts.md#tensor-train) say how complicated the link is between the inputs on either side of a cut.
+`max_rank` limits them. A higher limit allows a better fit and costs more calls.
 
 Start with the default of 10 and compare the model with your function at points it has not seen. Raise the limit until
 the error is small enough:
@@ -68,29 +74,29 @@ low, high = np.array(domain).T
 points = np.random.default_rng(42).uniform(low, high, (50, 5))
 exact = np.array([call(p) for p in points])
 
-print("max_rank   calls    error  error_estimate()")
+print("max_rank   calls  max error  error_estimate()")
 for max_rank in [3, 8, 10, 15]:
     trial = ChebyshevTT(
         call, domain, n_nodes=[11] * 5, max_rank=max_rank, tolerance=1e-5
     ).build(seed=42)
     error = np.max(np.abs(trial.eval_batch(points) - exact))
     calls, estimate = trial.total_build_evals, trial.error_estimate()
-    print(f"{max_rank:8} {calls:7,} {error:8.4f} {estimate:10.4f}")
+    print(f"{max_rank:8} {calls:7,} {error:10.4f} {estimate:10.4f}")
 ```
 
 ```text
-max_rank   calls    error  error_estimate()
-       3     814   0.7388     0.0011
-       8   4,797   0.0101     0.0002
-      10   6,738   0.0033     0.0006
-      15  11,030   0.0002     0.0006
+max_rank   calls  max error  error_estimate()
+       3     814     0.7388     0.0011
+       8   4,797     0.0101     0.0002
+      10   6,738     0.0033     0.0006
+      15  11,030     0.0002     0.0006
 ```
 
-`error` is the largest error at 50 random points. The first three builds also give a `RuntimeWarning`, because they
-miss the tolerance.
+`max error` is the largest error at the 50 test points. The first three builds also give a `RuntimeWarning`, because
+they miss the tolerance.
 
 **`error_estimate()` does not see rank error.** With `max_rank=3` it gives 0.001 while the true error is 0.7. It only
-tells you whether there are enough nodes. Always use test points, and more than 50 before you rely on a model: see
+hints at whether there are enough nodes. Always use test points, and more than 50 before you rely on a model: see
 [Check the accuracy](error-estimation.md).
 
 If a higher `max_rank` no longer helps, add nodes.
@@ -110,7 +116,8 @@ print(tt.cross_diagnostics.stop_reason)
 tolerance
 ```
 
-`tolerance` means that the build met its target. [How it works](concepts.md#tensor-train) lists the other reasons.
+`tolerance` means that the build met its target at the grid points it checked. Between the nodes the error can be
+larger. [How it works](concepts.md#tensor-train) lists the other reasons.
 
 ## Derivatives { #derivatives }
 
@@ -149,6 +156,12 @@ deltas = tt.eval_batch(points, [1, 0, 0, 0, 0])
 
 The order of the inputs matters. Inputs that affect each other should sit next to each other, because that keeps the
 ranks small. Take a book of three calls on three stocks, with the spots listed first and the volatilities last:
+
+<figure markdown="span">
+  ![Two chains of four inputs. In the order x, y, z, w the ranks are 2, 1, 2 and the model stores 64 numbers. In the order x, z, y, w the ranks are 2, 4, 2 and it stores 160.](../images/tt-order-light.svg#only-light)
+  ![Two chains of four inputs. In the order x, y, z, w the ranks are 2, 1, 2 and the model stores 64 numbers. In the order x, z, y, w the ranks are 2, 4, 2 and it stores 160.](../images/tt-order-dark.svg#only-dark)
+  <figcaption>Figure 2. The function is (1 + xy)(1 + zw), with 8 nodes per input. The lines between two inputs show the rank. Keep partners together and little has to pass through the middle.</figcaption>
+</figure>
 
 ```python
 def book(x):
@@ -203,8 +216,8 @@ print(both.dim_order)
 
 ## Small grids (SVD)
 
-With few inputs you can call the function on the full grid and compress the result. This finds the ranks the function
-really needs, so it is a good check on the default method:
+With few inputs you can call the function on the full grid and compress the result. This finds the ranks from every grid
+value, not a sample, so it is a good check on the default method:
 
 ```python
 def waves(x):

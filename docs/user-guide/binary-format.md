@@ -9,14 +9,17 @@ The `.pcb` format lets C and other languages read a model without Python.
 
 A file holds a fixed header, a few counts, and raw little-endian `f64` arrays. The C reader in
 [`examples/binary_reader/`](https://github.com/0xC000005/PyChebyshev/tree/main/examples/binary_reader) has about
-250 lines. To choose between this format and pickle, see
+250 lines and reads `ChebyshevApproximation` files only. The C# page
+[lists the byte offsets](https://0xc000005.github.io/ChebyshevSharp/docs/binary-format.html) of the two examples below.
+To choose between this format and pickle, see
 [Save and load](serialization.md#formats).
 
 ## Which models can be saved { #which-models-can-be-saved }
 
 - `ChebyshevApproximation`: all.
 - `ChebyshevSpline`: every piece must have the same node counts, given as one number per dimension or chosen
-  automatically. Nested counts cannot be saved, even when they are equal.
+  automatically. Nested counts cannot be saved, even when they are equal. The C# version also refuses
+  automatic counts.
 - `ChebyshevSlider` and `ChebyshevTT`: pickle only.
 
 `.pcb` saves reject non-finite values.
@@ -52,10 +55,10 @@ recomputed from `(domain, n_nodes)` on load (they are pure functions of
 those primitives).
 
 `tensor_values` are the function values at the first-kind Chebyshev nodes in
-**ascending** order. Axis $i$ has these nodes, for $k = 0, \dots, n_i - 1$:
+**ascending** order. Axis $i$ has these nodes, for $j = 0, \dots, n_i - 1$:
 
 $$
-x_k = \frac{a_i + b_i}{2} - \frac{b_i - a_i}{2} \cos\left(\frac{(2k + 1)\pi}{2 n_i}\right)
+x_j = \frac{a_i + b_i}{2} - \frac{b_i - a_i}{2} \cos\left(\frac{(2j + 1)\pi}{2 n_i}\right)
 $$
 
 The usual formula, with a plus sign, runs from high to low. A reader that uses it

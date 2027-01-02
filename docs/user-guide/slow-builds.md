@@ -100,7 +100,6 @@ def call(x, strike=100, rate=0.03):
 
 domain = [[80, 120], [0.1, 0.4], [0.25, 2]]  # spot, volatility, maturity
 path = "prices_so_far.csv"
-Path(path).unlink(missing_ok=True)  # so that this example can run twice
 calls = 0
 
 def unreliable(x):
@@ -124,6 +123,7 @@ resumed = ChebyshevApproximation(
 print(calls - calls_before, "calls in the second run")
 direct = ChebyshevApproximation(call, domain, [13, 11, 11]).build()
 print(np.array_equal(resumed.tensor_values, direct.tensor_values))
+Path(path).unlink()  # this example is done with its prices
 ```
 
 ```text
