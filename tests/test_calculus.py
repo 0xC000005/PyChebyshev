@@ -1107,6 +1107,19 @@ def test_root_at_a_knot_is_found_once(gap):
     assert spline.roots() == pytest.approx([1.0], abs=1e-11)
 
 
+@pytest.mark.parametrize(
+    "function, knots, expected",
+    [
+        (lambda p: (p[0] - 100) * abs(p[0] - 100), [100], [100.0]),  # a flat crossing
+        (lambda p: max(p[0] - 100, 0.0), [90, 100], [100.0]),  # the knot at 90 lies in the zero part
+        (lambda p: float(p[0] > 100), [100], []),  # a jump away from zero is not a crossing
+    ],
+)
+def test_roots_when_the_value_at_a_knot_is_zero(function, knots, expected):
+    spline = ChebyshevSpline(function, [[80, 120]], [3], knots=[knots]).build()
+    assert spline.roots().tolist() == expected
+
+
 def _models_on(domain, function):
     """The same function as every class, with the other input on [0, 1]."""
     domain = [domain, [0, 1]]

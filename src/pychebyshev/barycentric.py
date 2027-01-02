@@ -1343,7 +1343,7 @@ class ChebyshevApproximation(_Interpolant):
                 "(this object has function=None — built via from_values, algebra, or load)"
             )
 
-        ns = [min(4, max_n)]
+        ns = [max(1, min(4, max_n))]
         while 2 * ns[-1] <= max_n:
             ns.append(2 * ns[-1])
         errors = []

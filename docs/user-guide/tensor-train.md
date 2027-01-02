@@ -198,7 +198,8 @@ print(both.dim_order)
 ```
 
 `reorder()` does not call your function. It can raise the ranks, and it rounds to the model's own `max_rank` and
-`tolerance` unless you pass others. You get a `RuntimeWarning` if `max_rank` is too small for the new order. See [Combine trades](algebra.md) for the other rules.
+`tolerance` unless you pass others. You get a `RuntimeWarning` if `max_rank` is too small for the new order. See
+[Combine trades](algebra.md) for the other rules.
 
 ## Small grids (SVD)
 

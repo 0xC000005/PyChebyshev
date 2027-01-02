@@ -158,7 +158,8 @@ Every value is remembered, so no grid point is called twice. Each pass back and 
 
 **Checks and stop reasons.** After each direction the build compares the model with your function at 32 random grid
 points. A fit that meets `tolerance` must also pass at 32 others, and on all the values sampled so far. If it does not,
-the points that show the error join the first set and the build goes on. Grids of up to 64 points are checked completely. The best fit so far is always kept.
+the points that show the error join the first set and the build goes on. Grids of up to 64 points are checked
+completely. The best fit so far is always kept.
 `cross_diagnostics.stop_reason` is one of:
 
 | Reason | Meaning |

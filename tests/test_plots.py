@@ -252,10 +252,11 @@ class TestPlot2DContour:
         assert ax is not None
 
 
-def test_plot_convergence_stays_below_a_small_max_n():
+@pytest.mark.parametrize("max_n, nodes", [(2, 2), (0, 1)])
+def test_plot_convergence_stays_below_a_small_max_n(max_n, nodes):
     pytest.importorskip("matplotlib.pyplot").switch_backend("Agg")
     calls = []
     model = ChebyshevApproximation(lambda p: calls.append(1) or p[0], [[0, 1]], [3])
-    ax = model.plot_convergence(max_n=2)
-    assert len(calls) == 2
-    assert list(ax.lines[0].get_xdata()) == [2]
+    ax = model.plot_convergence(max_n=max_n)
+    assert len(calls) == nodes
+    assert list(ax.lines[0].get_xdata()) == [nodes]

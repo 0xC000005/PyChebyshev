@@ -20,7 +20,8 @@ Build these models again. A saved model keeps its old values.
 These results change without a new build:
 
 - **Roots of a spline.** Two roots close to a knot, one on each side, were merged into one. Only a root at the knot
-  itself, which both pieces find, is merged now.
+  itself, which both pieces find, is merged now. A root at a knot could be missed if the function is flat
+  there, as with (x - 100)³.
 - **Integrals over a small part of a wide domain** lost digits. The integral of 1 over [0, 1] on a domain of [0, 1e12]
   was 0.99998.
 - **Sliders with one group** lost small values when the value at the pivot was large.
