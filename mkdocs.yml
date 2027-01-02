@@ -55,6 +55,7 @@ exclude_docs: |
 markdown_extensions:
   - admonition
   - attr_list
+  - md_in_html
   - pymdownx.arithmatex:
       generic: true
   - pymdownx.details

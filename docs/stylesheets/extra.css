@@ -2,3 +2,10 @@
 .md-typeset div.arithmatex > span {
   display: block;
 }
+.md-typeset figcaption {
+  max-width: 26rem;
+  margin-top: 0;
+  font-size: 0.7rem;
+  font-style: normal;
+  text-wrap: balance;
+}

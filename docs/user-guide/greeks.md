@@ -53,7 +53,7 @@ For one Greek at many points, use `model.eval_batch(points, [1, 0, 0])`.
 
 ## Units { #units }
 
-Each derivative is per 1.00 of its input. Convert it to the units that you report:
+A first derivative is the change in price per 1.00 of its input. Convert it to the units that you report:
 
 ```python
 print(f"Vega per volatility point {vega / 100:.4f}")
@@ -67,7 +67,8 @@ Theta per day -0.0147
 
 | Greek | The model gives | To report it |
 |---|---|---|
-| Delta, Gamma | per unit of spot | use as it is |
+| Delta | price change per unit of spot | use as it is |
+| Gamma | Delta change per unit of spot | use as it is |
 | Vega | per 1.00 of volatility | divide by 100 for one point |
 | Theta | dV/dT, when the input is time to maturity in years | change the sign, then divide by 365 for one day |
 | Rho | per 1.00 of rate | divide by 10,000 for one basis point |

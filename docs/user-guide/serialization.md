@@ -61,7 +61,7 @@ True
 
 | | Pickle | `.pcb` |
 |---|---|---|
-| Classes | All four | `ChebyshevApproximation`, and `ChebyshevSpline` [with equal node counts in every piece](binary-format.md#which-models-can-be-saved) |
+| Classes | All four | `ChebyshevApproximation`, and `ChebyshevSpline` [with one list of node counts for all pieces](binary-format.md#which-models-can-be-saved) |
 | Other releases | Warns, and may not load | Loads |
 | Other languages | No | Yes: see the [file format](binary-format.md) |
 | Label and derivative IDs | Kept | Lost |
