@@ -26,7 +26,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from pychebyshev._extrude_slice import _make_nodes_for_dim
-from pychebyshev._parallel import _finite
+from pychebyshev._parallel import _evaluate_points, _normalize_n_workers
 from pychebyshev._progress import _maybe_progress
 from pychebyshev._types import (
     AutoNodesLike,
@@ -83,10 +83,11 @@ def _has_auto(n_nodes) -> bool:
 _SPREAD = 1.32471795724474602596  # Plastic number: spreads points evenly in two dimensions, less so in more.
 
 
-def _sample_line(function, at, dim, xs):
+def _sample_line(function, vectorized, at, dim, xs):
     """Evaluate ``function`` at ``at`` with coordinate ``dim`` replaced by each of ``xs``."""
-    points = [[*at[:dim], float(x), *at[dim + 1:]] for x in xs]
-    return np.array([_finite(function(p), p) for p in points])
+    points = np.tile(at, (len(xs), 1))
+    points[:, dim] = xs
+    return _evaluate_points(function, points, vectorized)
 
 
 def _second_difference(xs, ys):
@@ -184,6 +185,13 @@ class ChebyshevSpline(_Interpolant):
     max_n : int, optional
         Upper cap on per-dimension node count passed through to each
         piece's doubling loop.  Default is 64.
+    n_workers : int, optional
+        Number of processes that call ``function``, one point at a time. -1 uses
+        every core. Cannot be combined with ``vectorized``. Default is None, no processes.
+    vectorized : bool, optional
+        If True, ``function`` takes an array of shape ``(m, num_dimensions)``, one
+        point per row, and returns ``m`` values. The build then needs few calls.
+        A piece with fixed node counts is one call. Default is False.
 
     Examples
     --------
@@ -213,14 +221,15 @@ class ChebyshevSpline(_Interpolant):
         max_n: int = 64,
         defer_build: bool = False,
         n_workers: int | None = None,
+        vectorized: bool = False,
     ):
         self.function = function
         self.domain, n_nodes = _own_grid(domain, n_nodes)
         _validate_refinement(error_threshold, max_n)
         self.error_threshold = error_threshold
         self.max_n = max_n
-        from pychebyshev._parallel import _normalize_n_workers
-        self.n_workers = _normalize_n_workers(n_workers)
+        self.vectorized = vectorized
+        self.n_workers = _normalize_n_workers(n_workers, vectorized)
 
         # Normalize n_nodes — None means "auto this dim" (mirrors
         # ChebyshevApproximation.__init__).
@@ -425,6 +434,7 @@ class ChebyshevSpline(_Interpolant):
                 error_threshold=self.error_threshold,
                 max_n=self.max_n,
                 n_workers=self.n_workers,
+                vectorized=self.vectorized,
             )
             piece.build()
             pieces.append(piece)
@@ -1677,6 +1687,7 @@ class ChebyshevSpline(_Interpolant):
         n_scan_points: int = 200,
         threshold_factor: float = 5.0,
         n_nodes_per_piece: int = 10,
+        vectorized: bool = False,
     ) -> ChebyshevSpline:
         """Build a ChebyshevSpline with knots placed at the function's kinks.
 
@@ -1705,6 +1716,8 @@ class ChebyshevSpline(_Interpolant):
             this to suppress knot placement for smooth functions (default 5.0).
         n_nodes_per_piece : int, optional
             Chebyshev node count per piece per dimension (default 10).
+        vectorized : bool, optional
+            Whether ``function`` takes an array of points, as in the constructor.
 
         Returns
         -------
@@ -1722,7 +1735,7 @@ class ChebyshevSpline(_Interpolant):
                     a + (b - a) * ((0.5 + line * _SPREAD ** -(d + 1)) % 1)
                     for d, (a, b) in enumerate(domain)
                 ]
-                along = partial(_sample_line, function, at, dim)
+                along = partial(_sample_line, function, vectorized, at, dim)
                 xs = np.linspace(lo, hi, n_scan_points)
                 bend = _second_difference(xs, along(xs))
                 limit = threshold_factor * bend.mean() if len(bend) else 0.0
@@ -1751,6 +1764,7 @@ class ChebyshevSpline(_Interpolant):
             domain,
             n_nodes=n_nodes,
             knots=knots,
+            vectorized=vectorized,
         )
         spl.build()
         return spl

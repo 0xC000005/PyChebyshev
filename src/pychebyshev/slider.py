@@ -21,7 +21,7 @@ from collections.abc import Callable, Sequence
 
 import numpy as np
 
-from pychebyshev._parallel import _finite
+from pychebyshev._parallel import _evaluate_points
 from pychebyshev._progress import _maybe_progress
 from pychebyshev._types import DomainLike, NodesLike, PointLike
 from pychebyshev.barycentric import (
@@ -65,6 +65,10 @@ class ChebyshevSlider(_Interpolant):
         Reference point z around which slides are built.
     max_derivative_order : int, optional
         Maximum derivative order to pre-compute (default 2).
+    vectorized : bool, optional
+        If True, ``function`` takes an array of shape ``(m, num_dimensions)``, one
+        point per row, and returns ``m`` values. The build then needs few calls.
+        There is one call for the pivot point and one per slide. Default is False.
 
     Examples
     --------
@@ -89,8 +93,10 @@ class ChebyshevSlider(_Interpolant):
         pivot_point: PointLike,
         *,
         max_derivative_order: int = 2,
+        vectorized: bool = False,
     ):
         self.function = function
+        self.vectorized = vectorized
         self.domain, self.n_nodes = _own_grid(domain, n_nodes)
         num_dimensions = len(self.domain)
         self.partition = partition = [list(group) for group in partition]
@@ -140,7 +146,7 @@ class ChebyshevSlider(_Interpolant):
         start = time.time()
 
         # Evaluate pivot value
-        pivot_value = _finite(self.function(list(self.pivot_point)), self.pivot_point)
+        pivot_value = float(_evaluate_points(self.function, [self.pivot_point], self.vectorized)[0])
 
         if verbose:
             total_evals = self.total_build_evals
@@ -161,11 +167,10 @@ class ChebyshevSlider(_Interpolant):
             pivot = self.pivot_point
 
             def make_slide_func(grp, pvt):
-                def slide_func(sub_point):
-                    full_point = list(pvt)
-                    for local_i, global_d in enumerate(grp):
-                        full_point[global_d] = sub_point[local_i]
-                    return _finite(self.function(full_point), full_point)
+                def slide_func(sub_points):
+                    points = np.tile(np.asarray(pvt, dtype=float), (len(sub_points), 1))
+                    points[:, grp] = sub_points
+                    return _evaluate_points(self.function, points, self.vectorized)
                 return slide_func
 
             slide = ChebyshevApproximation(
@@ -173,6 +178,7 @@ class ChebyshevSlider(_Interpolant):
                 slide_domain,
                 slide_n_nodes,
                 max_derivative_order=self.max_derivative_order,
+                vectorized=True,
             )
             slide.build()
             slides.append(slide)

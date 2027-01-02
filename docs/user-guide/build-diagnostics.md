@@ -30,6 +30,58 @@ Constraints:
 For `ChebyshevSpline`, `n_workers` propagates to every piece's underlying
 `ChebyshevApproximation` build.
 
+## Price many points per call (`vectorized=True`)
+
+By default a build calls your function once per point. A NumPy function spends most of that
+time on starting calls. With `vectorized=True`, it gets an array with one point per row and
+returns one value per row:
+
+```python
+import numpy as np
+from scipy.special import ndtr
+from pychebyshev import ChebyshevTT
+
+def black_scholes(x):                # x has shape (m, 5)
+    S, K, T, sigma, r = x.T          # one column per input
+    spread = sigma * np.sqrt(T)
+    d1 = (np.log(S / K) + (r + sigma**2 / 2) * T) / spread
+    return S * ndtr(d1) - K * np.exp(-r * T) * ndtr(d1 - spread)   # shape (m,)
+
+domain = [[80, 120], [90, 110], [0.25, 1], [0.15, 0.35], [0.01, 0.08]]
+tt = ChebyshevTT(black_scholes, domain, [11] * 5, max_rank=15, vectorized=True).build()
+```
+
+All four classes take it, and so do `ChebyshevSpline.auto_knots()` and
+`ChebyshevTT.with_auto_order()`. The points and the finished model stay the same. Build times
+for this function on one machine:
+
+| Model | Points | Calls | One point per call | `vectorized=True` |
+|---|---:|---:|---:|---:|
+| Dense, 7 nodes per input | 16,807 | 1 | 103 ms | 0.8 ms |
+| Dense, automatic sizes, `error_threshold=0.05` | 186,383 | 14 | 1136 ms | 10 ms |
+| Spline, 2 pieces, 5 nodes per input | 6,250 | 2 | 39 ms | 0.5 ms |
+| Slider, 3 + 2 inputs, 9 nodes per input | 811 | 3 | 5.3 ms | 0.3 ms |
+| Tensor train, 11 nodes per input | 11,486 | 19 | 89 ms | 16 ms |
+
+It does not help when the time goes into the pricing itself. The same formula written with
+`math` and called in a loop took 21 ms in the tensor train build either way. A NumPy
+Monte Carlo pricer with 20,000 paths per point got slower: the slider build took 67 ms with
+one point at a time, and 87 to 160 ms with 5 to 500 points at a time.
+
+- A dense grid arrives in one call. Split it inside your function if memory is short.
+- `n_workers` sends single points, so the two cannot be combined. To use several processes,
+  split the batch yourself. This also works for sliders and tensor trains, which have no `n_workers`:
+
+```python
+from concurrent.futures import ProcessPoolExecutor
+
+with ProcessPoolExecutor(4) as pool:
+    def price(x):                    # slow_price takes one point
+        return list(pool.map(slow_price, x.tolist()))
+
+    tt = ChebyshevTT(price, domain, [11] * 5, vectorized=True).build()
+```
+
 ## Progress bars (`verbose=2`)
 
 ```python
