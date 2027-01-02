@@ -108,7 +108,9 @@ irregular probe fails, grow the automatic axis with the fewest nodes first.
 The cached estimate after construction includes the larger of the tail sum
 and the maximum observed validation residual. Probes count toward total
 function calls. When a failed axis probe selects the next grid, its samples
-are reused. Finite checks can still miss features between probes. Validate
+are reused. Finite checks can still miss features between probes. If you know
+where a narrow feature is, pass it as `build(check_points=[[...], ...])`. Each
+point must then also meet the threshold, or the build grows the grid. Validate
 important results at independent points.
 
 The first check uses the DCT-II last-coefficient
