@@ -797,7 +797,9 @@ class ChebyshevApproximation(_Interpolant):
         self.tensor_values = arr.copy()
         self.function = None  # function-less interpolant
 
-    def build(self, *, verbose: bool | int = False) -> ChebyshevApproximation:
+    def build(
+        self, *, verbose: bool | int = False, check_points: ArrayLike | None = None
+    ) -> ChebyshevApproximation:
         """Build the Chebyshev approximation by evaluating the function on the grid.
 
         If ``error_threshold`` was provided to ``__init__``, runs the
@@ -810,6 +812,9 @@ class ChebyshevApproximation(_Interpolant):
         verbose : bool or int, optional
             If True or 1, print build progress. If 2, also show a tqdm
             progress bar (requires ``pychebyshev[viz]``). Default is False.
+        check_points : array_like of shape (N, num_dimensions), optional
+            Points that an automatic grid must also fit within ``error_threshold``,
+            such as a narrow peak that the built-in checks can miss.
 
         Returns
         -------
@@ -835,16 +840,22 @@ class ChebyshevApproximation(_Interpolant):
             If ``function`` is None (e.g., object was produced via
             ``from_values()``, ``load()``, algebra, ``slice``, or
             ``extrude`` — use those factories directly).
+        ValueError
+            If ``check_points`` is given but every node count is fixed, or if one of
+            the points is outside the domain.
         """
         self._check_function()
+        named = () if check_points is None else _check_points(check_points, self.domain)
         # Derived models have no recorded request; their counts are resolved.
         if any(n is None for n in getattr(self, "_original_n_nodes", self.n_nodes)):
             previous = self.__dict__.copy()
             try:
-                self._build_with_threshold(verbose=verbose)
+                self._build_with_threshold(verbose, named)
             except Exception:
                 self.__dict__ = previous
                 raise
+        elif check_points is not None:
+            raise ValueError("check_points needs automatic node counts (error_threshold)")
         else:
             self._build_fixed_grid(verbose=verbose)
         return self
@@ -855,7 +866,7 @@ class ChebyshevApproximation(_Interpolant):
             self.function, points, self.vectorized, self.n_workers, several_outputs=True
         )
 
-    def _validate_auto_grid(self, auto_dims):
+    def _validate_auto_grid(self, auto_dims, check_points=()):
         """Check the next grid, retaining only the worst growable axis's samples."""
         errors = [0.0] * self.num_dimensions
         worst, sampled, calls = -1.0, None, 0
@@ -898,14 +909,13 @@ class ChebyshevApproximation(_Interpolant):
                 worst, sampled = errors[dim], values
 
         # Nested roots can alias the same mode, and a product of modes can vanish
-        # on every single axis. Check two irregular points as well.
-        for index in (0, 1):
-            if max(errors) > self.error_threshold:
-                break
-            probe = _probe(index, self.domain)
-            expected = self._sample([probe])[0]
-            diff = residual(expected, self._evaluate(probe, [[0] * self.num_dimensions])[0])
-            calls += 1
+        # on every single axis. Check two irregular points and the caller's as well.
+        if max(errors) <= self.error_threshold:
+            probes = np.array([_probe(0, self.domain), _probe(1, self.domain), *check_points])
+            diff = residual(
+                self._sample(probes), self._evaluate_batch(probes, [0] * self.num_dimensions)
+            )
+            calls += len(probes)
             if diff > self.error_threshold:
                 errors[min(auto_dims, key=self.n_nodes.__getitem__)] = diff
                 sampled = None
@@ -916,7 +926,7 @@ class ChebyshevApproximation(_Interpolant):
         if roots[0] <= lo or roots[-1] >= hi:
             raise ValueError("Adaptive grid lacks distinct interior coordinates at double precision")
 
-    def _build_with_threshold(self, verbose: bool | int = False) -> None:
+    def _build_with_threshold(self, verbose: bool | int = False, check_points=()) -> None:
         """Iteratively double auto-dim Ns until error_estimate <= threshold.
 
         Refine the largest coefficient tail, then check off-grid residuals.
@@ -965,7 +975,7 @@ class ChebyshevApproximation(_Interpolant):
 
             if err <= self.error_threshold:
                 start = time.perf_counter()
-                per_dim, calls, sampled = self._validate_auto_grid(auto_dims)
+                per_dim, calls, sampled = self._validate_auto_grid(auto_dims, check_points)
                 total_evals += calls
                 total_build_time += time.perf_counter() - start
                 err = max(err, max(per_dim))
