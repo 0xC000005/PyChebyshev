@@ -2,7 +2,13 @@
 
 What changed in each release of PyChebyshev.
 
-## Unreleased
+## 0.23.0 - 2027-01-02
+
+Seven new features, and fixes for models that could be wrong without saying so. Three things to do when you upgrade:
+
+- Build tensor trains and models with automatic node counts again.
+- Compute Sobol indices again.
+- Check functions that use NumPy methods on a single input. See "Other changes".
 
 ### Wrong answers fixed
 
