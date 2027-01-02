@@ -250,3 +250,12 @@ class TestPlot2DContour:
         tt.build(verbose=False)
         ax = tt.plot_2d_contour(n_points=15, n_levels=10)
         assert ax is not None
+
+
+def test_plot_convergence_stays_below_a_small_max_n():
+    pytest.importorskip("matplotlib.pyplot").switch_backend("Agg")
+    calls = []
+    model = ChebyshevApproximation(lambda p: calls.append(1) or p[0], [[0, 1]], [3])
+    ax = model.plot_convergence(max_n=2)
+    assert len(calls) == 2
+    assert list(ax.lines[0].get_xdata()) == [2]

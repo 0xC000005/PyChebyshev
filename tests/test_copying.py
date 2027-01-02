@@ -8,6 +8,8 @@ import pytest
 from pychebyshev import (
     ChebyshevApproximation,
     ChebyshevSlider,
+    ChebyshevSpline,
+    ChebyshevTT,
 )
 
 
@@ -80,3 +82,27 @@ class TestClone:
         assert clone.function is None
         # Original retains its function
         assert cheb_sin_3d.function is not None
+
+
+@pytest.mark.parametrize("change", [
+    lambda m: m.extrude([]),
+    lambda m: m.slice([]),
+    lambda m: m.extrude((2, (0, 1), 3)),
+])
+def test_derived_models_do_not_share_values_with_their_parent(change):
+    def f(x):
+        return x[0] ** 2 + x[1]
+
+    grid = [[0, 1]] * 2, [5, 3]
+    for model in (
+        ChebyshevApproximation(f, *grid),
+        ChebyshevSpline(f, *grid, [[0.3], []]),
+        ChebyshevSlider(f, *grid, [[0], [1]], [0, 0]),
+        ChebyshevTT(f, *grid),
+    ):
+        model.build()
+        derived = change(model)
+        derived *= 2
+        derived += derived
+        assert model.eval([0.5, 0.5]) == pytest.approx(0.75, abs=1e-12)
+        assert derived.eval([0.5] * derived.num_dimensions) == pytest.approx(3, abs=1e-12)

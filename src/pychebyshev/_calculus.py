@@ -49,64 +49,23 @@ def _compute_fejer1_weights(n: int) -> np.ndarray:
     return weights_desc[::-1].copy()
 
 
-def _compute_sub_interval_weights(n: int, t_lo: float,
-                                   t_hi: float) -> np.ndarray:
-    """Compute quadrature weights for a sub-interval ``[t_lo, t_hi] ⊂ [-1, 1]``.
+def _quadrature_weights(nodes, domain, bounds=None):
+    """Weights that integrate the interpolant on ``nodes`` over ``bounds``, or over ``domain``.
 
-    Generalizes Fejér-1 weights by replacing full-domain moments
-    ``I_k = ∫_{-1}^{1} T_k(t) dt`` with sub-interval moments
-    ``I_k = ∫_{t_lo}^{t_hi} T_k(t) dt``, then applying the same DCT-III
-    → weights pipeline (Waldvogel 2006).
-
-    Parameters
-    ----------
-    n : int
-        Number of Chebyshev Type I nodes.
-    t_lo, t_hi : float
-        Sub-interval bounds in reference coordinates, ``-1 ≤ t_lo ≤ t_hi ≤ 1``.
-
-    Returns
-    -------
-    ndarray of shape (n,)
-        Quadrature weights in ascending node order.
-
-    References
-    ----------
-    Waldvogel (2006), "Fast Construction of the Fejér and Clenshaw–Curtis
-    Quadrature Rules", BIT Numer. Math. 46(1):195–202.
-
-    Trefethen (2013), "Approximation Theory and Approximation Practice",
-    SIAM, Chapter 19 — Chebyshev polynomial antiderivatives.
+    For a part of the domain, interpolate to the nodes of that part. Its width then comes
+    from the bounds themselves, so a narrow part of a wide domain keeps its digits.
     """
-    from scipy.fft import dct
+    from pychebyshev._extrude_slice import _make_nodes_for_dim
+    from pychebyshev.barycentric import _interpolation_rows, _root_weights
 
-    # Compute T_k(t_lo) and T_k(t_hi) for k = 0, ..., n via recurrence
-    T_lo = np.zeros(n + 1)
-    T_hi = np.zeros(n + 1)
-    T_lo[0], T_lo[1] = 1.0, t_lo
-    T_hi[0], T_hi[1] = 1.0, t_hi
-    for k in range(2, n + 1):
-        T_lo[k] = 2.0 * t_lo * T_lo[k - 1] - T_lo[k - 2]
-        T_hi[k] = 2.0 * t_hi * T_hi[k - 1] - T_hi[k - 2]
-
-    # Sub-interval moments: I_k = ∫_{t_lo}^{t_hi} T_k(t) dt
-    #   k=0: t_hi - t_lo
-    #   k=1: (t_hi² - t_lo²) / 2
-    #   k≥2: (1/2) * [(T_{k+1}(t_hi) - T_{k+1}(t_lo))/(k+1)
-    #                  - (T_{k-1}(t_hi) - T_{k-1}(t_lo))/(k-1)]
-    moments = np.zeros(n)
-    moments[0] = t_hi - t_lo
-    if n > 1:
-        moments[1] = (t_hi ** 2 - t_lo ** 2) / 2.0
-    for k in range(2, n):
-        moments[k] = 0.5 * (
-            (T_hi[k + 1] - T_lo[k + 1]) / (k + 1)
-            - (T_hi[k - 1] - T_lo[k - 1]) / (k - 1)
+    n = len(nodes)
+    lo, hi = bounds or domain
+    weights = _compute_fejer1_weights(n) * ((hi - lo) / 2.0)
+    if bounds:
+        weights = weights @ _interpolation_rows(
+            _make_nodes_for_dim(lo, hi, n), nodes, _root_weights(nodes)
         )
-
-    # DCT-III → weights (descending node order), then reverse
-    weights_desc = dct(moments, type=3) / n
-    return weights_desc[::-1].copy()
+    return weights
 
 
 def _integration_dims(dims, count):
@@ -164,7 +123,7 @@ def _normalize_bounds(dims, bounds, domain):
         if bd is None:
             result.append(None)
             continue
-        lo, hi = bd
+        lo, hi = map(float, bd)
         if not lo <= hi:
             raise ValueError(f"bounds ({lo}, {hi}) must satisfy lo <= hi for dim {d}")
         dom_lo, dom_hi = domain[d]
@@ -320,6 +279,7 @@ def _validate_calculus_args(ndim, dim, fixed, domain):
 
     slice_params = []
     for d, v in fixed.items():
+        v = float(v)
         lo, hi = domain[d]
         if not lo <= v <= hi:
             raise ValueError(

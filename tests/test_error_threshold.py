@@ -621,8 +621,8 @@ def t24(x):
         # T24 equals 1 at every root of T3 and T6, so both grids see a constant.
         (lambda x: t24(x[0]), 1),
         (lambda x: t24(x[0]) * t24(x[1]), 2),
-        # Zero on both grids and at the first irregular probe.
-        (lambda x: (x[0] + 0.357998918959666) * (t24(x[0]) - 1), 1),
+        # Zero on both grids and at the first irregular probe, 2 * (sqrt(2) - 1) - 1.
+        (lambda x: (x[0] + 3 - 2 * math.sqrt(2)) * (t24(x[0]) - 1), 1),
     ],
 )
 def test_aliased_modes_are_not_accepted(f, dim):
@@ -651,7 +651,8 @@ def test_mixed_probe_refines_smaller_grid_first():
     fit = ChebyshevApproximation(f, [[2, 6]] * 2, error_threshold=1e-8, max_n=12)
     fit.build(verbose=False)
     assert fit.eval([6, 6], [0, 0]) == pytest.approx(2, abs=1e-9)
-    probe = (4 + 2 * 0.236067977499790, 4 - 2 * 0.527864045000420)
+    # The fractional parts of sqrt(2) and sqrt(3), stretched from [0, 1] to [2, 6].
+    probe = (2 + 4 * 0.414213562373095, 2 + 4 * 0.732050807568877)
     start = next(i for i, p in enumerate(samples) if np.allclose(p, probe)) + 1
     assert len({y for _, y in samples[start : start + 36]}) == 6
 
@@ -681,7 +682,8 @@ def test_tied_probes_keep_first_grid():
 
 def test_exact_axis_threshold_still_checks_interaction():
     def f(p):
-        if abs(p[0] - 0.236) < 0.1 and abs(p[1] + 0.528) < 0.1:
+        # The first irregular probe is (2 sqrt(2) - 3, 2 sqrt(3) - 3).
+        if abs(p[0] + 0.172) < 0.1 and abs(p[1] - 0.464) < 0.1:
             return 3
         return float(abs(p[0]) > 0.9)
 
@@ -777,3 +779,46 @@ def test_failed_automatic_rebuild_keeps_the_last_fit():
         model.build()
     assert model.eval([1.5]) == pytest.approx(math.exp(1.5), abs=1e-7)
     assert (model.n_nodes, model.error_estimate()) == (nodes, estimate)
+
+
+@pytest.mark.parametrize("order", list(itertools.permutations(range(4))))
+def test_every_input_order_of_a_coupled_polynomial_is_fitted(order):
+    # Degree 4 per input, so six nodes are exact. Every grid of three nodes sees zero.
+    def f(p):
+        a, b, c, d = (p[k] for k in order)
+        return cubic(a) * cubic(b) * (a - b - c + d)
+
+    point = [0.0] * 4
+    for k, x in zip(order, (0.5, 0.5, -0.5, 0.5)):
+        point[k] = x
+    fit = ChebyshevApproximation(f, [[-1, 1]] * 4, error_threshold=1e-8, max_n=8).build()
+    assert fit.eval(point) == pytest.approx(1, abs=1e-9)  # (-1)(-1)(0.5 - 0.5 + 0.5 + 0.5)
+
+
+@pytest.mark.parametrize("dim", [1, 4])
+def test_probes_stay_inside_a_domain_of_nine_floats(dim):
+    lo, hi = 1.0, 1 + 8 * np.finfo(float).eps
+    samples = []
+
+    def constant(p):
+        samples.append(list(p))
+        return 1.0
+
+    ChebyshevApproximation(constant, [[lo, hi]] * dim, error_threshold=1e-8, max_n=3).build()
+    assert lo < np.min(samples) and np.max(samples) < hi
+
+
+def test_constant_is_not_an_error_on_a_one_node_axis():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        fit = ChebyshevApproximation(
+            lambda p: 10.0, [[0, 1]] * 2, [1, None], error_threshold=1e-6
+        ).build()
+    assert fit.n_nodes == [1, 3]
+
+
+def test_change_along_a_one_node_axis_is_still_an_error():
+    with pytest.warns(RuntimeWarning, match="max_n"):
+        ChebyshevApproximation(
+            lambda p: p[0], [[0, 1]] * 2, [1, None], error_threshold=1e-6, max_n=6
+        ).build()

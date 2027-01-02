@@ -177,6 +177,9 @@ The build starts at 3 nodes and doubles. It stops when the last coefficients are
 also matches your function at points between the nodes. These checks call your function too, and `n_evaluations`
 counts them. A narrow feature can still fall between the checks.
 
+After such a build, `error_estimate()` is not the number that a fixed grid gives. It is the sum of the very last
+coefficients, or the largest difference at these points if that is larger.
+
 **It costs far more calls than a good guess.** The hand-picked grid at the top of this page needs 1,573. Use automatic
 counts when calls are cheap, or when you have no idea where to start.
 

@@ -106,8 +106,7 @@ def test_separate_sample_can_reject_an_apparent_success():
     report = tt.cross_diagnostics
     assert report.stop_reason == "verification_failed"
     assert report.selection_count == report.verification_count == 32
-    assert report.selection_error < 1e-14
-    assert 1e-5 < report.verification_error < 1e-2
+    assert min(report.selection_error, report.verification_error) > 1e-5
     tt.build(method="svd", verbose=False)
     assert tt.cross_diagnostics is None
 
@@ -159,3 +158,28 @@ def test_rank_cap_warns_in_svd_and_from_values():
         with pytest.warns(RuntimeWarning, match="max_rank=3 without meeting tolerance 1.00e-06") as caught:
             build()
         assert [w.filename for w in caught] == [__file__]
+
+
+def test_fit_agrees_with_the_values_it_has_sampled():
+    # A product of last Lagrange polynomials: 1 at the last corner, 0 at the other 65 nodes.
+    counts = [11, 2, 3]
+    nodes = ChebyshevTT.nodes([[-1, 1]] * 3, counts)["nodes_per_dim"]
+    last = [x[-1] for x in nodes]
+
+    def corner(p):
+        return math.prod(
+            float(np.prod((a - x[:-1]) / (x[-1] - x[:-1]))) for a, x in zip(p, nodes)
+        )
+
+    for seed in [*range(150), 1851]:
+        seen = []
+
+        def sampled(p):
+            seen.append(corner(p))
+            return seen[-1]
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            tt = ChebyshevTT(sampled, [[-1, 1]] * 3, counts).build(seed=seed)
+        if max(seen) > 0.5 and not caught:
+            assert tt.eval(last) == pytest.approx(1, abs=1e-9), seed

@@ -249,7 +249,7 @@ class TestRepr:
         assert "not built" in s
         assert "2D" in s
         assert "[11, 11]" in s
-        assert "[0, 1]" in s
+        assert "[0.0, 1.0]" in s
         assert "Build:" not in s
 
     def test_str_built(self, cheb_sin_3d):

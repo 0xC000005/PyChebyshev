@@ -174,3 +174,21 @@ class TestCrossFeatures:
         )
         ax = spl.plot_1d()
         assert ax is not None
+
+
+@pytest.mark.parametrize("options", [
+    {"n_trials": 0},  # one build
+    {"max_rank": 12},  # a second build in the new order
+    {"max_rank": 3},  # a coarse build as well
+])
+def test_auto_order_counts_the_calls_of_every_build(options):
+    points = []
+
+    def f(x):
+        points.append(x)
+        return math.exp(x[0] * x[2]) + math.sin(x[1] * x[3])
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tt = ChebyshevTT.with_auto_order(f, [[-1, 1]] * 4, [6] * 4, **options)
+    assert tt.total_build_evals == len(points)

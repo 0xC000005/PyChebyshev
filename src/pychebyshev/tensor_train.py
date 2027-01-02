@@ -152,7 +152,7 @@ def _sift(tt, passes):
             cores[k], cores[k + 1] = _orth_left_core(cores[k], cores[k + 1])
         for k in range(center, left + 1, -1):
             cores[k - 1], cores[k] = _orth_right_core(cores[k - 1], cores[k])
-        cores[left:left + 2] = _tt_swap_adjacent(
+        cores[left:left + 2], _ = _tt_swap_adjacent(
             cores[left:left + 2], 0, 4 * tt.max_rank, precision
         )
         order[left], order[left + 1] = order[left + 1], order[left]
@@ -242,8 +242,9 @@ def _tt_cross(
         TT-Cross error can oscillate between L→R and R→L sweeps. The
         algorithm keeps a copy of the best cores (lowest test error) seen
         across all convergence checks, and returns those when stopping.
-        A fit that meets the tolerance must also meet it on separate points.
-        If it does not, those points join the test set and the sweeps go on.
+        A fit that meets the tolerance must also meet it on separate points,
+        and on every value sampled so far. If it does not, the points that show
+        the error join the test set and the sweeps go on.
         Stops after 3 checks without ≥10% improvement if the best error is below 0.001.
 
     Parameters
@@ -296,12 +297,15 @@ def _tt_cross(
             _cache[key] = func(point)
         return _cache[key]
 
-    def _eval_tt(cores, grid_indices):
-        """Evaluate TT at grid indices via chain of matrix multiplications."""
-        v = np.ones((1, 1))
-        for dim in range(d):
-            v = v @ cores[dim][:, grid_indices[dim], :]
-        return v[0, 0]
+    def _eval_tt(cores, points):
+        """Evaluate TT at many grid index tuples, grouping them by node."""
+        v = np.ones((len(points), 1))
+        for core, index in zip(cores, np.array(points).T, strict=True):
+            new = np.empty((len(points), core.shape[2]))
+            for i in range(core.shape[1]):
+                new[index == i] = v[index == i] @ core[:, i]
+            v = new
+        return v[:, 0]
 
     # A fixed cutoff can erase modes above a tighter residual target.
     rank_cutoff = min(1e-12, tol)
@@ -367,10 +371,10 @@ def _tt_cross(
         selection, verification = _draw_points(), _draw_points()
 
     def _check_error(candidate, points):
-        exact = [_eval_func(p) for p in points]
-        residual = [abs(_eval_tt(candidate, p) - y) for p, y in zip(points, exact, strict=True)]
+        exact = np.array([_eval_func(p) for p in points])
+        residual = _eval_tt(candidate, points) - exact
         error = math.hypot(*residual) / (math.hypot(*exact) or 1.0)
-        return error, points[int(np.argmax(residual))]
+        return error, points[int(np.argmax(np.abs(residual)))]
 
     best_error = math.inf
     best_cores = None
@@ -386,12 +390,21 @@ def _tt_cross(
             best_cores = [c.copy() for c in candidate]
         if best_error < tol:
             if last or not verification or _check_error(best_cores, verification)[0] < tol:
-                reason = "tolerance"
-                return True
-            # The comparison points missed an error. Add the ones that show it and go on.
-            selection.extend(verification)
-            verification = _draw_points()
-            best_error, _ = _check_error(best_cores, selection)
+                # The fit can still miss a value that an earlier sweep sampled.
+                error, worst = _check_error(best_cores, list(_cache))
+                if error < tol:
+                    reason = "tolerance"
+                    return True
+                best_error = error
+                if last:
+                    reason = "verification_failed"
+                    return True
+                selection.append(worst)
+            else:
+                # The comparison points missed an error. Add the ones that show it and go on.
+                selection.extend(verification)
+                verification = _draw_points()
+                best_error, _ = _check_error(best_cores, selection)
             stale_checks = 0
         elif stale_checks >= 3 and best_error < 1e-3:
             reason = "stagnation"
@@ -756,8 +769,8 @@ def _check_truncation(max_rank, tolerance):
         raise ValueError(f"tolerance must be finite and not negative, got {tolerance}")
 
 
-def _cap_warning(max_rank, tolerance):
-    return f"TT-SVD stopped at max_rank={max_rank} without meeting tolerance {tolerance:.2e}."
+def _cap_warning(max_rank, tolerance, name="TT-SVD"):
+    return f"{name} stopped at max_rank={max_rank} without meeting tolerance {tolerance:.2e}."
 
 
 # ======================================================================
@@ -1244,12 +1257,12 @@ class ChebyshevTT(_Interpolant):
             ``bounds`` are invalid (outside domain, lo > hi, or length mismatch).
         """
         from pychebyshev._calculus import (
-            _compute_fejer1_weights,
-            _compute_sub_interval_weights,
             _integrate_tt_along_dim,
             _integration_dims,
             _normalize_bounds,
+            _quadrature_weights,
         )
+        from pychebyshev._extrude_slice import _make_nodes_for_dim
 
         self._check_built()
 
@@ -1266,18 +1279,11 @@ class ChebyshevTT(_Interpolant):
         # weights. Keys are positions in the train.
         contracted = {}
         for d, bd in zip(dims, normalized_bounds, strict=True):
-            n = self.n_nodes[d]
-            a, b = self.domain[d]
-            if bd is None:
-                weights = _compute_fejer1_weights(n)
-            else:
-                # These weights integrate over [t_lo, t_hi] in reference space.
-                t_lo = 2.0 * (bd[0] - a) / (b - a) - 1.0
-                t_hi = 2.0 * (bd[1] - a) / (b - a) - 1.0
-                weights = _compute_sub_interval_weights(n, t_lo, t_hi)
+            nodes = _make_nodes_for_dim(*self.domain[d], self.n_nodes[d])
+            weights = _quadrature_weights(nodes, self.domain[d], bd)
             k = self._dim_order.index(d)
             val_core = _coeff_core_to_value_core(self._coeff_cores[k])
-            contracted[k] = _integrate_tt_along_dim(val_core, weights * ((b - a) / 2.0))
+            contracted[k] = _integrate_tt_along_dim(val_core, weights)
 
         if len(dims) == self.num_dimensions:
             # Full integration: chain-multiply all M_k matrices → scalar
@@ -1867,6 +1873,11 @@ class ChebyshevTT(_Interpolant):
         ValueError
             If ``new_order`` is not a permutation of
             ``range(self.num_dimensions)``.
+
+        Warns
+        -----
+        RuntimeWarning
+            If ``max_rank`` is too small for ``tolerance``.
         """
         from pychebyshev._algebra import _tt_swap_adjacent
 
@@ -1895,21 +1906,27 @@ class ChebyshevTT(_Interpolant):
 
         # For each target position k, find where the desired orig dim lives
         # right now and bubble it leftward into place.
+        capped = False
         for k in range(d):
             target_orig = new_order[k]
             j = current_order.index(target_orig)
             for i in range(j - 1):
                 cores[i], cores[i + 1] = _orth_left_core(cores[i], cores[i + 1])
             while j > k:
-                cores = _tt_swap_adjacent(
+                cores, dropped = _tt_swap_adjacent(
                     cores, j - 1, max_rank=eff_max_rank, tolerance=eff_tol
                 )
+                capped |= dropped
                 current_order[j - 1], current_order[j] = (
                     current_order[j], current_order[j - 1]
                 )
                 j -= 1
 
         assert current_order == new_order
+        if capped:
+            warnings.warn(
+                _cap_warning(eff_max_rank, eff_tol, "reorder()"), RuntimeWarning, stacklevel=2
+            )
 
         obj = self.__class__.__new__(self.__class__)
         obj.function = None
@@ -2155,17 +2172,22 @@ class ChebyshevTT(_Interpolant):
         -----
         The search does not call ``function``. There are two full builds at most. When
         the given order misses ``tolerance``, there is also one with at most four nodes
-        per dimension and a higher rank limit.
+        per dimension and a higher rank limit. ``total_build_evals`` counts the calls
+        of all these builds.
         """
         domain, n_nodes = _own_grid(domain, n_nodes)
+        calls = 0
 
         def build(order, counts=n_nodes, rank=max_rank):
+            nonlocal calls
             tt = cls(
                 function, domain, counts,
                 max_rank=rank, tolerance=tolerance, max_sweeps=max_sweeps,
             )
             tt._dim_order = list(order)
-            return tt, tt._build(verbose=False, seed=seed)
+            warning = tt._build(verbose=False, seed=seed)
+            calls += tt._total_build_evals
+            return tt, warning
 
         def quality(result):
             tt, warning = result
@@ -2184,6 +2206,7 @@ class ChebyshevTT(_Interpolant):
             if order != given:
                 best = min(best, build(order), key=quality)
         tt, warning = best
+        tt._total_build_evals = calls
         if warning:
             warnings.warn(warning, RuntimeWarning, stacklevel=2)
         return tt

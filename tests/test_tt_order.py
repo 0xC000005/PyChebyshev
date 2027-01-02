@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import math
 import pickle
+import warnings
 
 import numpy as np
 import pytest
@@ -121,7 +122,7 @@ class TestTtSwapAdjacent:
         tt.build()
         cores = [c.copy() for c in tt._coeff_cores]
 
-        swapped = _tt_swap_adjacent(
+        swapped, _ = _tt_swap_adjacent(
             cores, i=0, max_rank=10, tolerance=1e-10
         )
 
@@ -147,7 +148,7 @@ class TestTtSwapAdjacent:
         tt.build()
         cores = [c.copy() for c in tt._coeff_cores]
 
-        swapped = _tt_swap_adjacent(cores, i=1, max_rank=10, tolerance=1e-10)
+        swapped, _ = _tt_swap_adjacent(cores, i=1, max_rank=10, tolerance=1e-10)
 
         from pychebyshev.tensor_train import _coeff_core_to_value_core
 
@@ -935,3 +936,18 @@ def test_reorder_to_the_same_order_keeps_the_larger_rank_limit():
     product = ChebyshevTT(lambda x: x[0] * x[1], [[-1, 1]] * 2, [3, 3], max_rank=1).build(method="svd")
     total = one.reorder([0, 1], max_rank=2) + product
     assert total.eval([1, 1]) == pytest.approx(2)
+
+
+def test_reorder_warns_when_the_rank_limit_drops_too_much():
+    # Splitting both pairs needs rank 2 * 2 in the middle.
+    def pairs(x):
+        return (1 + 0.7 * x[0] * x[1]) * (1 + 0.5 * x[2] * x[3])
+
+    tt = ChebyshevTT(pairs, [[-1, 1]] * 4, [4] * 4, max_rank=2).build()
+    with pytest.warns(RuntimeWarning, match="max_rank=2 without meeting tolerance 1.00e-06") as caught:
+        tt.reorder([0, 2, 1, 3])
+    assert [w.filename for w in caught] == [__file__]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert tt.reorder([1, 0, 2, 3]).eval([1] * 4) == pytest.approx(2.55)  # 1.7 * 1.5
+        assert tt.reorder([0, 2, 1, 3], max_rank=4).eval([1] * 4) == pytest.approx(2.55)

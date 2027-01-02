@@ -58,7 +58,7 @@ def _piece_counts(n_nodes, index):
 
 def _own_knots(domain, knots):
     """Copy the knots after checking them, and return the intervals they make."""
-    knots = [list(k) for k in knots]
+    knots = [[float(x) for x in k] for k in knots]
     _validate_length("knots", knots, len(domain))
     intervals = []
     for d, ((lo, hi), inner) in enumerate(zip(domain, knots, strict=True)):
@@ -869,7 +869,7 @@ class ChebyshevSpline(_Interpolant):
         >>> info['num_pieces']
         2
         >>> info['pieces'][0]['sub_domain']
-        [(-1, 0.0)]
+        [(-1.0, 0.0)]
         """
         grid = ChebyshevSpline(None, domain, n_nodes, knots)
         pieces_info = []
@@ -1057,13 +1057,7 @@ class ChebyshevSpline(_Interpolant):
             # Keep nested form consistent: new dim has a single sub-interval.
             n_nodes.insert(dim_idx, [n] if self._n_nodes_nested else n)
 
-        # Extrude each piece
-        pieces = []
-        for piece in self._pieces:
-            p = piece
-            for dim_idx, bounds, n in sorted_params:
-                p = p.extrude((dim_idx, bounds, n))
-            pieces.append(p)
+        pieces = [piece.extrude(sorted_params) for piece in self._pieces]
 
         obj = object.__new__(ChebyshevSpline)
         obj.function = None
@@ -1351,26 +1345,22 @@ class ChebyshevSpline(_Interpolant):
         else:
             sliced = self
 
-        # Find roots in each piece
-        all_roots = []
-        for piece in sliced._pieces:
-            piece_roots = _roots_1d(piece.tensor_values, piece.domain[0])
-            all_roots.append(piece_roots)
-        for knot, *sides in zip(sliced.knots[0], sliced._pieces, sliced._pieces[1:], strict=False):
-            left, right = (piece._evaluate([knot], [[0]])[0] for piece in sides)
-            if left < 0 < right or right < 0 < left:
-                all_roots.append([knot])
-
-        combined = np.concatenate(all_roots)
-        combined = np.sort(combined)
-
-        # Deduplicate near knot boundaries
-        if len(combined) > 1:
-            domain_scale = self.domain[dim][1] - self.domain[dim][0]
-            mask = np.concatenate([[True], np.diff(combined) > 1e-10 * domain_scale])
-            combined = combined[mask]
-
-        return combined
+        pieces = sliced._pieces
+        found = np.concatenate([_roots_1d(p.tensor_values, p.domain[0]) for p in pieces])
+        for knot, *sides in zip(sliced.knots[0], pieces, pieces[1:], strict=False):
+            signs = []
+            for piece in sides:
+                value = piece._evaluate([knot], [[0]])[0]
+                coeffs = ChebyshevApproximation._chebyshev_coefficients_1d(piece.tensor_values)
+                noise = 1e-13 * np.abs(coeffs).sum()
+                signs.append(0 if abs(value) <= noise else np.sign(value))
+            if signs[0] * signs[1] > 0:
+                continue  # No root at the knot, so roots close to it are separate crossings.
+            reach = [1e-10 * (p.domain[0][1] - p.domain[0][0]) for p in sides]
+            near = (found >= knot - reach[0]) & (found <= knot + reach[1])
+            if near.any() or signs[0] * signs[1] < 0:
+                found = np.append(found[~near], knot)
+        return np.sort(found)
 
     def minimize(self, dim=None, fixed=None):
         """Find the minimum value of the spline along a dimension.
@@ -1466,13 +1456,16 @@ class ChebyshevSpline(_Interpolant):
 
     def _check_spline_compatible(self, other):
         """Validate that two splines can be combined arithmetically."""
-        from pychebyshev._algebra import _check_compatible
+        from pychebyshev._algebra import _check_compatible, _same_domain
         _check_compatible(self, other)
         if self.knots != other.knots:
             raise ValueError(f"Knot mismatch: {self.knots} vs {other.knots}")
         counts = [[list(p.n_nodes) for p in s._pieces] for s in (self, other)]
         if counts[0] != counts[1]:
             raise ValueError(f"Node count mismatch: {counts[0]} vs {counts[1]}")
+        # Rounding on the whole domain can be a large part of a short piece.
+        if not all(map(_same_domain, self._intervals, other._intervals)):
+            raise ValueError(f"Domain mismatch: {self.domain} vs {other.domain}")
 
     # ------------------------------------------------------------------
     # Arithmetic operators

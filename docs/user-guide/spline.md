@@ -136,7 +136,7 @@ print(f"above {spline.eval([100.001, 0.5], [1, 0]):.4f}")
 ```
 
 ```text
-Derivative w.r.t. dimension 0 is not defined at knot x[0]=100
+Derivative w.r.t. dimension 0 is not defined at knot x[0]=100.0
 below 0.0000
 above 0.9753
 ```

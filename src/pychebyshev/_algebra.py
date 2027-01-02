@@ -206,9 +206,11 @@ def _tt_swap_adjacent(cores, i, max_rank, tolerance=1e-12):
 
     Returns
     -------
-    list[np.ndarray]
+    cores : list[np.ndarray]
         New cores list with axes ``i`` and ``i+1`` swapped. Cores ``< i``
         and ``> i+1`` are unchanged copies.
+    capped : bool
+        Whether ``max_rank`` dropped singular values above the tolerance.
     """
     if i < 0 or i >= len(cores) - 1:
         raise ValueError(
@@ -230,14 +232,9 @@ def _tt_swap_adjacent(cores, i, max_rank, tolerance=1e-12):
     # Reshape and SVD-truncate
     mat = Mt.reshape(r_l * n_b, n_a * r_r)
     U, S, Vh = np.linalg.svd(mat, full_matrices=False)
-    s_max = S[0] if len(S) > 0 else 0.0
-    keep = min(max_rank, len(S))
-    if s_max > 0 and tolerance > 0:
-        cutoff = s_max * tolerance
-        keep_by_tol = int(np.sum(S > cutoff))
-        keep = max(1, min(keep, keep_by_tol))
-    else:
-        keep = max(1, keep)
+    keep = min(max_rank, max(1, int(np.sum(S > tolerance * S[0]))))
+    # Singular values below 1e-14 are rounding noise.
+    capped = bool(np.sum(S > max(tolerance, 1e-14) * S[0]) > max_rank)
     U = U[:, :keep]
     S = S[:keep]
     Vh = Vh[:keep, :]
@@ -250,4 +247,4 @@ def _tt_swap_adjacent(cores, i, max_rank, tolerance=1e-12):
 
     new_cores[i] = A_new
     new_cores[i + 1] = B_new
-    return new_cores
+    return new_cores, capped

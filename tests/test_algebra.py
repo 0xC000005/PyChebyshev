@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import operator
 import tempfile
 
 import numpy as np
@@ -1013,3 +1014,25 @@ class TestTTScalarMul:
         tt.build(verbose=False)
         tt *= 2.0
         assert tt.eval([0.3]) == pytest.approx(0.6, abs=1e-10)
+
+
+def test_splines_with_different_short_pieces_cannot_be_added():
+    # The ends differ by half of the first piece, and by less than rounding on [0, 1].
+    knot = 2e-15
+
+    def spline(lo, slope):
+        return ChebyshevSpline(
+            lambda p: slope * (p[0] - lo) / (knot - lo) if p[0] < knot else slope,
+            [[lo, 1]], [3], knots=[[knot]],
+        ).build()
+
+    a, b = spline(0, 0.0), spline(1e-15, 1.0)
+    for left, right in ((a, b), (b, a)):
+        for combine in (operator.add, operator.sub, operator.iadd, operator.isub):
+            with pytest.raises(ValueError, match="mismatch"):
+                combine(left, right)
+    # One rounding step at the end of a wide piece is still accepted.
+    c = ChebyshevSpline(lambda p: 1.0, [[0, 1]], [3], knots=[[0.5]]).build()
+    d = ChebyshevSpline(lambda p: 1.0, [[0, 1 + 2e-16]], [3], knots=[[0.5]]).build()
+    assert d.domain != c.domain
+    assert (c + d).eval([0.7]) == pytest.approx(2, abs=1e-15)

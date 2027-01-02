@@ -1087,3 +1087,43 @@ def test_integral_outside_a_narrow_domain_is_rejected(bounds):
     model = ChebyshevApproximation(lambda x: 1.0, [[0, 1e-15]], [4]).build()
     with pytest.raises(ValueError, match="outside domain"):
         model.integrate(bounds=[bounds])
+
+
+@pytest.mark.parametrize("knots", [[0.0], [-1e-11, 0.0, 1e-11]])
+def test_roots_on_both_sides_of_a_knot_are_kept(knots):
+    # A V with its tip at the knot and crossings 5e-12 away on either side.
+    spline = ChebyshevSpline(
+        lambda p: min(abs(p[0]) - 5e-12, 5e-12 if len(knots) > 1 else 1), [[-1, 1]], [4], knots=[knots]
+    ).build()
+    assert spline.roots() == pytest.approx([-5e-12, 5e-12], abs=1e-15)
+
+
+@pytest.mark.parametrize("gap", [0.0, 1e-12, -1e-12])
+def test_root_at_a_knot_is_found_once(gap):
+    # The pieces miss each other by about the error of a good fit.
+    spline = ChebyshevSpline(
+        lambda p: math.sin(p[0] - 1) + (gap if p[0] < 1 else -gap), [[0, 3]], [14], knots=[[1.0]]
+    ).build()
+    assert spline.roots() == pytest.approx([1.0], abs=1e-11)
+
+
+def _models_on(domain, function):
+    """The same function as every class, with the other input on [0, 1]."""
+    domain = [domain, [0, 1]]
+    return [
+        ChebyshevApproximation(function, domain, [6, 2]).build(),
+        ChebyshevSpline(function, domain, [6, 2], knots=[[], [0.5]]).build(),
+        ChebyshevSlider(function, domain, [6, 2], [[0], [1]], [domain[0][0], 0.5]).build(),
+        ChebyshevTT(function, domain, [6, 2]).build(),
+    ]
+
+
+def test_integral_over_a_narrow_window_keeps_its_digits():
+    for model in _models_on([0, 1e12], lambda p: 1.0):
+        assert model.integrate(bounds=[(0, 1), None]) == pytest.approx(1, rel=1e-14)
+        partial = model.integrate(dims=[0], bounds=[(5e11, 5e11 + 1)])
+        assert partial.eval([0.3]) == pytest.approx(1, rel=1e-14)
+    # The function reaches 1e12, so its rounding error is about 1e-4. The integral is 5e11 + 1/2.
+    for model in _models_on([0, 1e12], lambda p: p[0]):
+        window = model.integrate(bounds=[(5e11, 5e11 + 1), None])
+        assert window == pytest.approx(5e11 + 0.5, abs=5e-3)
