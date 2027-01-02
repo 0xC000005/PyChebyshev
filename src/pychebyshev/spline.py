@@ -131,6 +131,11 @@ def _sum_pieces(pieces):
     )
 
 
+def _check_one_output(piece):
+    if piece._output_shape:
+        raise ValueError("ChebyshevSpline holds one output, so each value must be a number")
+
+
 class ChebyshevSpline(_Interpolant):
     """Piecewise Chebyshev interpolation with user-specified knots.
 
@@ -437,6 +442,7 @@ class ChebyshevSpline(_Interpolant):
                 vectorized=self.vectorized,
             )
             piece.build()
+            _check_one_output(piece)
             pieces.append(piece)
 
             if verbose:
@@ -959,6 +965,7 @@ class ChebyshevSpline(_Interpolant):
             piece = ChebyshevApproximation.from_values(
                 piece_values, sub_domain, max_derivative_order=max_derivative_order
             )
+            _check_one_output(piece)
             for d, (i, n) in enumerate(zip(index, piece.n_nodes, strict=True)):
                 n_nodes[d][i] = n_nodes[d][i] or n
                 if n != n_nodes[d][i]:

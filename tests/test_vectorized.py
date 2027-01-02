@@ -123,14 +123,29 @@ def test_auto_knots():
 
 
 @pytest.mark.parametrize("wrong", [
-    lambda x: x,                   # all the inputs
-    lambda x: x[:, :1],            # a column
     lambda x: 1.0,                 # one number
     lambda x: np.sin(x[0]),        # written for one point
+    lambda x: x[:, :, None],       # too many axes
 ])
 def test_wrong_result_shape(wrong):
-    with pytest.raises(ValueError, match=r"one value per row, shape \(60,\)"):
+    with pytest.raises(ValueError, match="one result per row, 60 for points"):
         ChebyshevApproximation(wrong, DOMAIN, [3, 4, 5], vectorized=True).build()
+
+
+def test_several_outputs():
+    def two(x):
+        return np.stack([cubic(x), x[:, 2]], axis=1)
+
+    f = Recorder(two)
+    model = ChebyshevApproximation(f, DOMAIN, [3, 4, 5], vectorized=True).build()
+    assert f.sizes == [60]
+    assert model.eval(POINT) == pytest.approx([CUBIC, -2.2], rel=1e-12)
+    automatic = ChebyshevApproximation(two, DOMAIN, error_threshold=1e-8, vectorized=True).build()
+    assert automatic.eval(POINT) == pytest.approx([CUBIC, -2.2], rel=1e-9)
+    with pytest.raises(ValueError, match=r"non-finite value \(nan\) at \[0\.5, "):
+        ChebyshevApproximation(
+            lambda x: np.where(x == 0.5, np.nan, x), DOMAIN, [3, 4, 5], vectorized=True
+        ).build()
 
 
 def test_non_finite_value_names_its_point():
