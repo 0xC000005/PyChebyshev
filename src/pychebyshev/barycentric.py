@@ -243,16 +243,16 @@ def _own_grid(domain, n_nodes):
     return domain, n_nodes
 
 
-def _own_values(values, domain):
+def _own_values(values, domain, max_output_axes=0):
     """Copy the values on a grid and its domain. Return them with the node counts."""
     values = np.array(values, dtype=float, order="C")
     domain, _ = _own_grid(domain, None)
-    if values.ndim != len(domain):
+    if not 0 <= values.ndim - len(domain) <= max_output_axes:
         raise ValueError(f"values has shape {values.shape}, expected {len(domain)} axes")
     _validate_counts(values.shape)
     if not np.isfinite(values).all():
         raise ValueError("values contains NaN or Inf")
-    return values, domain, list(values.shape)
+    return values, domain, list(values.shape[: len(domain)])
 
 
 def _validate_length(name, values, num_dimensions):
@@ -319,6 +319,8 @@ class _Interpolant:
     vectorized: bool = False
     """Whether ``function`` takes an array of points instead of one point."""
 
+    _output_shape: tuple[int, ...] = ()  # A dense model of m outputs has (m,).
+
     _derivative_orders: tuple[tuple[int, ...], ...] = ()  # The index is the derivative id.
 
     @property
@@ -361,7 +363,7 @@ class _Interpolant:
         derivative_order: Sequence[int] | None = None,
         *,
         derivative_id: int | None = None,
-    ) -> float:
+    ) -> float | np.ndarray:
         """Evaluate the value or a derivative at one point.
 
         Parameters
@@ -376,8 +378,9 @@ class _Interpolant:
 
         Returns
         -------
-        float
-            Value or derivative at the point.
+        float or ndarray of shape (m,)
+            Value or derivative at the point. An array if the model is a
+            ``ChebyshevApproximation`` of a function that returns m numbers.
 
         Raises
         ------
@@ -415,8 +418,8 @@ class _Interpolant:
 
         Returns
         -------
-        ndarray of shape (N,)
-            Value or derivative at each point.
+        ndarray of shape (N,) or (N, m)
+            Value or derivative at each point, with m as in ``eval()``.
 
         Raises
         ------
@@ -434,7 +437,7 @@ class _Interpolant:
 
     def eval_multi(
         self, point: PointLike, derivative_orders: Sequence[Sequence[int]]
-    ) -> list[float]:
+    ) -> list[float] | list[np.ndarray]:
         """Evaluate several derivatives at one point, sharing the work they have in common.
 
         Parameters
@@ -446,8 +449,8 @@ class _Interpolant:
 
         Returns
         -------
-        list of float
-            One result per derivative order.
+        list of float or of ndarray
+            One result per derivative order, each as in ``eval()``.
 
         Raises
         ------
@@ -527,7 +530,9 @@ class ChebyshevApproximation(_Interpolant):
     ----------
     function : callable
         Function to approximate. Signature: ``f(point) -> float``
-        where ``point`` is a list of floats.
+        where ``point`` is a list of floats. It may also return a flat array of m
+        numbers, such as one price per strike. It is still called once per node, and
+        evaluation then returns m numbers.
     domain : list of (float, float)
         Bounds [(lo, hi), ...] for each dimension.
     n_nodes : list of (int or None), optional
@@ -542,7 +547,7 @@ class ChebyshevApproximation(_Interpolant):
         dimension with an unresolved (None) entry in ``n_nodes`` is
         refined via the build-time doubling loop until the sup-norm
         error estimate falls below this threshold (or ``max_n`` is
-        reached). Default is None.
+        reached). With several outputs, the worst one counts. Default is None.
     max_n : int, optional
         Upper cap on per-dimension node count when the doubling loop
         refines auto dims. Default is 64.
@@ -560,9 +565,9 @@ class ChebyshevApproximation(_Interpolant):
         every core. Cannot be combined with ``vectorized``. Default is None, no processes.
     vectorized : bool, optional
         If True, ``function`` takes an array of shape ``(m, num_dimensions)``, one
-        point per row, and returns ``m`` values. The build then needs few calls.
-        A fixed grid is one call, so split it inside ``function`` if memory is
-        short. Default is False.
+        point per row, and returns ``m`` values, or an array of shape ``(m, outputs)``.
+        The build then needs few calls. A fixed grid is one call, so split it inside
+        ``function`` if memory is short. Default is False.
 
     Examples
     --------
@@ -774,7 +779,8 @@ class ChebyshevApproximation(_Interpolant):
         values : array_like
             Tensor of shape ``tuple(self.n_nodes)`` containing the function
             values at the points returned by ``get_evaluation_points()``,
-            laid out in C-order (matching ``nodes()`` output).
+            laid out in C-order (matching ``nodes()`` output). For a function
+            with m outputs, add a last axis of length m.
 
         Raises
         ------
@@ -791,7 +797,8 @@ class ChebyshevApproximation(_Interpolant):
             )
         arr = np.asarray(values, dtype=np.float64)
         expected_shape = tuple(self.n_nodes)
-        if arr.shape != expected_shape:
+        # As in from_values(), one more axis holds several outputs.
+        if arr.ndim > self.num_dimensions + 1 or arr.shape[: self.num_dimensions] != expected_shape:
             raise ValueError(
                 f"values shape {arr.shape} does not match expected {expected_shape}"
             )
@@ -853,6 +860,12 @@ class ChebyshevApproximation(_Interpolant):
             self._build_fixed_grid(verbose=verbose)
         return self
 
+    def _sample(self, points):
+        """Evaluate the function at every row of ``points``. It may return several outputs."""
+        return _evaluate_points(
+            self.function, points, self.vectorized, self.n_workers, several_outputs=True
+        )
+
     def _validate_auto_grid(self, auto_dims):
         """Check the next grid, retaining only the worst growable axis's samples."""
         errors = [0.0] * self.num_dimensions
@@ -885,9 +898,7 @@ class ChebyshevApproximation(_Interpolant):
                 self._check_interior_roots(dim, axes[dim])
             shape = tuple(map(len, axes))
             points = _grid_points(axes)
-            values = _evaluate_points(
-                self.function, points, self.vectorized, self.n_workers
-            ).reshape(shape)
+            values = self._sample(points).reshape(*shape, *self._output_shape)
             calls += len(points)
             # The probe grid differs from the fitted grid along ``dim`` only.
             fit = _resample(
@@ -903,7 +914,7 @@ class ChebyshevApproximation(_Interpolant):
             if max(errors) > self.error_threshold:
                 break
             probe = _probe(index, self.domain)
-            expected = _evaluate_points(self.function, [probe], self.vectorized)[0]
+            expected = self._sample([probe])[0]
             diff = residual(expected, self._evaluate(probe, [[0] * self.num_dimensions])[0])
             calls += 1
             if diff > self.error_threshold:
@@ -1017,9 +1028,8 @@ class ChebyshevApproximation(_Interpolant):
         if sampled is not None:
             tensor_values = sampled
         else:
-            tensor_values = _evaluate_points(
-                self.function, _grid_points(self.node_arrays), self.vectorized, self.n_workers
-            ).reshape(self.n_nodes)
+            values = self._sample(_grid_points(self.node_arrays))
+            tensor_values = values.reshape(*self.n_nodes, *values.shape[1:])
 
         weights, diff_matrices = _axis_operators(self.node_arrays)
 
@@ -1034,20 +1044,6 @@ class ChebyshevApproximation(_Interpolant):
             total_weights = sum(len(w) for w in self.weights)
             print(f"  Built in {self.build_time:.3f}s "
                   f"({total_weights} weights, {total_weights * 8} bytes)")
-
-    @staticmethod
-    def _matmul_last_axis(current: np.ndarray, rhs: np.ndarray) -> np.ndarray:
-        """Contract last axis of N-D array with a vector or matrix.
-
-        For 3-D+ arrays, reshapes to 2-D first to expose BLAS GEMV/GEMM.
-        """
-        if current.ndim > 2:
-            lead_shape = current.shape[:-1]
-            flat = current.reshape(-1, current.shape[-1]) @ rhs
-            if rhs.ndim == 1:
-                return flat.reshape(lead_shape)
-            return flat.reshape(lead_shape + (rhs.shape[-1],))
-        return current @ rhs
 
     def _apply_derivative_passes(
         self, tensor: np.ndarray, derivative_order: Sequence[int]
@@ -1068,20 +1064,20 @@ class ChebyshevApproximation(_Interpolant):
         """Evaluate at points that have already been checked."""
         # Derivatives do not depend on the points, so differentiate the tensor once.
         tensor = self._apply_derivative_passes(self.tensor_values, derivative_order)
-        last = tensor.reshape(-1, tensor.shape[-1]).T
+        first = tensor.reshape(self.n_nodes[0], -1)
         # Keep each intermediate array below about 32 MB.
-        chunk = max(1, 2**22 // max(last.shape[1], *tensor.shape))
-        results = np.empty(len(points))
+        chunk = max(1, 2**22 // max(first.shape[1], *self.n_nodes))
+        results = np.empty((len(points), *self._output_shape))
         for start in range(0, len(points), chunk):
             block = points[start : start + chunk]
             rows = [
                 _interpolation_rows(block[:, d], self.node_arrays[d], self.weights[d])
                 for d in range(self.num_dimensions)
             ]
-            current = rows[-1] @ last
-            for row in reversed(rows[:-1]):
-                current = current.reshape(len(block), -1, row.shape[1]) @ row[:, :, np.newaxis]
-            results[start : start + chunk] = current.reshape(len(block))
+            current = rows[0] @ first
+            for row in rows[1:]:
+                current = row[:, np.newaxis] @ current.reshape(*row.shape, -1)
+            results[start : start + chunk] = current.reshape(len(block), *self._output_shape)
         return results
 
     def _evaluate(self, point, derivative_orders):
@@ -1091,23 +1087,65 @@ class ChebyshevApproximation(_Interpolant):
             for d in range(self.num_dimensions)
         ]
 
-        _matmul = self._matmul_last_axis
         results = []
         for deriv_order in derivative_orders:
+            # Contract the first axis each time, with the rest flattened for BLAS.
+            # An output axis comes last, so it is what remains.
             current = self.tensor_values
-            for d in range(self.num_dimensions - 1, -1, -1):
-                deriv = deriv_order[d]
-                if deriv > 0:
-                    D_T = self.diff_matrices[d].T
-                    for _ in range(deriv):
-                        current = _matmul(current, D_T)
-                exact_idx, w_norm = dim_info[d]
-                if exact_idx is not None:
-                    current = current[..., exact_idx]
-                else:
-                    current = _matmul(current, w_norm)
-            results.append(float(current))
+            for d, (exact_idx, w_norm) in enumerate(dim_info):
+                current = current.reshape(self.n_nodes[d], -1)
+                if exact_idx is not None and deriv_order[d] == 0:
+                    current = current[exact_idx]
+                    continue
+                # Differentiating the row of weights is cheaper than the whole tensor.
+                row = np.eye(1, self.n_nodes[d], exact_idx)[0] if w_norm is None else w_norm
+                for _ in range(deriv_order[d]):
+                    row = row @ self.diff_matrices[d]
+                current = row @ current
+            # At a node, current can still be a view of the stored values.
+            results.append(current.copy() if self._output_shape else float(current[0]))
         return results
+
+    @property
+    def _output_shape(self) -> tuple[int, ...]:
+        """``(m,)`` if the function returns m numbers, and ``()`` if it returns one."""
+        return self.tensor_values.shape[self.num_dimensions :]
+
+    def _check_one_output(self) -> None:
+        self._check_built()
+        if self._output_shape:
+            raise ValueError("this needs a model with one output; take one with output(j)")
+
+    def output(self, j: int) -> ChebyshevApproximation:
+        """Return a model of output *j* alone, for a function that returns several numbers.
+
+        The result is an ordinary model with one output. Use it where only one makes
+        sense: ``roots()``, ``minimize()``, ``maximize()``, ``sobol_indices()``, the
+        2-D plots and the binary file format.
+
+        Parameters
+        ----------
+        j : int
+            Position of the output in the array that the function returns.
+
+        Returns
+        -------
+        ChebyshevApproximation
+            A built model with ``function=None``.
+
+        Raises
+        ------
+        RuntimeError
+            If the model has not been built.
+        ValueError
+            If the function returns a plain number.
+        IndexError
+            If there is no output *j*.
+        """
+        self._check_built()
+        if not self._output_shape:
+            raise ValueError("the model has a single output already")
+        return self._from_grid(self, self.tensor_values[..., j].copy())
 
     @property
     def built(self) -> bool:
@@ -1213,7 +1251,8 @@ class ChebyshevApproximation(_Interpolant):
         Returns
         -------
         float
-            Estimated maximum interpolation error (sup-norm).
+            Estimated maximum interpolation error (sup-norm). With several outputs,
+            one number that covers them all; use ``output(j)`` for a single one.
 
         Raises
         ------
@@ -1245,7 +1284,7 @@ class ChebyshevApproximation(_Interpolant):
         """
         from pychebyshev._sensitivity import _piecewise_sobol
 
-        self._check_built()
+        self._check_one_output()
 
         return _piecewise_sobol([self], (1,) * self.num_dimensions)
 
@@ -1389,11 +1428,13 @@ class ChebyshevApproximation(_Interpolant):
 
     def plot_2d_surface(self, ax=None, n_points=50, fixed=None):
         """Plot a 3-D surface for the 2-D slice. Requires matplotlib."""
+        self._check_one_output()
         from pychebyshev._viz import _plot_2d_surface_impl
         return _plot_2d_surface_impl(self, ax=ax, n_points=n_points, fixed=fixed)
 
     def plot_2d_contour(self, ax=None, n_points=50, n_levels=20, fixed=None):
         """Plot a filled-contour 2-D slice. Requires matplotlib."""
+        self._check_one_output()
         from pychebyshev._viz import _plot_2d_contour_impl
         return _plot_2d_contour_impl(
             self, ax=ax, n_points=n_points, n_levels=n_levels, fixed=fixed
@@ -1652,7 +1693,8 @@ class ChebyshevApproximation(_Interpolant):
             dimension.  The shape gives the node counts.  Entry ``values[i0, i1, ...]``
             corresponds to the function evaluated at
             ``(nodes[0][i0], nodes[1][i1], ...)``, where ``nodes`` are the
-            arrays returned by ``nodes()``.
+            arrays returned by ``nodes()``. For a function with m outputs, add
+            a last axis of length m.
         domain : list of (float, float)
             Lower and upper bounds for each dimension.
         max_derivative_order : int, optional
@@ -1666,8 +1708,8 @@ class ChebyshevApproximation(_Interpolant):
         Raises
         ------
         ValueError
-            If *values* does not have one axis per dimension, or contains
-            NaN or Inf.
+            If *values* has fewer axes than *domain* has dimensions, or more than
+            one extra, or contains NaN or Inf.
 
         Examples
         --------
@@ -1678,7 +1720,7 @@ class ChebyshevApproximation(_Interpolant):
         >>> abs(cheb.eval([1.0]) - math.sin(1.0)) < 1e-10
         True
         """
-        values, domain, n_nodes = _own_values(values, domain)
+        values, domain, n_nodes = _own_values(values, domain, max_output_axes=1)
 
         # --- build the object without calling __init__ ---
         from pychebyshev._extrude_slice import _make_nodes_for_dim
@@ -1918,8 +1960,8 @@ class ChebyshevApproximation(_Interpolant):
 
         Returns
         -------
-        float or ChebyshevApproximation
-            A number without *dims*; otherwise a lower-dimensional interpolant.
+        float, ndarray or ChebyshevApproximation
+            A number without *dims*, or one per output; otherwise a lower-dimensional interpolant.
 
         Raises
         ------
@@ -1972,7 +2014,7 @@ class ChebyshevApproximation(_Interpolant):
             del n_nodes[d]
 
         if not domain:
-            return float(tensor)
+            return tensor if self._output_shape else float(tensor)
 
         obj = object.__new__(ChebyshevApproximation)
         obj.function = None
@@ -2027,7 +2069,7 @@ class ChebyshevApproximation(_Interpolant):
         Trefethen (2013), "Approximation Theory and Approximation Practice",
         SIAM, Chapter 18.
         """
-        self._check_built()
+        self._check_one_output()
 
         from pychebyshev._calculus import _roots_1d, _validate_calculus_args
 
@@ -2074,7 +2116,7 @@ class ChebyshevApproximation(_Interpolant):
         Trefethen (2013), "Approximation Theory and Approximation Practice",
         SIAM, Chapter 18.
         """
-        self._check_built()
+        self._check_one_output()
 
         from pychebyshev._calculus import _optimize_1d, _validate_calculus_args
 
@@ -2123,7 +2165,7 @@ class ChebyshevApproximation(_Interpolant):
         Trefethen (2013), "Approximation Theory and Approximation Practice",
         SIAM, Chapter 18.
         """
-        self._check_built()
+        self._check_one_output()
 
         from pychebyshev._calculus import _optimize_1d, _validate_calculus_args
 
@@ -2268,6 +2310,8 @@ class ChebyshevApproximation(_Interpolant):
                 f"  Build:       {self.build_time:.3f}s, "
                 f"{self.n_evaluations:,} evaluations"
             )
+            if self._output_shape:
+                lines.append(f"  Outputs:     {self._output_shape[0]}")
             lines.append(f"  Error est:   {self.error_estimate():.2e}")
 
         lines.append(

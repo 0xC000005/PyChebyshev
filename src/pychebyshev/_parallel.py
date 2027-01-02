@@ -9,7 +9,19 @@ import numpy as np
 
 
 def _finite(value, point):
-    """Return what the function gave at ``point`` as a float. NaN and infinity are errors."""
+    """Return what the function gave at ``point``: a float, or a flat array of floats.
+
+    NaN and infinity are errors.
+    """
+    if not isinstance(value, float) and np.ndim(value) > 0:  # np.ndim is slow on a float.
+        value = np.array(value, dtype=np.float64)  # A copy, as the function may reuse its array.
+        if value.ndim > 1:
+            raise ValueError(
+                f"the function must return a number or a flat array, got shape {value.shape}"
+            )
+        for bad in value[~np.isfinite(value)]:
+            _finite(bad, point)
+        return value
     value = float(value)
     if not math.isfinite(value):
         raise ValueError(
@@ -49,33 +61,39 @@ def _normalize_n_workers(n_workers, vectorized):
     return n_workers
 
 
-def _evaluate_points(function, points, vectorized=False, n_workers=None):
+def _evaluate_points(function, points, vectorized=False, n_workers=None, several_outputs=False):
     """Evaluate ``function`` at every row of ``points``, a list or an (m, d) array.
 
     All builds call the function here. A vectorized function gets every row in one call.
     Otherwise it gets one list of floats per call, in ``n_workers`` processes if there
-    are several. Returns m finite values.
+    are several. Returns m finite values. Only dense builds allow ``several_outputs``,
+    which then have shape (m, outputs).
     """
     points = np.asarray(points, dtype=np.float64)
     if vectorized:
         # Copies, because the function may change its input or reuse its output array.
         values = np.array(function(points.copy()), dtype=np.float64)
-        if values.shape != (len(points),):
+        if values.ndim not in (1, 2) or len(values) != len(points):
             raise ValueError(
-                f"a vectorized function must return one value per row, shape ({len(points)},) "
+                f"a vectorized function must return one result per row, {len(points)} "
                 f"for points of shape {points.shape}, got shape {values.shape}"
             )
-        bad = np.flatnonzero(~np.isfinite(values))
+        bad = np.argwhere(~np.isfinite(values))
         if bad.size:
-            _finite(values[bad[0]], points[bad[0]])
-        return values
-    if n_workers is None or n_workers == 1:
+            _finite(values[tuple(bad[0])], points[bad[0, 0]])
+    elif n_workers is None or n_workers == 1:
         rows = (p.tolist() for p in points)
-        return np.array([_finite(function(p), p) for p in rows], dtype=np.float64)
-    points = points.tolist()
-    # Slow points are often neighbours. Small chunks spread them over the workers.
-    chunksize = max(1, len(points) // (32 * n_workers))
-    with ProcessPoolExecutor(max_workers=n_workers) as pool:
-        results = pool.map(function, points, chunksize=chunksize)
-        values = [_finite(y, p) for y, p in zip(results, points, strict=True)]
-    return np.array(values, dtype=np.float64)
+        values = np.array([_finite(function(p), p) for p in rows])
+    else:
+        points = points.tolist()
+        # Slow points are often neighbours. Small chunks spread them over the workers.
+        chunksize = max(1, len(points) // (32 * n_workers))
+        with ProcessPoolExecutor(max_workers=n_workers) as pool:
+            results = pool.map(function, points, chunksize=chunksize)
+            values = np.array([_finite(y, p) for y, p in zip(results, points, strict=True)])
+    if values.ndim > 1 and not several_outputs:
+        raise ValueError(
+            f"the function must return one number per point here, got an array of "
+            f"length {values.shape[1]}. Only ChebyshevApproximation takes several outputs"
+        )
+    return values

@@ -54,6 +54,10 @@ def _check_compatible(a, b) -> None:
             f"Node count mismatch: {a.n_nodes} vs {b.n_nodes}"
         )
 
+    # NumPy would broadcast different output counts without an error.
+    if a._output_shape != b._output_shape:
+        raise ValueError("The models have different numbers of outputs")
+
     if not _same_domain(a.domain, b.domain):
         raise ValueError(
             f"Domain mismatch: {a.domain} vs {b.domain}"

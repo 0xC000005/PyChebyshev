@@ -125,6 +125,50 @@ print(model.eval_batch(scenarios, [1, 0, 0]).round(4))
 [0.43   0.5968 0.7344]
 ```
 
+## A function with several outputs { #several-outputs }
+
+One pricing run often gives many numbers, such as one price per strike. Return them as a flat array or
+list. The function is still called once per node, and there is one model to keep:
+
+```python
+import numpy as np
+from scipy.special import ndtr
+from pychebyshev import ChebyshevApproximation
+
+strikes = np.linspace(80, 120, 5)
+
+def smile(x):
+    spot, vol, maturity = x
+    sd = vol * np.sqrt(maturity)
+    d = (np.log(spot / strikes) + (0.03 + vol**2 / 2) * maturity) / sd
+    return spot * ndtr(d) - strikes * np.exp(-0.03 * maturity) * ndtr(d - sd)
+
+model = ChebyshevApproximation(smile, [[80, 120], [0.1, 0.4], [0.25, 2]], [13, 11, 11]).build()
+print(model.n_evaluations)
+print(model.eval([100, 0.2, 1]).round(2))             # five prices
+print(model.eval([100, 0.2, 1], [1, 0, 0]).round(3))  # five deltas
+
+at_the_money = model.output(2)  # an ordinary model of one strike
+print(round(at_the_money.eval([100, 0.2, 1]), 2))
+```
+
+```text
+1573
+[23.22 15.43  9.41  5.29  2.77]
+[0.914 0.781 0.599 0.41  0.254]
+9.41
+```
+
+- `eval_batch()` returns one row per point. Derivatives, `slice()`, `extrude()`, `integrate()`, arithmetic and
+  pickling work on all outputs together.
+- `roots()`, `minimize()`, `maximize()`, `sobol_indices()`, the 2-D plots and the binary format need one output.
+  Call `output(j)` first.
+- All outputs share one grid. With `error_threshold`, it grows until the worst output meets the threshold, so
+  bring outputs of very different size to a similar scale first.
+- With `vectorized=True`, return an array of shape `(m, outputs)`.
+- For an ordinary model, return a plain number. An array of length 1 counts as several outputs.
+- Only `ChebyshevApproximation` takes several outputs. The other classes raise an error.
+
 ## Passing data to your function { #passing-data-to-your-function }
 
 The model passes only the point to your function. If the function needs anything else, fix it first with
