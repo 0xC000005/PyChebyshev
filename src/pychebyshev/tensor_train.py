@@ -2,8 +2,7 @@
 
 Implements TT-Cross approximation for building Chebyshev interpolants
 of high-dimensional functions from O(d * n * r^2) function evaluations
-instead of O(n^d). Evaluation uses vectorized TT inner products via
-numpy einsum.
+instead of O(n^d).
 
 References
 ----------
@@ -24,9 +23,11 @@ import pickle
 import time
 import warnings
 from collections.abc import Callable, Sequence
+from functools import lru_cache
 from typing import NamedTuple
 
 import numpy as np
+from numpy.polynomial.chebyshev import chebder
 from numpy.typing import ArrayLike
 from scipy.fft import dct, idct
 
@@ -46,6 +47,12 @@ from pychebyshev.barycentric import (
 # ======================================================================
 # Module-level helpers
 # ======================================================================
+
+@lru_cache
+def _derivative_coefficients(n, order):
+    """Matrix whose column j holds the Chebyshev coefficients of a derivative of T_j, j < n."""
+    return chebder(np.eye(n), order)
+
 
 def _maxvol(A: np.ndarray, tol: float = 1.05, max_iters: int = 100) -> np.ndarray:
     """Find rows of a tall matrix with approximately maximal volume.
@@ -1671,14 +1678,16 @@ class ChebyshevTT(_Interpolant):
         return obj
 
     def _basis(self, k, x, order):
-        """Chebyshev polynomials of core ``k`` at ``x``, or their derivative on [-1, 1]."""
+        """Chebyshev polynomials of core ``k`` at each ``x``, or their derivative on [-1, 1]."""
         d = self._dim_order[k]
         a, b = self.domain[d]
-        # Column j holds the coefficients of T_j, or of its derivative.
-        basis = np.eye(self.n_nodes[d])
-        if order:
-            basis = np.polynomial.chebyshev.chebder(basis, order)
-        return np.polynomial.chebyshev.chebval(2.0 * (x - a) / (b - a) - 1.0, basis)
+        # T_j(cos t) = cos(j t). An endpoint can round to just outside [-1, 1].
+        angle = np.arccos(np.clip(2.0 * (x - a) / (b - a) - 1.0, -1.0, 1.0))
+        polynomials = np.cos(angle[:, np.newaxis] * np.arange(self.n_nodes[d]))
+        if not order:
+            return polynomials
+        derivative = _derivative_coefficients(self.n_nodes[d], order)
+        return polynomials[:, : len(derivative)] @ derivative
 
     def _chain_rule(self, values, order):
         """Scale derivatives on [-1, 1] to the domain, with the order in storage order.
@@ -1692,39 +1701,63 @@ class ChebyshevTT(_Interpolant):
                 values = values * (2.0 / (b - a))
         return values
 
-    def _eval_storage_frame(self, point, order):
-        """Evaluate at one point, with the point and the order in storage order.
+    def _sweep(self, points, orders):
+        """Evaluate at points that have already been checked, one column per order.
 
-        Every core is contracted with the polynomials of its coordinate, which
-        leaves a chain of small matrices.
+        An order differentiates some cores. Those before the first and after the last
+        of them give the same product for every order, so it is computed once.
         """
-        result = np.ones((1, 1))
-        for k, core in enumerate(self._coeff_cores):
-            # v[i,l] = sum_j q[j] * core[i,j,l]  →  shape (r_{k-1}, r_k)
-            v = np.einsum("j,ijk->ik", self._basis(k, point[k], order[k]), core)
-            result = result @ v
-        return self._chain_rule(float(result[0, 0]), order)
+        cores, last, N = self._coeff_cores, self.num_dimensions - 1, len(points)
+        orders = [[order[d] for d in self._dim_order] for order in orders]
+        spans = []
+        for order in orders:
+            # A value differentiates nothing, so it can end at the last core.
+            active = np.flatnonzero(order) if any(order) else [last]
+            spans.append((active[0], active[-1]))
+        bases = {
+            (k, n): self._basis(k, points[:, d], n)
+            for k, d in enumerate(self._dim_order)
+            for n in {0, *(order[k] for order in orders)}
+        }
 
-    def _evaluate_batch(self, points, order):
-        """Evaluate at points that have already been checked, as in ``_eval_storage_frame``."""
-        points = points[:, self._dim_order]
-        order = [order[d] for d in self._dim_order]
-        result = np.ones((len(points), 1, 1))
-        for k, core in enumerate(self._coeff_cores):
-            Q = self._basis(k, points[:, k], order[k]).T  # (N, n_k)
-            # Batched contraction: V[n,i,k] = sum_j Q[n,j] * core[i,j,k]
-            V = np.einsum("nj,ijk->nik", Q, core)
-            # Batched chain multiply: result[n,i,k] = sum_j result[n,i,j] * V[n,j,k]
-            result = np.einsum("nij,njk->nik", result, V)
-        return self._chain_rule(result[:, 0, 0], order)
+        def times_core(left, k):
+            # Leaves the polynomial axis of core k open: (N, n_k, rank).
+            core = cores[k]
+            return (left @ core.reshape(len(core), -1)).reshape(N, *core.shape[1:])
+
+        # right[k] is the product of all cores after core k, one row per point.
+        right = {last: np.ones((N, 1))}
+        for k in range(last, min((stop for _, stop in spans), default=last), -1):
+            core = cores[k]
+            open_core = (right[k] @ core.reshape(-1, core.shape[2]).T).reshape(N, *core.shape[:2])
+            right[k - 1] = np.einsum("nij,nj->ni", open_core, bases[k, 0])
+
+        results = np.empty((N, len(orders)))
+        left = np.ones((N, 1))
+        for k in range(max((first for first, _ in spans), default=-1) + 1):
+            open_core = times_core(left, k)
+            for column, (order, (first, stop)) in enumerate(zip(orders, spans, strict=True)):
+                if first == k:
+                    row = np.einsum("nj,njk->nk", bases[k, order[k]], open_core)
+                    for i in range(k + 1, stop + 1):
+                        row = np.einsum("nj,njk->nk", bases[i, order[i]], times_core(row, i))
+                    values = np.einsum("nk,nk->n", row, right[stop])
+                    results[:, column] = self._chain_rule(values, order)
+            left = np.einsum("nj,njk->nk", bases[k, 0], open_core)
+        return results
+
+    def _evaluate_batch(self, points, orders):
+        """Evaluate at points that have already been checked, one column per order."""
+        # A few thousand points at a time keep the intermediate arrays small.
+        results = np.empty((len(points), len(orders)))
+        for start in range(0, len(points), 2048):
+            block = slice(start, start + 2048)
+            results[block] = self._sweep(points[block], orders)
+        return results
 
     def _evaluate(self, point, orders):
         """Evaluate several derivatives at a point that has already been checked."""
-        point = [point[d] for d in self._dim_order]
-        return [
-            self._eval_storage_frame(point, [order[d] for d in self._dim_order])
-            for order in orders
-        ]
+        return self._sweep(np.array([point]), orders)[0].tolist()
 
     # ------------------------------------------------------------------
     # Error estimation

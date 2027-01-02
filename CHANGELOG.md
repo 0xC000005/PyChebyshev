@@ -39,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or derivatives at any points. Use it to solve equations for an unknown function.
 - `eval_grid(axes)` on all four classes evaluates every combination of one list of coordinates per
   input, such as a spot and volatility ladder. It is fast on `ChebyshevApproximation`.
+- `eval_batch(points, [order, ...])` returns one column per derivative order, on all four classes.
+  `ChebyshevTT` now shares the work between orders, in `eval_multi()` too: the value and all first
+  derivatives take about three times as long as the value alone.
 
 ### Changed
 

@@ -302,7 +302,8 @@ class _Interpolant:
     """What all four model classes share.
 
     A class supplies ``_evaluate(point, orders)``, one result per order, and
-    ``_evaluate_batch(points, order)``. Both get arguments that were checked here.
+    ``_evaluate_batch(points, orders)``, one column per order. Both get arguments
+    that were checked here.
     """
 
     built: bool = False
@@ -396,25 +397,27 @@ class _Interpolant:
     def eval_batch(
         self,
         points: ArrayLike,
-        derivative_order: Sequence[int] | None = None,
+        derivative_order: Sequence[int] | Sequence[Sequence[int]] | None = None,
         *,
         derivative_id: int | None = None,
     ) -> np.ndarray:
-        """Evaluate the value or one derivative at many points.
+        """Evaluate the value, one derivative or several at many points.
 
         Parameters
         ----------
         points : array_like of shape (N, num_dimensions)
             Query points. A model with one input also accepts a flat array.
-        derivative_order : list of int, optional
-            As in ``eval()``.
+        derivative_order : list of int or list of list of int, optional
+            As in ``eval()``, or a list of such orders, as in ``eval_multi()``.
+            One call for several orders shares the work they have in common.
         derivative_id : int, optional
             As in ``eval()``.
 
         Returns
         -------
-        ndarray of shape (N,) or (N, m)
-            Value or derivative at each point, with m as in ``eval()``.
+        ndarray of shape (N,), or (N, k) for a list of k orders
+            Value or derivative at each point, with one column per order. For a
+            function that returns m numbers, m is an extra last axis.
 
         Raises
         ------
@@ -427,8 +430,15 @@ class _Interpolant:
             If ``derivative_id`` is not registered.
         """
         self._check_built()
-        order = self._order(derivative_order, derivative_id)
-        return self._evaluate_batch(_validate_points(points, self.domain), order)
+        if derivative_order is not None:
+            derivative_order = list(derivative_order)  # an iterator can be read only once
+        several = derivative_order is not None and any(map(np.iterable, derivative_order))
+        if several and derivative_id is None:
+            orders = [_check_orders(order, self) for order in derivative_order]
+        else:
+            orders = [self._order(derivative_order, derivative_id)]
+        results = self._evaluate_batch(_validate_points(points, self.domain), orders)
+        return results if several else results[:, 0]
 
     def eval_grid(
         self,
@@ -478,7 +488,7 @@ class _Interpolant:
         return self._evaluate_grid(axes, order)
 
     def _evaluate_grid(self, axes, order):
-        return self._evaluate_batch(_grid_points(axes), order).reshape([len(xs) for xs in axes])
+        return self._evaluate_batch(_grid_points(axes), [order]).reshape([len(xs) for xs in axes])
 
     def eval_multi(
         self, point: PointLike, derivative_orders: Sequence[Sequence[int]]
@@ -977,7 +987,7 @@ class ChebyshevApproximation(_Interpolant):
         if max(errors) <= self.error_threshold:
             probes = np.array([_probe(0, self.domain), _probe(1, self.domain), *check_points])
             diff = residual(
-                self._sample(probes), self._evaluate_batch(probes, [0] * self.num_dimensions)
+                self._sample(probes), self._evaluate_batch(probes, [[0] * self.num_dimensions])[:, 0]
             )
             calls += len(probes)
             if diff > self.error_threshold:
@@ -1108,21 +1118,6 @@ class ChebyshevApproximation(_Interpolant):
             print(f"  Built in {self.build_time:.3f}s "
                   f"({total_weights} weights, {total_weights * 8} bytes)")
 
-    def _apply_derivative_passes(
-        self, tensor: np.ndarray, derivative_order: Sequence[int]
-    ) -> np.ndarray:
-        """Differentiate the value tensor along each axis the requested number of times."""
-        result = tensor
-        for d in range(self.num_dimensions - 1, -1, -1):
-            deriv = derivative_order[d]
-            if deriv > 0:
-                D_T = self.diff_matrices[d].T
-                for _ in range(deriv):
-                    arr = np.moveaxis(result, d, -1)
-                    arr = arr @ D_T
-                    result = np.moveaxis(arr, -1, d)
-        return result
-
     def _rows(self, dim, xs, order):
         """One row per entry of ``xs``. Times values on the nodes of ``dim``, it evaluates there."""
         rows = _interpolation_rows(xs, self.node_arrays[dim], self.weights[dim])
@@ -1183,24 +1178,33 @@ class ChebyshevApproximation(_Interpolant):
             khatri_rao, [self._rows(d, xs, order[d]).T for d, xs in enumerate(points.T)]
         ).T
 
-    def _evaluate_batch(self, points, derivative_order):
-        """Evaluate at points that have already been checked."""
-        # Derivatives do not depend on the points, so differentiate the tensor once.
-        tensor = self._apply_derivative_passes(self.tensor_values, derivative_order)
-        first = tensor.reshape(self.n_nodes[0], -1)
+    def _evaluate_batch(self, points, orders):
+        """Evaluate at points that have already been checked, one column per order."""
+        first = self.tensor_values.reshape(self.n_nodes[0], -1)
         # Keep each intermediate array below about 32 MB.
         chunk = max(1, 2**22 // max(first.shape[1], *self.n_nodes))
-        results = np.empty((len(points), *self._output_shape))
+        results = np.empty((len(points), len(orders), *self._output_shape))
         for start in range(0, len(points), chunk):
-            block = points[start : start + chunk]
+            block = slice(start, start + chunk)
             rows = [
-                _interpolation_rows(block[:, d], self.node_arrays[d], self.weights[d])
+                _interpolation_rows(points[block, d], self.node_arrays[d], self.weights[d])
                 for d in range(self.num_dimensions)
             ]
-            current = rows[0] @ first
-            for row in rows[1:]:
-                current = row[:, np.newaxis] @ current.reshape(*row.shape, -1)
-            results[start : start + chunk] = current.reshape(len(block), *self._output_shape)
+
+            # Contract one axis at a time, once for all orders that agree so far.
+            partial = {(): first}
+            for d, row in enumerate(rows):
+                before, partial = partial, {}
+                for prefix in {tuple(order[: d + 1]) for order in orders}:
+                    weights, current = row, before[prefix[:-1]]
+                    for _ in range(prefix[-1]):
+                        weights = weights @ self.diff_matrices[d]
+                    if d > 0:
+                        weights = weights[:, np.newaxis]
+                        current = current.reshape(*row.shape, -1)
+                    partial[prefix] = weights @ current
+            for column, order in enumerate(orders):
+                results[block, column] = partial[tuple(order)].reshape(-1, *self._output_shape)
         return results
 
     def _evaluate_grid(self, axes, order):
