@@ -21,11 +21,13 @@ import pickle
 import time
 import warnings
 from collections.abc import Callable, Sequence
+from functools import reduce
 
 import numpy as np
 from numpy.polynomial.chebyshev import chebpts1, chebval, chebvander
 from numpy.typing import ArrayLike
 from scipy.fft import dct
+from scipy.linalg import khatri_rao
 
 from pychebyshev._parallel import _evaluate_points, _normalize_n_workers
 from pychebyshev._types import (
@@ -549,6 +551,9 @@ class ChebyshevApproximation(_Interpolant):
         ``n_nodes`` must be nested as ``List[List[int | None]]`` with
         ``len(n_nodes[d]) == len(special_points[d]) + 1``.  Default is
         ``None``.
+    defer_build : bool, optional
+        If True, make the grid only, for values that come later through
+        ``set_original_function_values()``. ``function`` must be None. Default is False.
     n_workers : int, optional
         Number of processes that call ``function``, one point at a time. -1 uses
         every core. Cannot be combined with ``vectorized``. Default is None, no processes.
@@ -1063,6 +1068,65 @@ class ChebyshevApproximation(_Interpolant):
                     arr = arr @ D_T
                     result = np.moveaxis(arr, -1, d)
         return result
+
+    def _rows(self, dim, xs, order):
+        """One row per entry of ``xs``. Times values on the nodes of ``dim``, it evaluates there."""
+        rows = _interpolation_rows(xs, self.node_arrays[dim], self.weights[dim])
+        for _ in range(order):
+            rows = rows @ self.diff_matrices[dim]
+        return rows
+
+    def basis(
+        self, points: ArrayLike, derivative_order: Sequence[int] | None = None
+    ) -> np.ndarray:
+        """Return the matrix that turns values on the grid into values at *points*.
+
+        For ``B = model.basis(points)``, ``B @ model.tensor_values.ravel()`` is
+        ``model.eval_batch(points)``. With m outputs, use ``reshape(-1, m)`` in place of
+        ``ravel()``. The matrix does not depend on the values, so it can be
+        used to solve for them, as in a Bellman, Euler or pricing equation. A model made with
+        ``defer_build=True`` is enough: it has a grid and no function. Once the values are
+        known, pass them to ``set_original_function_values()``.
+
+        Parameters
+        ----------
+        points : array_like of shape (N, num_dimensions)
+            Points inside the domain. A model with one input also accepts a flat array.
+        derivative_order : list of int, optional
+            As in ``eval()``.
+
+        Returns
+        -------
+        ndarray of shape (N, prod(n_nodes))
+            One row per point and one column per row of ``get_evaluation_points()``. All of
+            it is stored, so this is for small grids.
+
+        Raises
+        ------
+        RuntimeError
+            If the model has no grid yet.
+        ValueError
+            As in ``eval_batch()``.
+
+        Examples
+        --------
+        Solve v(x) = x + 0.5 v(x / 2). The answer is v(x) = 4x / 3.
+
+        >>> model = ChebyshevApproximation(None, [[0, 1]], [3], defer_build=True)
+        >>> x = model.get_evaluation_points()
+        >>> v = np.linalg.solve(np.eye(3) - 0.5 * model.basis(x / 2), x[:, 0])
+        >>> model.set_original_function_values(v)
+        >>> round(model.eval([0.6]), 10)
+        0.8
+        """
+        if self.weights is None:
+            raise RuntimeError("Call build() first, or make the model with defer_build=True")
+        order = self._order(derivative_order, None)
+        points = _validate_points(points, self.domain)
+        # The last input changes fastest, as in the grid.
+        return reduce(
+            khatri_rao, [self._rows(d, xs, order[d]).T for d, xs in enumerate(points.T)]
+        ).T
 
     def _evaluate_batch(self, points, derivative_order):
         """Evaluate at points that have already been checked."""
