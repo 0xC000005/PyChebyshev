@@ -1087,7 +1087,7 @@ class ChebyshevTT(_Interpolant):
             if warning is None and errors.max(initial=0) > allowed:
                 worst = int(errors.argmax())
                 warning = (
-                    f"The model meets tolerance {self.tolerance:.2e} at its nodes but is off by "
+                    f"The model meets tolerance {self.tolerance:.2e} on average over its nodes but is off by "
                     f"{errors[worst]:.2e} at check point {check_points[worst].tolist()}. "
                     "Use more nodes or a smaller tolerance."
                 )
