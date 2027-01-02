@@ -86,6 +86,47 @@ The node counts come from the shape of the values. With knots, `n_nodes` can als
 one count per sub-interval, such as `[[15, 9]]` here. Pieces that share an interval need the
 same count on it.
 
+## Fit existing results at scattered points
+
+If you already have a file of results and cannot choose the points, use `from_samples()`.
+It fits a polynomial by least squares and returns an ordinary `ChebyshevApproximation`.
+The file here stands for 500 stored option prices, rounded to the cent:
+
+```python
+import numpy as np
+from scipy.stats import norm
+from pychebyshev import ChebyshevApproximation
+
+rng = np.random.default_rng(0)
+spot, vol = rng.uniform(80, 120, 500), rng.uniform(0.1, 0.4, 500)
+d1 = (np.log(spot / 100) + 0.03 + vol**2 / 2) / vol
+price = spot * norm.cdf(d1) - 100 * np.exp(-0.03) * norm.cdf(d1 - vol)
+np.savetxt("results.csv", np.column_stack([spot, vol, price]), fmt=["%.4f", "%.4f", "%.2f"])
+
+data = np.loadtxt("results.csv")
+points, values = data[:, :2], data[:, 2]
+domain = [[80, 120], [0.1, 0.4]]
+
+# Keep the last 100 rows to measure the error.
+model = ChebyshevApproximation.from_samples(points[:400], values[:400], domain, degree=6)
+errors = model.eval_batch(points[400:]) - values[400:]
+print(np.sqrt(np.mean(errors**2)))       # 0.0076
+print(model.eval([100, 0.2], [1, 0]))    # 0.5995, the exact delta is 0.5987
+```
+
+- **Number of samples.** In `d` dimensions, degree `p` has `math.comb(p + d, d)` terms: 28 here.
+  Use at least three times as many samples. With fewer samples than terms you get an error.
+- **Check with rows you left out.** The error on the rows used for the fit is too low. In one test
+  with 88 samples and 84 terms it was 0.01, while the true error was 1.6.
+- **Correlated inputs.** The model is only good near the samples. With three inputs that have a
+  correlation of 0.99, 400 samples and degree 4, the error was 0.05 near the samples and 71 over the
+  whole domain. The left-out rows did not show this, because they lie near the other samples.
+  `integrate()`, `sobol_indices()`, `minimize()` and `maximize()` use the whole domain, so do not
+  trust them in this case. `from_samples()` warns when the condition number of the fit is above 500,
+  but weaker correlation also makes the model worse without a warning.
+- **If you can choose the points, use `nodes()` and `from_values()`.** In this example a grid of 25
+  points is about as accurate as the 400 samples.
+
 ## Indexing Convention
 
 The tensor entries must satisfy:
@@ -210,6 +251,18 @@ Objects created via `from_values()` support **all** PyChebyshev operations:
 |-------------------------|-------------------|------------------------------------|
 | `values`                | array             | Function values, one axis per dimension. The shape gives the node counts |
 | `domain`                | list of (float, float) | Bounds per dimension          |
+| `max_derivative_order`  | int (default 2)   | Maximum derivative order           |
+
+**Returns** `ChebyshevApproximation` with `function=None`.
+
+### `ChebyshevApproximation.from_samples()`
+
+| Parameter               | Type              | Description                        |
+|-------------------------|-------------------|------------------------------------|
+| `points`                | array             | One row per sample, one column per dimension |
+| `values`                | array             | One result per row                 |
+| `domain`                | list of (float, float) | Bounds per dimension. All samples must be inside |
+| `degree`                | int               | Highest total degree               |
 | `max_derivative_order`  | int (default 2)   | Maximum derivative order           |
 
 **Returns** `ChebyshevApproximation` with `function=None`.

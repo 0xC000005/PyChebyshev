@@ -23,7 +23,7 @@ import warnings
 from collections.abc import Callable, Sequence
 
 import numpy as np
-from numpy.polynomial.chebyshev import chebpts1
+from numpy.polynomial.chebyshev import chebpts1, chebval, chebvander
 from numpy.typing import ArrayLike
 from scipy.fft import dct
 
@@ -1690,6 +1690,109 @@ class ChebyshevApproximation(_Interpolant):
         obj.n_workers = None
 
         return obj
+
+    @classmethod
+    def from_samples(
+        cls,
+        points: ArrayLike,
+        values: ArrayLike,
+        domain: DomainLike,
+        degree: int,
+        *,
+        max_derivative_order: int = 2,
+    ) -> ChebyshevApproximation:
+        """Fit a model to existing results at scattered points.
+
+        This is a least-squares fit of a polynomial of total degree *degree*.
+        It does not pass through the samples, so it smooths noise. Use
+        ``from_values()`` if you can choose the points.
+
+        The model is only reliable where there are samples. Correlated inputs
+        leave parts of the domain empty. There the model can be very wrong,
+        and so can ``integrate()``, ``sobol_indices()`` and the extrema, which
+        use the whole domain. Fit without some of the samples and compare the
+        model with them to measure the error near the data. That check cannot
+        see the empty parts, and ``error_estimate()`` does not measure the
+        error of the fit.
+
+        Parameters
+        ----------
+        points : array_like
+            One row per sample and one column per dimension.
+        values : array_like
+            One result per row of *points*.
+        domain : list of (float, float)
+            Lower and upper bounds for each dimension. All samples must be inside.
+        degree : int
+            Highest total degree. In d dimensions the fit has
+            ``math.comb(degree + d, d)`` terms. Use at least three times as many
+            samples. The model stores ``(degree + 1)**d`` values.
+        max_derivative_order : int, optional
+            Maximum derivative order (default 2).
+
+        Returns
+        -------
+        ChebyshevApproximation
+            A fully built model with ``function=None``.
+
+        Raises
+        ------
+        ValueError
+            If a sample is outside the domain or not finite, or if the samples
+            do not determine every term.
+
+        Warns
+        -----
+        UserWarning
+            If the condition number of the fit is above 500. The samples are
+            then too few or leave parts of the domain empty. Weaker correlation
+            still makes the fit worse there without a warning.
+
+        Examples
+        --------
+        >>> points = np.random.default_rng(0).uniform(-1, 1, (100, 2))
+        >>> values = points[:, 0] ** 2 * points[:, 1]
+        >>> cheb = ChebyshevApproximation.from_samples(
+        ...     points, values, [[-1, 1], [-1, 1]], degree=3)
+        >>> round(cheb.eval([0.5, 0.8]), 10)
+        0.2
+        """
+        domain, _ = _own_grid(domain, None)
+        points = _check_points(points, domain)
+        values = np.asarray(values, dtype=float)
+        if values.shape != (len(points),):
+            raise ValueError(f"values has shape {values.shape}, expected ({len(points)},)")
+        if not np.isfinite(values).all():
+            raise ValueError("values contains NaN or Inf")
+
+        shape = (degree + 1,) * len(domain)
+        powers = np.indices(shape).reshape(len(domain), -1)
+        powers = powers[:, powers.sum(axis=0) <= degree]
+        basis = np.ones((len(points), powers.shape[1]))
+        for x, (lo, hi), power in zip(points.T, domain, powers, strict=True):
+            basis *= chebvander((2 * x - lo - hi) / (hi - lo), degree)[:, power]
+
+        fitted, _, rank, singular = np.linalg.lstsq(basis, values, rcond=None)
+        if rank < len(fitted):
+            raise ValueError(
+                f"{len(points)} samples determine only {rank} of the {len(fitted)} terms of "
+                f"degree {degree}. Use a lower degree or samples that are more spread out"
+            )
+        condition = singular[0] / singular[-1]
+        # Uniform samples, three or more per term, mostly stay below this. It is a rule of thumb.
+        if condition > 500:
+            warnings.warn(
+                f"The samples are too few or leave parts of the domain empty (condition number "
+                f"{condition:.2g}). The model can be very wrong away from them. Use a lower "
+                f"degree, a smaller domain or more samples",
+                stacklevel=2,
+            )
+
+        tensor = np.zeros(shape)
+        tensor[tuple(powers)] = fitted
+        for _ in domain:  # chebval takes the first axis and puts the nodes last
+            tensor = chebval(chebpts1(degree + 1), tensor)
+        return cls.from_values(tensor, domain, max_derivative_order=max_derivative_order)
 
     # ------------------------------------------------------------------
     # Internal factory for arithmetic operators
