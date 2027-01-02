@@ -10,6 +10,7 @@ Build these models again. A saved model keeps its old values.
 
 - **Tensor trains.** A cross build could report success while it disagreed with a value it had already sampled. It now
   checks the fit against every sampled value, goes on if one disagrees, and warns if it runs out of sweeps.
+  A wrong fit can still pass if no sample shows the error.
 - **Automatic node counts.** The two points that check the finished fit had related coordinates, so a function such as
   T3(x) T3(y) (x - y - z + w) passed with an error of 1 in 8 of its 24 input orders. The coordinates are now independent. On a
   very narrow domain such a point could also land on an endpoint.
