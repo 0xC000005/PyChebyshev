@@ -174,7 +174,7 @@ def test_fit_agrees_with_the_values_it_has_sampled():
     for seed in [*range(150), 1851]:
         seen = []
 
-        def sampled(p):
+        def sampled(p, seen=seen):
             seen.append(corner(p))
             return seen[-1]
 
