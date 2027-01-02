@@ -1,346 +1,225 @@
-# Chebyshev Splines
+---
+title: Split at a kink
+description: Use ChebyshevSpline when your function has a kink or a jump at a known place, such as a strike or a barrier.
+---
 
-## The Gibbs Phenomenon
+# Split at a kink
 
-Chebyshev interpolation converges **exponentially** for smooth (analytic) functions
--- this is the spectral advantage that makes the method so powerful.  But when the
-target function has a **discontinuity** or a **kink**, this advantage disappears.
+One polynomial cannot turn a corner. If your function has a kink or a jump, `ChebyshevSpline` splits the domain there
+and fits a separate polynomial on each side.
 
-**Jump discontinuities.**  For a function \(f\) with a jump discontinuity at
-\(c \in (a, b)\), the Chebyshev interpolant converges only as \(O(1/n)\) pointwise
-away from \(c\) (Trefethen 2013, Ch. 9).  Near \(c\), oscillations persist
-regardless of how many nodes you add -- this is the classical **Gibbs phenomenon**.
-
-**Kinks.**  For a function that is continuous but whose derivative is discontinuous
-at \(c\) -- for example \(|x|\) at \(x = 0\) or a call payoff
-\(\max(S - K, 0)\) at \(S = K\) -- the situation is better but still algebraic:
-the largest error falls as \(O(1/n)\) instead of exponentially.  Doubling
-the node count only halves the error, rather than reducing it by
-orders of magnitude as it would for a smooth function.
-
-!!! example "Interpolating \(|x|\) on \([-1, 1]\)"
-    With 10, 20 and 40 nodes, the largest error is 0.101, 0.050 and 0.025.
-
-In quantitative finance this problem is ubiquitous: option payoffs have kinks at
-strike prices, barrier levels, and exercise boundaries.  Applying global Chebyshev
-interpolation to such functions wastes nodes fighting the Gibbs oscillations instead
-of refining the smooth parts of the function.
-
-## Why Piecewise Chebyshev Restores Spectral Convergence
-
-The key to understanding why piecewise interpolation helps lies in the
-**Bernstein ellipse theorem** (Trefethen 2013, Ch. 8).
-
-### The Bernstein ellipse
-
-For a function \(f\) analytic in the interior of the **Bernstein ellipse**
-\(\mathcal{E}_\rho\) -- the ellipse in the complex plane with foci at \(\pm 1\)
-and semi-axis sum \(\rho > 1\) -- the Chebyshev interpolation error on \([-1, 1]\)
-with \(n\) nodes satisfies:
-
-\[
-\| f - p_n \|_\infty \leq \frac{2 M}{\rho^n (\rho - 1)}
-\]
-
-where \(M = \max_{z \in \mathcal{E}_\rho} |f(z)|\).  The rate \(\rho^{-n}\) is
-**exponential** in \(n\) -- this is spectral convergence.
-
-### How kinks destroy analyticity
-
-A function with a kink at \(c\) is **not analytic** at \(c\).  The Bernstein
-ellipse cannot extend past the singularity: it collapses to the real interval
-near \(c\), forcing \(\rho \to 1\) and reducing convergence to algebraic.
-
-### How splitting restores it
-
-By placing a **knot** at \(c\) and interpolating each sub-interval separately,
-each piece sees a **smooth** function:
-
-- \(|x|\) restricted to \([-1, 0]\) is just \(-x\), which is entire (analytic
-  everywhere in \(\mathbb{C}\)).
-- \(|x|\) restricted to \([0, 1]\) is just \(x\), also entire.
-
-Each piece has a large Bernstein ellipse parameter \(\rho_k \gg 1\), and the error
-on piece \(k\) with \(n\) Chebyshev nodes is:
-
-$$
-E_k \leq \frac{2 M_k}{\rho_k^n (\rho_k - 1)}
-$$
-
-where \(M_k = \max_{z \in \mathcal{E}_{\rho_k}} |f(z)|\) on that piece's Bernstein
-ellipse.  Because pieces cover disjoint sub-domains, the overall interpolation error
-is:
-
-$$
-\| f - \mathcal{S}_n f \|_\infty = \max_k \, E_k
-$$
-
-This is exponential in \(n\) -- **spectral convergence is restored**.
-
-!!! note "Book reference"
-    The Chebyshev Spline technique is described in Section 3.8 of Ruiz & Zeron
-    (2022), *Machine Learning for Risk Calculations*, Wiley Finance.
-
-## Quick Start
+## Quick start { #quick-start }
 
 ```python
 import math
 from pychebyshev import ChebyshevSpline
 
-# European call payoff max(S - K, 0) * exp(-rT) with kink at K = 100
 def payoff(x):
-    return max(x[0] - 100.0, 0.0) * math.exp(-0.05 * x[1])
+    """Discounted call payoff with strike 100."""
+    spot, years = x
+    return max(spot - 100, 0) * math.exp(-0.05 * years)
 
-# Place a knot at S = 100 (the strike), no knots in the T dimension
 spline = ChebyshevSpline(
     payoff,
     domain=[[80, 120], [0.25, 1.0]],
-    n_nodes=[15, 15],
-    knots=[[100.0], []],   # knot at S=K, none in T
+    n_nodes=[7, 7],       # in each piece
+    knots=[[100], []],    # split spot at 100, leave years whole
 ).build()
 
-# Evaluate in-the-money
-price_itm = spline.eval([110.0, 0.5])
-
-# Evaluate out-of-the-money
-price_otm = spline.eval([90.0, 0.5])
-
-# Delta (dV/dS) on the in-the-money side
-delta = spline.eval([110.0, 0.5], [1, 0])
-
-print(spline)
+print(f"value {spline.eval([110, 0.5]):.4f}")
+print(f"Delta {spline.eval([110, 0.5], [1, 0]):.4f}")
 ```
 
-Output:
-
-```
-ChebyshevSpline (2D, built)
-  Nodes:       [15, 15] per piece
-  Knots:       [[100.0], []]
-  Pieces:      2 (2 x 1)
-  Build:       0.001s (450 function evals)
-  Domain:      [80, 120] x [0.25, 1.0]
-  Error est:   2.05e-15
+```text
+value 9.7531
+Delta 0.9753
 ```
 
-The spline is exact up to rounding.  A single `ChebyshevApproximation` on the same domain
-still has an error of 0.06 with 95 nodes along \(S\).
+A split point is called a knot. `knots` has one list per input, and an empty list means no split.
 
-## Choosing Knots
+| Fit | Calls | Largest error |
+|---|---:|---:|
+| One polynomial, 15 nodes in spot | 105 | 0.39 |
+| One polynomial, 95 nodes in spot | 665 | 0.06 |
+| Two pieces, 7 nodes each | 98 | 1e-14 |
 
-Place knots at the locations where the function is **non-smooth**:
+These are the largest errors at 5,000 random points, with 7 nodes in years. Seven nodes are enough because each side is
+a straight line in spot. A curved function needs more.
 
-| Singularity type | Example | Knot location |
-|-----------------|---------|---------------|
-| Payoff kink | European call \(\max(S - K, 0)\) | \(S = K\) |
-| Barrier level | Knock-out option | \(S = B\) |
-| Exercise boundary | American option (if known) | \(S = S^*(T)\) |
-| Absolute value | \(\|x\|\) | \(x = 0\) |
+## Where to put knots
 
-**Guidelines:**
+| Function | Knot |
+|---|---|
+| Option payoff | The strike |
+| Payoff with a barrier | The barrier, and the strike if the payoff is not zero there |
+| Tiered fee or capped coupon | Each threshold |
+| abs(x) | 0 |
 
-- **Only add knots where the function is non-smooth.**  For smooth functions,
-  knots provide no benefit -- you pay extra build cost for no accuracy gain.
-- **More knots = more pieces = more build evaluations.**  Each dimension with
-  \(k_d\) interior knots creates \(k_d + 1\) sub-intervals.  The total number
-  of pieces is the Cartesian product \(\prod_d (k_d + 1)\).
-- **If you do not know where the kinks are**, try
-  [`auto_knots()`](adaptive-refinement.md#auto-knot-detection).
+**A smooth price needs no knot.** A payoff has a kink, but the price some time before expiry does not. Take
+the three-input call from [Get started](../getting-started.md), with 15 nodes each in volatility and maturity. At 3,000
+random points, 16 nodes in spot gave a largest error of 0.00002. Two pieces with 8 nodes each gave 0.0003. Very close to
+expiry, or over a wide range of spots at low volatility, the price still bends sharply at the strike. There a knot helps.
 
-## Multiple Knots and Multi-Dimensional Problems
+**A knot is a fixed value of one input.** It cannot follow a kink that moves, such as `max(spot - strike, 0)` when both are
+inputs. Model the payoff divided by the strike instead, with spot / strike as the input and a knot at 1. An exercise
+boundary moves with time, so a fixed knot cannot follow it.
 
-### Multiple knots in one dimension
+**Each knot adds cost.** Every piece has its own full grid. This call spread has two kinks, so it has three pieces:
 
 ```python
-# Two knots in dimension 0: at x = -1 and x = 1
-# This creates 3 pieces in dimension 0
-spline = ChebyshevSpline(
-    my_func,
-    domain=[[-3, 3]],
-    n_nodes=[15],
-    knots=[[-1.0, 1.0]],
+def call_spread(x):
+    spot, years = x
+    return (max(spot - 90, 0) - max(spot - 110, 0)) * math.exp(-0.05 * years)
+
+spread = ChebyshevSpline(
+    call_spread, [[80, 120], [0.25, 1.0]], n_nodes=[7, 7], knots=[[90, 110], []]
+).build()
+print(spread.num_pieces, spread.total_build_evals)
+```
+
+```text
+3 147
+```
+
+A knot in years as well would make 3 x 2 = 6 pieces.
+
+### Different counts on each side
+
+If one side needs more nodes, give one list of counts per input, with one count per piece:
+
+```python
+uneven = ChebyshevSpline(
+    payoff, [[80, 120], [0.25, 1.0]], n_nodes=[[3, 9], [7]], knots=[[100], []]
+).build()
+print(uneven.total_build_evals)
+```
+
+```text
+84
+```
+
+A spline with separate counts per piece cannot be saved as `.pcb`, even if the counts are equal.
+
+### `special_points`
+
+This is another way to build the same spline. Use `ChebyshevSpline` with `knots` unless you already have code that
+makes a `ChebyshevApproximation`. Here `n_nodes` needs one list per input, with one count per piece:
+
+```python
+from pychebyshev import ChebyshevApproximation
+
+same = ChebyshevApproximation(
+    payoff,
+    [[80, 120], [0.25, 1.0]],
+    n_nodes=[[7, 7], [7]],
+    special_points=[[100], []],
+).build()
+print(type(same).__name__, same.total_build_evals)
+```
+
+```text
+ChebyshevSpline 98
+```
+
+## Values and derivatives on a knot
+
+The slope has two different values at a kink, so a derivative across the knot raises `ValueError`. Ask just to one side:
+
+```python
+try:
+    spline.eval([100, 0.5], [1, 0])
+except ValueError as error:
+    print(str(error).split(". The")[0])
+
+print(f"below {spline.eval([99.999, 0.5], [1, 0]):.4f}")
+print(f"above {spline.eval([100.001, 0.5], [1, 0]):.4f}")
+```
+
+```text
+Derivative w.r.t. dimension 0 is not defined at knot x[0]=100
+below 0.0000
+above 0.9753
+```
+
+Values on a knot work, and so do derivatives in the other inputs. Both come from the piece on the right. This matters at
+a jump:
+
+```python
+def barrier_call(x):
+    """Call payoff with strike 100 that pays only above 110."""
+    return max(x[0] - 100, 0) if x[0] > 110 else 0.0
+
+barrier = ChebyshevSpline(
+    barrier_call, [[90, 150]], n_nodes=[7], knots=[[110]]
+).build()
+for spot in [109.99, 110, 110.01]:
+    print(f"{spot}: {barrier.eval([spot]):.2f}")
+```
+
+```text
+109.99: 0.00
+110: 10.00
+110.01: 10.01
+```
+
+Both pieces are exact, except at the barrier itself: there the model returns 10 and the function returns 0.
+
+## Automatic node counts
+
+Leave out `n_nodes` and set `error_threshold`. Each piece then chooses its own counts. See
+[automatic node counts](error-estimation.md#automatic-node-counts) for the cost.
+
+```python
+bent = ChebyshevSpline(
+    lambda x: math.exp(abs(x[0])), [[-1, 1]], knots=[[0]], error_threshold=1e-8
+).build()
+print(bent.get_used_ns())
+```
+
+```text
+[[12], [12]]
+```
+
+This works only if each piece is smooth right up to the knot. `abs(x) ** 1.5` is not: its second derivative is infinite
+at 0, so with the same threshold both pieces stop at 64 nodes with a warning.
+
+## Find the kinks { #find-kinks }
+
+If you do not know where the kinks are, `auto_knots()` looks for them and returns a built spline.
+
+```python
+found = ChebyshevSpline.auto_knots(
+    lambda x: abs(x[0] - 0.3) + math.sin(x[0]), [[-1, 1]]
 )
+print([round(knot, 6) for knot in found.knots[0]])
 ```
 
-### Multi-dimensional knots
-
-Each dimension has its own independent list of knots.  The total number of pieces
-is the Cartesian product of per-dimension intervals:
-
-```python
-# 2D: 2 knots in dim 0, 1 knot in dim 1
-# Pieces: (2+1) x (1+1) = 3 x 2 = 6
-spline = ChebyshevSpline(
-    my_func,
-    domain=[[0, 10], [0, 5]],
-    n_nodes=[15, 15],
-    knots=[[3.0, 7.0], [2.5]],
-)
+```text
+[0.3]
 ```
 
-### No knots in a dimension
+| Option | Default | Meaning |
+|---|---:|---|
+| `n_nodes_per_piece` | 10 | Nodes per input in each piece |
+| `max_knots_per_dim` | 5 | Most knots in one input |
+| `n_scan_points` | 200 | Points on each line that it scans |
+| `threshold_factor` | 5.0 | How far a bend must stand out from the average bend |
 
-Use an empty list `[]` for dimensions where the function is smooth:
+**Mind the cost of the final build.** One kink in five inputs means 2 x 10⁵ = 200,000 calls, so pass a smaller
+`n_nodes_per_piece`. The scan calls your function too. It uses one line for a single input and five lines per input
+otherwise. For the payoff at the top of this page it took 2,900 calls, and the build took 200.
 
-```python
-# Knot at S = 100 in price dimension, none in time or vol
-spline = ChebyshevSpline(
-    bs_func,
-    domain=[[80, 120], [0.25, 1.0], [0.15, 0.35]],
-    n_nodes=[15, 15, 15],
-    knots=[[100.0], [], []],
-)
-```
+Print `found.knots` and [test the result](error-estimation.md). The scan can go wrong in these ways:
 
-### Degenerate case: no knots at all
+- **Kinks that move** with another input get no knot.
+- **Kinks on one line only** are ignored. With two or more inputs, a kink must show at the same place on at least two lines.
+- **Weak kinks** can hide behind the normal curvature of the function. Raise `n_scan_points` to catch them. For
+  `sin(3x) + 0.1 abs(x - 0.3)`, 200 points miss the kink and 2,000 find it.
+- **Noise** looks like kinks. Raise `threshold_factor` if you get knots that make no sense.
 
-If every dimension has an empty knot list, the spline has exactly one piece and
-behaves identically to a plain `ChebyshevApproximation`.
+## What goes wrong
 
-## Derivatives
-
-Within each piece, derivatives are computed **analytically** via spectral
-differentiation matrices -- the same mechanism used by `ChebyshevApproximation`.
-No finite differences are needed.
-
-```python
-# First derivative w.r.t. dimension 0
-dfdx0 = spline.eval([110.0, 0.5], [1, 0])
-
-# Second derivative w.r.t. dimension 0
-d2fdx0 = spline.eval([110.0, 0.5], [2, 0])
-
-# Multiple derivatives at once (shared barycentric weights)
-results = spline.eval_multi(
-    [110.0, 0.5],
-    [
-        [0, 0],  # function value
-        [1, 0],  # dV/dS
-        [2, 0],  # d2V/dS2
-        [0, 1],  # dV/dT
-    ],
-)
-```
-
-### Derivatives at knot boundaries
-
-At a kink, the left and right pieces have different slopes. Requesting a derivative along
-a dimension that sits on a knot therefore raises `ValueError`, in `eval()`, `eval_multi()`
-and `eval_batch()`:
-
-```python
-# This raises ValueError:
-# "Derivative w.r.t. dimension 0 is not defined at knot x[0]=100.0"
-spline.eval([100.0, 0.5], [1, 0])
-
-# Function values are fine at knots:
-spline.eval([100.0, 0.5])  # OK
-
-# So are derivatives along other dimensions. They come from the right-hand piece:
-spline.eval([100.0, 0.5], [0, 1])  # OK
-```
-
-!!! tip "Evaluate near the knot instead"
-    If you need a derivative near a knot, evaluate slightly to one side:
-    `spline.eval([100.001, 0.5], [1, 0])` gives the right-side derivative.
-
-## Error Estimation
-
-`error_estimate()` returns the **maximum** error estimate across all pieces:
-
-```python
-spline.build()
-print(f"Error estimate: {spline.error_estimate():.2e}")
-```
-
-Since pieces cover disjoint sub-domains, the interpolation error at any point is
-bounded by the error of the piece containing that point.  The worst-case error is
-therefore the **maximum** over all pieces:
-
-$$
-\hat{E} = \max_k \hat{E}_k
-$$
-
-This differs from `ChebyshevSlider`, where all slides contribute to every point
-and the error estimate is the **sum** over slides.
-
-## When to Use ChebyshevSpline
-
-| Scenario | Recommended class | Why |
-|----------|-------------------|-----|
-| Smooth function, \(\leq\) 5D | `ChebyshevApproximation` | Full tensor is feasible; spectral convergence without knots |
-| Function with kinks at known locations | **`ChebyshevSpline`** | Restores spectral convergence by splitting at singularities |
-| High-dimensional (\(5+\)D), general | `ChebyshevTT` | TT-Cross builds from \(O(d \cdot n \cdot r^2)\) evaluations |
-| High-dimensional, additively separable | `ChebyshevSlider` | Additive decomposition; cheapest build |
-
-Use `ChebyshevSpline` when:
-
-- The function has **known non-smooth points** (kinks, discontinuities).
-- The dimension count is low enough for full tensor grids (typically \(\leq 5\)D).
-- You need **analytical derivatives** (not finite differences).
-- You want **spectral accuracy** on a function that would otherwise converge slowly.
-
-## Batch Evaluation
-
-For evaluating many points at once, `eval_batch()` vectorises the piece-routing
-step and groups points by piece:
-
-```python
-import numpy as np
-
-points = np.column_stack([
-    np.random.uniform(80, 120, 1000),
-    np.random.uniform(0.25, 1.0, 1000),
-])
-values = spline.eval_batch(points)
-```
-
-Points that fall in the same piece are batched together for efficient evaluation.
-
-## Serialization
-
-Save and load splines using the same pattern as other PyChebyshev classes:
-
-```python
-# Save
-spline.save("payoff_spline.pkl")
-
-# Load (no rebuild needed)
-from pychebyshev import ChebyshevSpline
-loaded = ChebyshevSpline.load("payoff_spline.pkl")
-val = loaded.eval([110.0, 0.5])
-```
-
-The original function is **not** saved -- only the numerical data needed for
-evaluation.  Assign a new function before calling `build()` again if a rebuild
-is desired.
-
-## References
-
-- Ruiz, I. & Zeron, M. (2022). *Machine Learning for Risk Calculations.*
-  Wiley Finance. Section 3.8.
-- Trefethen, L. N. (2013). *Approximation Theory and Approximation Practice.*
-  SIAM. Chapters 8--9.
-
-## Limitations
-
-- **Knots are fixed values of one input.**  A kink whose position depends on another input,
-  as in \(\max(x + y, 0)\), cannot be removed with a knot.
-
-- **Build cost scales with the number of pieces.**  Total evaluations are
-  \(\text{num\_pieces} \times \prod_d n_d\).  Many knots in many dimensions
-  creates many pieces: 3 knots in each of 4 dimensions means
-  \(4^4 = 256\) pieces.
-
-- **Low-dimensional only.**  Like `ChebyshevApproximation`, each piece requires
-  a full tensor grid.  For high-dimensional functions with kinks, a future
-  extension could compose `ChebyshevSpline` with `ChebyshevTT` or
-  `ChebyshevSlider`.
-
-## API Reference
-
-::: pychebyshev.spline.ChebyshevSpline
-    options:
-      show_source: false
-      docstring_style: numpy
-      members_order: source
+- **The knot is beside the kink.** Then one piece still has a kink, and more nodes help only slowly.
+- **Too many pieces.** Three knots in each of four inputs make 4⁴ = 256 full grids.
+- **Too many inputs.** Each piece needs a full grid, so the limit on inputs is the same as for one polynomial. See
+  [Choose a model](../index.md#choose-a-model).

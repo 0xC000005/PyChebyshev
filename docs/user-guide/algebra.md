@@ -1,307 +1,186 @@
-# Chebyshev Algebra
+---
+title: Combine trades
+description: Add fitted models into one model of the whole book, including trades that depend on different inputs.
+---
 
-## Motivation -- Portfolio Combination
+# Combine trades
 
-In counterparty credit risk (CCR), thousands of trades sharing common risk factors
-must be priced at millions of Monte Carlo scenarios.  Building a Chebyshev proxy per
-trade reduces pricing cost, but evaluating 1,000 separate proxies at each scenario is
-still $O(\text{num\_trades})$.
+Add fitted models together, and one evaluation prices the whole book.
 
-Algebraic combination lets you **pre-combine** trade proxies into a single
-netting-set-level proxy:
+If you can, fit the whole book once: make a function that returns its total value. Add models when the
+trades were fitted separately.
 
-```python
-portfolio = w1 * trade_1 + w2 * trade_2 + ... + wn * trade_n
-```
+## Quick start
 
-One evaluation of `portfolio` gives the netting set price -- $O(1)$ regardless of
-the number of trades.
-
-!!! tip "When to use algebra"
-    Use algebraic combination when multiple Chebyshev interpolants share the **same
-    grid** (same domain, node counts, derivative order) and you want to combine them
-    into a single interpolant for faster evaluation.
-
-    If your interpolants live on **different** sets of dimensions (e.g., Trade A
-    depends on (spot, rate) while Trade B depends on (spot, vol)), use
-    [Extrusion & Slicing](extrude-slice.md) to bring them onto a common grid first.
-
-## Mathematical Basis
-
-The barycentric interpolation formula evaluates a Chebyshev Tensor (CT) at any point
-$\mathbf{x}$:
-
-$$
-p_n(\mathbf{x}) = \sum_{i_1, \ldots, i_d} v_{i_1, \ldots, i_d} \prod_{k=1}^{d} \ell^{(k)}_{i_k}(x_k)
-$$
-
-where $\ell^{(k)}_{i_k}$ are the barycentric basis functions (Berrut &
-Trefethen 2004).  This is **linear in the values** $v_{i_1, \ldots, i_d}$.
-
-**Theorem (Linearity of CT operations).**  Let $T_f$ and $T_g$ be two CTs on the
-same grid.  Then:
-
-1. **Addition**: $T_f + T_g$ (element-wise on grid values) is the CT for $f + g$
-2. **Scalar multiplication**: $c \cdot T_f$ is the CT for $c \cdot f$
-3. **Subtraction**: $T_f - T_g$ is the CT for $f - g$
-
-*Proof.*  Direct from linearity of the barycentric formula.
-
-**Corollary (Derivatives).**  Since the spectral differentiation matrix
-$\mathcal{D}_k$ depends only on grid points (Berrut & Trefethen 2004, §9):
-
-$$
-\mathcal{D}_k (v_f + v_g) = \mathcal{D}_k v_f + \mathcal{D}_k v_g
-$$
-
-Derivatives of a combined CT equal the combined derivatives.
-
-**Error bound.**  By the triangle inequality:
-
-$$
-\|(f + g) - (p_f + p_g)\|_\infty \leq \epsilon_f + \epsilon_g
-$$
-
-For scalar multiplication: $\|cf - cp_f\|_\infty = |c| \cdot \epsilon_f$.
-
-!!! note "Book reference"
-    The linearity of Chebyshev Tensor operations is described in Section 3.9 of Ruiz
-    & Zeron (2022), *Machine Learning for Risk Calculations*, Wiley Finance.
-
-## Quick Start
+The book here holds 40 calls with strikes from 85 to 115. A call has a formula, so it only stands in for
+a slow pricer.
 
 ```python
 import math
+from functools import partial, reduce
+from operator import add
+
+import numpy as np
+from scipy.special import ndtr
 from pychebyshev import ChebyshevApproximation
 
-# Two functions on the same grid
-def f(x):
-    return math.sin(x[0]) + math.sin(x[1])
+def call(x, strike=100, rate=0.03):
+    spot, vol, maturity = x
+    sd = vol * math.sqrt(maturity)
+    d = (math.log(spot / strike) + (rate + vol**2 / 2) * maturity) / sd
+    return spot * ndtr(d) - strike * math.exp(-rate * maturity) * ndtr(d - sd)
 
-def g(x):
-    return math.cos(x[0]) * math.cos(x[1])
+domain = [[80, 120], [0.1, 0.4], [0.25, 2]]  # spot, volatility, maturity
+strikes = np.linspace(85, 115, 40)
+trades = [
+    ChebyshevApproximation(
+        partial(call, strike=k), domain, [13, 11, 11]
+    ).build()
+    for k in strikes
+]
 
-a = ChebyshevApproximation(f, [[-1, 1], [-1, 1]], [11, 11])
-b = ChebyshevApproximation(g, [[-1, 1], [-1, 1]], [11, 11])
-a.build(); b.build()
+book = reduce(add, trades)
 
-# Combine into a portfolio proxy
-portfolio = 0.6 * a + 0.4 * b
-
-# Evaluate price and Greeks at any point
-point = [0.5, 0.3]
-price = portfolio.eval(point)
-delta = portfolio.eval(point, [1, 0])
-gamma = portfolio.eval(point, [2, 0])
-
-print(portfolio)
+point = [100, 0.2, 1]
+print(f"book   {book.eval(point, [0, 0, 0]):.4f}")
+print(f"direct {sum(call(point, strike=k) for k in strikes):.4f}")
+print(f"Delta  {book.eval(point, [1, 0, 0]):.4f}")
 ```
 
-Output:
-
-```
-ChebyshevApproximation (2D, built)
-  Nodes:       [11, 11] (121 total)
-  Domain:      [-1, 1] x [-1, 1]
-  Build:       0.000s, 0 evaluations
-  Error est:   1.26e-08
-  Derivatives: up to order 2
+```text
+book   406.1944
+direct 406.1942
+Delta  23.8546
 ```
 
-The combined `portfolio` is a regular `ChebyshevApproximation`, with the same evaluation
-methods: `eval()`, `eval_batch()` and `eval_multi()`.
+Use `reduce`, because Python's `sum()` starts from the number 0 and a model cannot be added to a number.
 
-## Supported Operations
-
-| Operator | Example | Result |
-|----------|---------|--------|
-| `+` | `cheb_a + cheb_b` | Element-wise add tensor values |
-| `-` | `cheb_a - cheb_b` | Element-wise subtract |
-| `*` scalar | `3.0 * cheb` or `cheb * 3.0` | Scale all tensor values |
-| `/` scalar | `cheb / 2.0` | Divide all tensor values |
-| unary `-` | `-cheb` | Negate all tensor values |
-| `+=` | `cheb_a += cheb_b` | In-place add |
-| `-=` | `cheb_a -= cheb_b` | In-place subtract |
-| `*=` | `cheb *= 3.0` | In-place scale |
-| `/=` | `cheb /= 2.0` | In-place divide |
-
-## Compatibility Requirements
-
-Both operands must share:
-
-- **Same type** -- both `ChebyshevApproximation`, both `ChebyshevSpline`, etc.
-- **Same `num_dimensions`** -- number of interpolation dimensions
-- **Same `domain`** -- matching bounds in every dimension (see below)
-- **Same `n_nodes`** -- same node counts in every dimension
-- **Same `max_derivative_order`** -- same spectral differentiation depth
-- **Both must be built** -- `build()` must have been called on each operand
-
-Additional requirements for specific classes:
-
-- **`ChebyshevSpline`**: same `knots` in every dimension
-- **`ChebyshevSlider`**: same `partition` and same `pivot_point`
-
-A `ValueError` is raised if any of these conditions are not met.
-
-!!! example "Checking compatibility"
-    ```python
-    # These will raise ValueError:
-    a = ChebyshevApproximation(f, [[0, 1], [0, 1]], [10, 10])
-    b = ChebyshevApproximation(g, [[0, 1], [0, 2]], [10, 10])  # different domain
-    a.build(); b.build()
-    c = a + b  # ValueError: domain mismatch
-    ```
-
-## Derivatives
-
-Derivatives propagate automatically through algebraic operations.  The combined
-interpolant inherits the spectral differentiation matrices from its operands, so
-no re-computation is needed:
+The book is a normal model. It has the same size as one trade, and you can evaluate it, differentiate it or
+save it. Adding these models changes nothing but rounding:
 
 ```python
-# Build two interpolants
-call.build()
-put.build()
+low, high = np.array(domain).T
+scenarios = np.random.default_rng(0).uniform(low, high, (2000, 3))
 
-# Combine
-portfolio = 0.6 * call + 0.4 * put
-
-# Delta of the portfolio = 0.6 * delta_call + 0.4 * delta_put
-delta = portfolio.eval(point, [1, 0, 0])
-
-# Gamma works too
-gamma = portfolio.eval(point, [2, 0, 0])
+together = book.eval_batch(scenarios, [0, 0, 0])
+one_by_one = sum(trade.eval_batch(scenarios, [0, 0, 0]) for trade in trades)
+print(np.max(np.abs(together - one_by_one)) < 1e-10)
 ```
 
-This follows directly from the linearity of the spectral differentiation matrices
-$\mathcal{D}_k$.
+```text
+True
+```
 
-## Error Estimation
+For these 2,000 scenarios the book took 1 ms and the 40 separate models took 39 ms, on one thread of
+an Intel Core i7-12700K.
 
-`error_estimate()` recomputes from the combined Chebyshev coefficients (DCT of the
-combined tensor values).  In practice this may give a **tighter bound** than the
-triangle inequality $\epsilon_f + \epsilon_g$, because cancellation between the
-high-order coefficients of $f$ and $g$ can reduce the estimated tail.
+The errors of the trades can add up, so [check the accuracy](error-estimation.md) of the book and not only
+of each trade.
+
+## Weights and hedges
+
+You can add, subtract and negate models, and multiply or divide them by a number. `+=`, `-=`, `*=` and `/=`
+change the model on the left.
 
 ```python
-portfolio = 0.6 * call + 0.4 * put
-err = portfolio.error_estimate()
-print(f"Portfolio error estimate: {err:.2e}")
+spread = 100 * trades[0] - 50 * trades[-1]
+print(f"{spread.eval(point, [0, 0, 0]):.2f}")
 ```
 
-## Serialization
+```text
+1720.16
+```
 
-Combined interpolants support `save()` and `load()` just like any other built
-interpolant.  The underlying function reference is lost (`function=None`), but all
-tensor values, grid data, and differentiation matrices are preserved:
+## Different inputs { #different-inputs }
+
+Two trades often depend on different inputs. `extrude()` adds an input that the model ignores, so that both
+trades end up with the same inputs. Here one trade depends on spot and rate, the other on spot and volatility.
 
 ```python
-portfolio = 0.6 * call + 0.4 * put
-portfolio.save("portfolio.pkl")
+def rate_trade(x):
+    spot, rate = x
+    return call([spot, 0.2, 1], rate=rate)
 
-loaded = ChebyshevApproximation.load("portfolio.pkl")
-loaded.eval(point)  # works identically
+def vol_trade(x):
+    spot, vol = x
+    return call([spot, vol, 1], strike=110)
+
+spots, vols, rates = (80, 120), (0.1, 0.4), (0.01, 0.08)
+a = ChebyshevApproximation(rate_trade, [spots, rates], [13, 7]).build()
+b = ChebyshevApproximation(vol_trade, [spots, vols], [13, 11]).build()
+
+# The common inputs are spot, rate, volatility.
+a3 = a.extrude((2, vols, 11))  # add volatility at position 2
+b3 = b.extrude((1, rates, 7))  # add the rate at position 1
+both = a3 + b3
+
+print(f"model  {both.eval([100, 0.05, 0.25], [0, 0, 0]):.4f}")
+print(f"direct {rate_trade([100, 0.05]) + vol_trade([100, 0.25]):.4f}")
 ```
 
-## Spline and Slider Examples
+```text
+model  17.7064
+direct 17.7064
+```
 
-### ChebyshevSpline addition
+Each new input is `(position, (low, high), nodes)`. The position counts in the result, and 0 puts the input
+first. Use the range and the node count of the other model. To add several inputs, pass a list.
 
-Two splines with the **same knots** can be combined:
+`slice()` does the opposite: it fixes an input at one value and removes it.
 
 ```python
-import math
-from pychebyshev import ChebyshevSpline
-
-def call_like(x):
-    return max(x[0] - 100.0, 0.0) * math.exp(-0.05 * x[1])
-
-def put_like(x):
-    return max(100.0 - x[0], 0.0) * math.exp(-0.05 * x[1])
-
-spline_a = ChebyshevSpline(
-    call_like, [[80, 120], [0.25, 1.0]], [15, 15],
-    knots=[[100.0], []],
-)
-spline_b = ChebyshevSpline(
-    put_like, [[80, 120], [0.25, 1.0]], [15, 15],
-    knots=[[100.0], []],
-)
-spline_a.build(); spline_b.build()
-
-combined = spline_a + spline_b
-price = combined.eval([110.0, 0.5])  # 10 * exp(-0.025) = 9.7531
+today = both.slice(1, 0.05)  # fix the rate: spot and volatility are left
+print(f"{today.eval([100, 0.25], [0, 0]):.4f}")
 ```
 
-Each piece is combined independently -- the combined spline has the same knot
-structure as its operands.
+```text
+17.7064
+```
 
-### ChebyshevSlider addition
+To fix several inputs, pass pairs: `both.slice([(1, 0.05), (2, 0.25)])`. At least one input must be left.
+On a knot of a spline, `slice()` uses the piece to the right.
 
-Two sliders with the **same partition and pivot point** can be combined:
+Neither step adds an error of its own. Both work on all four classes.
+
+## Rules
+
+Both models must have the same:
+
+- domain, node counts and `max_derivative_order`
+- knots, for splines
+- groups and pivot point, for sliders
+
+Different grids raise `ValueError`. Different model types raise `TypeError`. A model that is not built
+raises `RuntimeError`.
 
 ```python
-from pychebyshev import ChebyshevSlider
-
-slider_a = ChebyshevSlider(
-    f, domain, [11] * 5,
-    partition=[[0, 1], [2, 3, 4]],
-    pivot_point=[0.0] * 5,
-)
-slider_b = ChebyshevSlider(
-    g, domain, [11] * 5,
-    partition=[[0, 1], [2, 3, 4]],
-    pivot_point=[0.0] * 5,
-)
-slider_a.build(); slider_b.build()
-
-combined = slider_a + slider_b
-val = combined.eval([0.5] * 5)
+wide_domain = [[80, 120.001], [0.1, 0.4], [0.25, 2]]
+wider = ChebyshevApproximation(call, wide_domain, [13, 11, 11]).build()
+try:
+    book + wider
+except ValueError as error:
+    print("ValueError:", str(error).split(":")[0])
 ```
 
-Each slide is combined independently, preserving the additive decomposition structure.
+```text
+ValueError: Domain mismatch
+```
 
-## Why Pointwise Products are NOT Supported
+Domains may differ only by rounding. Here 120 became 120.001, and that is already too much.
 
-The product $f \cdot g$ is **not** $v_f \odot v_g$ (element-wise product of grid
-values).  The product of two polynomials of degree $n$ has degree $2n$, which
-cannot be represented on the same $n$-point grid.
+A new model made this way has no function. Set `model.function` first if you want to build it again.
 
-Only **linear combinations** (addition, subtraction, scalar multiplication) are exact
-on the same grid.  Pointwise multiplication of two Chebyshev interpolants requires a
-grid refinement step and is not supported.
+## Products
 
-!!! note "Workaround for products"
-    If you need to approximate $f \cdot g$, build a single Chebyshev interpolant
-    for the product function directly: define `h(x) = f(x) * g(x)` and call
-    `ChebyshevApproximation(h, ...).build()`.
+Products are not supported. Build a model of the product instead. The product of two polynomials has a
+higher degree than either of them, so it does not fit on the same grid.
 
-## Limitations
+## Tensor trains
 
-- **`ChebyshevTT` sums are rounded** -- adding two models adds their ranks, so the result is
-  rounded back to the larger `max_rank`. See [Tensor Train Algebra](tensor-train-algebra.md).
-- **No cross-type operations** -- you cannot add a `ChebyshevApproximation` to a
-  `ChebyshevSpline` or a `ChebyshevSlider`.
-- **Operands must share exact grid parameters** -- domain, node counts, derivative
-  order, and (where applicable) knots or partition must be identical.
-- **Result has `function=None`** -- the combined interpolant cannot call `build()`
-  again, since it has no underlying function reference.
-
-## References
-
-- Berrut, J.-P. & Trefethen, L. N. (2004). "Barycentric Lagrange Interpolation."
-  *SIAM Review* 46(3):501--517.
-- Ruiz, I. & Zeron, M. (2022). *Machine Learning for Risk Calculations.*
-  Wiley Finance. Section 3.9.
-
-## Matching domains
-
-Arithmetic pairs samples by index. Even a small shift in an endpoint can
-pair different physical points. Use identical domains when possible.
-All four model types and TT inner products compare each pair of endpoints
-using the same absolute tolerance, `min(8 * eps * scale, sqrt(eps) * width)`.
-Here `eps` is 2 to the power −52, `scale` is the largest absolute endpoint
-of the two intervals, and `width` is the smaller interval length.
-The width limit protects narrow intervals far from zero. For example,
-changing 200 by one floating-point step in [100, 200] is accepted.
-Changing it to 200.001 requires rebuilding on a common grid.
+- Adding two tensor trains adds their ranks. The sum is rounded back to the larger `max_rank` of the two.
+  This can lose accuracy, and there is no warning. Test the sum, and build both models with a larger `max_rank` if it
+  is not good enough.
+- Tensor trains also need the same `dim_order`; use [`reorder()`](tensor-train.md#input-order).
+- They do not check `max_derivative_order`. The result keeps that of the left model.
+- `inner_product()` multiplies the Chebyshev coefficients of two models and adds them up. It is not the
+  integral of f times g.

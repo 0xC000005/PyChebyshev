@@ -1,11 +1,39 @@
-# Changelog
+# Release notes
 
-All notable changes to PyChebyshev will be documented in this file.
+What changed in each release of PyChebyshev.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## Unreleased
 
-## [0.22.0] - 2027-01-01
+Only the documentation changed.
+
+The [site](https://0xc000005.github.io/PyChebyshev/) has a new layout, with fewer and shorter pages. Release notes are now on the site.
+These pages are gone, or lost a part:
+
+| Old page | Now in |
+|---|---|
+| Roadmap | [Plans for the library](https://0xc000005.github.io/PyChebyshev/#what-is-next) for plans, this page for history |
+| Usage Patterns | [Get started](https://0xc000005.github.io/PyChebyshev/getting-started/) |
+| Ergonomics | [Passing data to your function](https://0xc000005.github.io/PyChebyshev/getting-started/#passing-data-to-your-function), [Compute Greeks](https://0xc000005.github.io/PyChebyshev/user-guide/greeks/) for derivative IDs, [Save and load](https://0xc000005.github.io/PyChebyshev/user-guide/serialization/) for labels and copies |
+| Error-Driven Construction | [Automatic node counts](https://0xc000005.github.io/PyChebyshev/user-guide/error-estimation/#automatic-node-counts) |
+| Special Points | [Split at a kink](https://0xc000005.github.io/PyChebyshev/user-guide/spline/) |
+| Extrusion & Slicing | [Combine trades](https://0xc000005.github.io/PyChebyshev/user-guide/algebra/#different-inputs) |
+| Tensor Train Algebra | [Combine trades](https://0xc000005.github.io/PyChebyshev/user-guide/algebra/) and the [API](https://0xc000005.github.io/PyChebyshev/api/reference/) |
+| Build & Diagnostics | [Parallel builds](https://0xc000005.github.io/PyChebyshev/user-guide/slow-builds/#parallel-builds) and [Plots](https://0xc000005.github.io/PyChebyshev/user-guide/error-estimation/#plots) |
+| Adaptive Refinement: `auto_knots()` and `with_auto_order()` | [Find the kinks](https://0xc000005.github.io/PyChebyshev/user-guide/spline/#find-kinks) and [Input order](https://0xc000005.github.io/PyChebyshev/user-guide/tensor-train/#input-order). The old page now covers Sobol indices only |
+
+Some statements on the old pages were wrong or easy to miss. The code has not changed:
+
+- **Spline error.** The printed formula is not an upper limit on the error. Compare the model with your
+  function at test points.
+- **Automatic node counts.** A build stops when the last coefficients are small and the fit also matches your
+  function at points between the nodes. The old page said that real pricing functions cannot fool this. They
+  can: a narrow feature can fall between those points.
+- **Tensor trains.** `error_estimate()` shows whether there are enough nodes. It does not see the error
+  from a `max_rank` that is too small, and it is not an upper limit.
+- **Adding models.** Different grids raise `ValueError`, different model types raise `TypeError`, and a model
+  that is not built raises `RuntimeError`. The old page named only `ValueError`.
+
+## 0.22.0 - 2027-01-01
 
 ### Upgrading
 
@@ -88,7 +116,7 @@ Old calls raise an error. The changes in the first list do not, so check those f
 | `ChebyshevTT.build(method='als')` | `build(method='svd')`, which is much faster and about as accurate |
 | `ChebyshevTT.run_completion()` | Build again with a larger `max_rank` |
 | `pip install pychebyshev[jit]` | `pip install pychebyshev` |
-| The sample Rust and Julia readers in `readers/` | Write one from the [format description](docs/user-guide/binary-format.md) or the C example |
+| The sample Rust and Julia readers in `readers/` | Write one from the [format description](https://0xc000005.github.io/PyChebyshev/user-guide/binary-format/) or the C example |
 
 #### Saved files
 
@@ -277,7 +305,7 @@ Guides:
   `ChebyshevTT` supports. The `.pcb` example now saves the binary format.
 - The rootfinding guide says that roots where the function only touches zero can be missed.
 
-## [0.21.1] - 2026-04-27
+## 0.21.1 - 2026-04-27
 
 ### Added
 
@@ -334,7 +362,7 @@ Guides:
   `_dim_order` (previously silently returned wrong numbers), which is
   a behavior change in the failure path only.
 
-## [0.21.0] - 2026-04-27
+## 0.21.0 - 2026-04-27
 
 ### Added
 - `ChebyshevSlider.roots(dim, fixed)` — find all roots along `dim` with other dims fixed
@@ -357,7 +385,7 @@ Guides:
   user-frame `dim` and `fixed` keys translate to storage frame
   transparently via `slice()` and `to_dense()`.
 
-## [0.20.1] - 2026-04-27
+## 0.20.1 - 2026-04-27
 
 ### Fixed — TT `_dim_order` Full Threading
 
@@ -392,7 +420,7 @@ Guides:
 - `tests/test_v020_adaptive_refinement.py::TestDimOrderGuards` updated:
   guard tests flipped from "raises NotImplementedError" to "now works".
 
-## [0.20.0] - 2026-04-26
+## 0.20.0 - 2026-04-26
 
 ### Added — Adaptive Refinement + Cross-Language Interop
 
@@ -420,7 +448,7 @@ Guides:
 - `_compute_sobol_from_coeffs()` now raises `ValueError` if the input
   coefficient tensor contains NaN or Inf.
 
-## [0.19.0] - 2026-04-26
+## 0.19.0 - 2026-04-26
 
 ### Added — Build & Diagnostics
 
@@ -433,7 +461,7 @@ Guides:
 
 **Beyond MoCaX:** MoCaX has neither parallel build nor visualization helpers.
 
-## [0.18.0] - 2026-04-26
+## 0.18.0 - 2026-04-26
 
 ### Added — TT Feature Parity
 
@@ -447,7 +475,7 @@ Guides:
 
 After v0.18, `ChebyshevTT` has full surface parity with `ChebyshevApproximation` for non-calculus features. All additions are strictly additive — no breaking changes.
 
-## [0.17.0] - 2026-04-25
+## 0.17.0 - 2026-04-25
 
 ### Added — Integrate Everywhere
 
@@ -460,7 +488,7 @@ After v0.17, all four PyChebyshev classes support integration. Roots/min/max on 
 
 **Beyond MoCaX:** MoCaX 4.3.1 has no `integrate()` API on any class.
 
-## [0.16.0] - 2026-04-25
+## 0.16.0 - 2026-04-25
 
 ### Added — Polish Bundle (final MoCaX 4.3.1 cosmetic mirror)
 
@@ -474,7 +502,7 @@ After v0.17, all four PyChebyshev classes support integration. Roots/min/max on 
 
 All additions are strictly additive — no breaking changes.
 
-## [0.15.0] - 2026-04-25
+## 0.15.0 - 2026-04-25
 
 ### Added
 - `additional_data=` constructor kwarg on `ChebyshevApproximation`,
@@ -500,7 +528,7 @@ All additions are strictly additive — no breaking changes.
 - Binary `.pcb` does not store `descriptor` or the `derivative_id`
   registry; pickle does.
 
-## [0.14.0] - 2026-04-24
+## 0.14.0 - 2026-04-24
 
 ### Added
 - Portable `.pcb` binary serialization format for `ChebyshevApproximation`
@@ -519,14 +547,14 @@ All additions are strictly additive — no breaking changes.
   fall back to pickle.
 - `ChebyshevSlider` and `ChebyshevTT` remain pickle-only in v0.14.
 
-## [0.13.1] - 2026-04-24
+## 0.13.1 - 2026-04-24
 
 ### Changed
 
 - Bump transitive dev dependency `requests` 2.32.5 → 2.33.0 (docs
   tooling only; no runtime impact on installed wheels).
 
-## [0.13.0] - 2026-04-24
+## 0.13.0 - 2026-04-24
 
 ### Added
 
@@ -548,7 +576,7 @@ All additions are strictly additive — no breaking changes.
 Closes: `MOCAX_CONSTRUCTOR_TT_ALS`, `MocaxTT.runCompletion`,
 `MocaxTT.innerProduct`, `MocaxTT.orthLeft`/`orthRight`.
 
-## [0.12.0] - 2026-04-24
+## 0.12.0 - 2026-04-24
 
 ### Added
 - `special_points` kwarg on `ChebyshevApproximation.__init__` — declare
@@ -575,7 +603,7 @@ Closes: `MOCAX_CONSTRUCTOR_TT_ALS`, `MocaxTT.runCompletion`,
 ### MoCaX parity (4.3.1)
 Closes: core `special_points` kwarg; per-sub-interval Ns.
 
-## [0.11.0] - 2026-04-24
+## 0.11.0 - 2026-04-24
 
 ### Added
 
@@ -628,7 +656,7 @@ Closes: core `special_points` kwarg; per-sub-interval Ns.
 - `ChebyshevSpline.total_build_evals` handles heterogeneous-N auto-N
   builds by summing per-piece `n_evaluations`.
 
-## [0.10.1] - 2026-02-20
+## 0.10.1 - 2026-02-20
 
 ### Fixed
 
@@ -649,7 +677,7 @@ Closes: core `special_points` kwarg; per-sub-interval Ns.
 - Added formal References sections to `concepts.md`, `spline.md`, `sliding.md`,
   and `tensor-train.md`.
 
-## [0.10.0] - 2026-02-20
+## 0.10.0 - 2026-02-20
 
 ### Added
 
@@ -675,7 +703,7 @@ Closes: core `special_points` kwarg; per-sub-interval Ns.
 - Documentation page: "Pre-computed Values" with workflow, indexing convention,
   mathematical justification, API reference, and MoCaX Extend comparison.
 
-## [0.9.5] - 2026-02-15
+## 0.9.5 - 2026-02-15
 
 ### Added
 
@@ -690,7 +718,7 @@ Closes: core `special_points` kwarg; per-sub-interval Ns.
   8 for ChebyshevSpline), including polynomial exactness, scipy cross-validation,
   additivity, and error handling.
 
-## [0.9.0] - 2026-02-15
+## 0.9.0 - 2026-02-15
 
 ### Added
 
@@ -710,7 +738,7 @@ Closes: core `special_points` kwarg; per-sub-interval Ns.
 - New documentation page: Chebyshev Calculus (integration, roots, optimization).
 - 52 new tests for calculus operations (test_calculus.py).
 
-## [0.8.0] - 2026-02-15
+## 0.8.0 - 2026-02-15
 
 ### Added
 
@@ -723,7 +751,7 @@ Closes: core `special_points` kwarg; per-sub-interval Ns.
 - `compare_extrude_slice.py` -- MoCaX comparison script (local only, not in CI).
 - 63 new tests for extrusion and slicing across all three classes.
 
-## [0.7.0] - 2026-02-14
+## 0.7.0 - 2026-02-14
 
 ### Added
 
@@ -733,7 +761,7 @@ Closes: core `special_points` kwarg; per-sub-interval Ns.
 - Internal `_algebra.py` module with shared compatibility validation.
 - `_from_grid()` factory on `ChebyshevApproximation`, `_from_pieces()` on `ChebyshevSpline`, `_from_slides()` on `ChebyshevSlider`.
 
-## [0.6.0] - 2026-02-14
+## 0.6.0 - 2026-02-14
 
 ### Added
 
@@ -749,7 +777,7 @@ Closes: core `special_points` kwarg; per-sub-interval Ns.
 - `compare_spline.py` — MoCaX spine comparison script (local only, not in CI)
 - ~34 new tests for spline construction, accuracy, derivatives, batch eval, serialization
 
-## [0.5.0] - 2026-02-12
+## 0.5.0 - 2026-02-12
 
 ### Added
 
@@ -765,7 +793,7 @@ Closes: core `special_points` kwarg; per-sub-interval Ns.
 - `_maxvol()` module-level function implementing the maximum-volume row selection algorithm
 - `_tt_cross()` module-level function implementing TT-Cross with alternating left-right sweeps and maxvol pivot selection
 
-## [0.4.0] - 2026-02-10
+## 0.4.0 - 2026-02-10
 
 ### Added
 
@@ -777,7 +805,7 @@ Closes: core `special_points` kwarg; per-sub-interval Ns.
 - 12 new tests for error estimation (8 for barycentric, 4 for slider)
 - `compare_error_estimation.py` — local benchmarking script comparing PyChebyshev vs MoCaX error estimates
 
-## [0.3.0] - 2026-02-10
+## 0.3.0 - 2026-02-10
 
 ### Deprecated
 
@@ -791,7 +819,7 @@ Closes: core `special_points` kwarg; per-sub-interval Ns.
 - Removed Numba JIT installation instructions from all documentation
 - Removed `numba` from dev dependencies
 
-## [0.2.1] - 2026-02-10
+## 0.2.1 - 2026-02-10
 
 ### Added
 
@@ -801,7 +829,7 @@ Closes: core `special_points` kwarg; per-sub-interval Ns.
 - New documentation page: Saving & Loading Interpolants
 - 21 new tests for serialization and printing
 
-## [0.2.0] - 2026-02-09
+## 0.2.0 - 2026-02-09
 
 ### Added
 
@@ -817,13 +845,13 @@ Closes: core `special_points` kwarg; per-sub-interval Ns.
 - Getting Started section now uses `pip install pychebyshev` with code examples
 - Fixed repo URL in docs (`maxjingwezhang` → `0xC000005`)
 
-## [0.1.1] - 2026-02-07
+## 0.1.1 - 2026-02-07
 
 ### Fixed
 
 - README images now load on PyPI (use absolute GitHub URLs instead of relative paths)
 
-## [0.1.0] - 2026-02-07
+## 0.1.0 - 2026-02-07
 
 ### Added
 

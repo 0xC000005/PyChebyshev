@@ -1,0 +1,4 @@
+/* KaTeX puts a block inside an inline span, which adds an empty line above and below. */
+.md-typeset div.arithmatex > span {
+  display: block;
+}

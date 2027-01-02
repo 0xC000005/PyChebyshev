@@ -1,261 +1,174 @@
-# Pre-computed Values
+---
+title: Prices from another system
+description: Build a model from prices computed in another system, and deal with points that failed.
+---
 
-## Motivation -- Nodes First, Values Later
+# Prices from another system
 
-In production environments -- HPC clusters, distributed pricing engines, cloud
-compute -- the function to be interpolated often cannot be called from within
-Python.  The evaluation may run on a separate process, a remote node, or inside
-a proprietary pricing library.
+Build a model from prices that another system computed, for example from a CSV file.
 
-PyChebyshev's standard workflow (`__init__` + `build()`) requires a Python
-callable.  The **pre-computed values** workflow decouples node generation from
-function evaluation:
+## Quick start
 
-1. **Generate nodes** -- call `nodes()` to get the Chebyshev grid points.
-2. **Evaluate externally** -- feed the points to your own pricing engine.
-3. **Load values** -- call `from_values()` to construct the interpolant.
+Ask for the grid, price every point, and load the prices. Your function never has to run inside Python.
 
-The resulting object is *fully functional*: evaluation, derivatives,
-integration, rootfinding, optimization, algebra, extrusion/slicing, and
-serialization all work identically to a `build()`-based interpolant.
-
-## Workflow
-
-### ChebyshevApproximation
+First write the points to a file:
 
 ```python
 import numpy as np
 from pychebyshev import ChebyshevApproximation
 
-# Step 1: Get nodes (no function needed)
-info = ChebyshevApproximation.nodes(
-    domain=[[-1, 1], [0, 2]],
-    n_nodes=[15, 11],
-)
-# info['nodes_per_dim']  -> [array(15,), array(11,)]
-# info['full_grid']      -> array(165, 2)
-# info['shape']          -> (15, 11)
-
-# Step 2: Evaluate externally
-# Each row of full_grid is one (x0, x1) point.
-# Feed these to your pricing engine, collect results.
-values = my_pricing_engine(info['full_grid'])
-
-# Step 3: Reshape and build
-tensor = values.reshape(info['shape'])
-cheb = ChebyshevApproximation.from_values(
-    tensor, domain=[[-1, 1], [0, 2]],
-)
-
-# Now use it like any other interpolant
-price     = cheb.eval([0.5, 1.0])
-delta     = cheb.eval([0.5, 1.0], [1, 0])
-integral  = cheb.integrate()
+domain = [[80, 120], [0.1, 0.4], [0.25, 2]]  # spot, volatility, maturity
+grid = ChebyshevApproximation.nodes(domain, [13, 11, 11])
+np.savetxt("points.csv", grid["full_grid"], delimiter=",")
+print(grid["full_grid"].shape)
 ```
 
-### ChebyshevSpline
+```text
+(1573, 3)
+```
 
-For piecewise interpolation with knots, the same pattern applies per piece:
+Then run your pricing system on `points.csv`. This block stands in for it. It writes one price per line, in
+the same order:
+
+```python
+import math
+from scipy.special import ndtr
+
+def call(x, strike=100, rate=0.03):
+    spot, vol, maturity = x
+    sd = vol * math.sqrt(maturity)
+    d = (math.log(spot / strike) + (rate + vol**2 / 2) * maturity) / sd
+    return spot * ndtr(d) - strike * math.exp(-rate * maturity) * ndtr(d - sd)
+
+with open("points.csv") as points, open("prices.csv", "w") as prices:
+    for line in points:
+        print(call([float(x) for x in line.split(",")]), file=prices)
+```
+
+Read the prices back and make the model:
+
+```python
+values = np.loadtxt("prices.csv").reshape(grid["shape"])
+model = ChebyshevApproximation.from_values(values, domain)
+
+point = [100, 0.2, 1]
+print(f"model  {model.eval(point, [0, 0, 0]):.4f}")
+print(f"direct {call(point):.4f}")
+```
+
+```text
+model  9.4134
+direct 9.4134
+```
+
+It works like any other model, but it has no function, so it cannot build again.
+
+`ChebyshevTT.from_values(values, domain)` takes the same full grid and compresses it. Get the points from
+`ChebyshevApproximation.nodes()`; `ChebyshevTT.nodes()` returns only the nodes of each input. Sliders have
+neither method. If it warns that it stopped at `max_rank`, pass a larger `max_rank`.
+
+### Pieces
+
+A spline has one grid per piece. Price each grid, keep the list in the same order, and pass the same knots:
 
 ```python
 from pychebyshev import ChebyshevSpline
 
-# Step 1: Get per-piece nodes
-info = ChebyshevSpline.nodes(
-    domain=[[-1, 1]],
-    n_nodes=[15],
-    knots=[[0.0]],
-)
-# info['pieces']       -> list of 2 dicts (one per piece)
-# info['num_pieces']   -> 2
-# info['piece_shape']  -> (2,)
+def payoff(x):
+    spot, rate = x
+    return max(spot - 100, 0) * math.exp(-rate)
 
-# Step 2: Evaluate each piece externally
-piece_values = []
-for piece in info['pieces']:
-    vals = my_engine(piece['full_grid']).reshape(piece['shape'])
-    piece_values.append(vals)
-
-# Step 3: Build
-spline = ChebyshevSpline.from_values(
-    piece_values, domain=[[-1, 1]], knots=[[0.0]],
-)
+spline_domain = [[80, 120], [0.01, 0.08]]
+knots = [[100], []]
+pieces = ChebyshevSpline.nodes(spline_domain, [5, 7], knots)["pieces"]
+piece_values = [
+    np.array([payoff(x) for x in piece["full_grid"]]).reshape(piece["shape"])
+    for piece in pieces
+]
+spline = ChebyshevSpline.from_values(piece_values, spline_domain, knots)
+print(f"{spline.eval([110, 0.05], [0, 0]):.4f} {payoff([110, 0.05]):.4f}")
 ```
 
-The node counts come from the shape of the values. With knots, `n_nodes` can also hold
-one count per sub-interval, such as `[[15, 9]]` here. Pieces that share an interval need the
-same count on it.
+```text
+9.5123 9.5123
+```
 
-## Indexing Convention
+Each entry of `pieces` also has a `sub_domain`, which says where the piece lies.
 
-The tensor entries must satisfy:
+### Order of the values
 
-$$
-\texttt{values}[i_0, i_1, \ldots] = f\!\bigl(\texttt{nodes\_per\_dim}[0][i_0],\; \texttt{nodes\_per\_dim}[1][i_1],\; \ldots\bigr)
-$$
+`values[i, j, k]` is the price at node `i` of the first input, node `j` of the second and node `k` of the
+third. In `full_grid` the last input changes fastest, so a plain `reshape(grid["shape"])` is right. Do not
+use `order="F"`.
 
-The rows of `full_grid` follow `np.ndindex(*n_nodes)` order (C-order,
-row-major), so `values.reshape(info['shape'])` produces the correct tensor
-automatically.
+A transposed array is accepted without an error, so check one known price, as above.
 
-!!! warning "Use C-order reshape"
-    Always reshape with the default C-order: `values.reshape(info['shape'])`.
-    Do **not** use `order='F'` (Fortran-order), which would silently produce
-    incorrect tensor entries and lead to wrong interpolation results.
+### Fill in the values later
 
-For **spline pieces**, the list order follows `np.ndindex(*piece_shape)`
-(C-order).  In 2D with knots `[[0.0], [1.0]]` on domain `[[-1,1], [0,2]]`,
-the four pieces are:
-
-| Index | piece_index | sub_domain                    |
-|-------|-------------|-------------------------------|
-| 0     | (0, 0)      | [(-1, 0), (0, 1)]            |
-| 1     | (0, 1)      | [(-1, 0), (1, 2)]            |
-| 2     | (1, 0)      | [(0, 1), (0, 1)]             |
-| 3     | (1, 1)      | [(0, 1), (1, 2)]             |
-
-## Mathematical Justification
-
-Everything the interpolant needs -- *except* the function values themselves --
-depends only on the node positions:
-
-| Pre-computed data          | Depends on          |
-|----------------------------|---------------------|
-| Chebyshev nodes            | domain, n_nodes     |
-| Barycentric weights        | nodes               |
-| Differentiation matrices   | nodes, weights      |
-| Fejér quadrature weights   | nodes               |
-
-The function values appear only in `values`.  The Chebyshev nodes are
-the zeros of $T_n(x)$, mapped to each dimension's domain (Trefethen 2013,
-Ch. 3).  Since `from_values()` computes all of the above from the same node
-formula as `build()`, the resulting interpolant is **bit-identical** to one
-built the traditional way.
-
-## Examples
-
-### 1-D: sin(x) on [0, pi]
+With `defer_build=True` you make the model first and give it the values later. The model then holds its own
+domain and node counts, so you do not have to pass them around.
 
 ```python
-import numpy as np
-from pychebyshev import ChebyshevApproximation
-
-info = ChebyshevApproximation.nodes([[0, 3.14159]], [20])
-values = np.sin(info['full_grid'][:, 0]).reshape(info['shape'])
-cheb = ChebyshevApproximation.from_values(values, [[0, 3.14159]])
-
-# Integral of sin(x) on [0, pi] ~ 2.0
-print(cheb.integrate())  # 1.9999999...
+later = ChebyshevApproximation(None, domain, [13, 11, 11], defer_build=True)
+points = later.get_evaluation_points()  # the same points, in the same order
+later.set_original_function_values(values)
+print(f"{later.eval(point, [0, 0, 0]):.4f}")
 ```
 
-### Combine with Algebra
+```text
+9.4134
+```
+
+## When some points fail
+
+`from_values()` does not accept NaN. `build()` stops if your function returns NaN or raises an error, and the prices so
+far are lost unless you [record them](slow-builds.md#resume). In order of safety:
+
+1. **Shrink the domain** so that the failing corner is outside it.
+2. **Refill the gap from its neighbours,** if only one node per line is missing and the true price is smooth
+   there. In the table below, a second missing node makes the error ten times larger. Do not refill if the
+   pricer fails because the price itself blows up.
+3. **Never fill with zero.** That damages the whole model, not only the corner.
+
+This refills along one input. Choose the input that lost the fewest nodes per line.
 
 ```python
-# Two proxies built externally
-cheb_a = ChebyshevApproximation.from_values(vals_a, domain)
-cheb_b = ChebyshevApproximation.from_values(vals_b, domain)
+from numpy.polynomial.chebyshev import chebfit, chebval
 
-# Portfolio-level proxy
-portfolio = 0.6 * cheb_a + 0.4 * cheb_b
+def refill(values, nodes, domain, axis):
+    """Replace NaN with a fit through the good nodes of the same line."""
+    values = np.moveaxis(values.copy(), axis, -1)
+    low, high = domain[axis]
+    u = (2 * nodes[axis] - low - high) / (high - low)
+    for i in np.ndindex(values.shape[:-1]):
+        good = np.isfinite(values[i])
+        if not good.all():
+            fit = chebfit(u[good], values[i][good], good.sum() - 1)
+            values[i][~good] = chebval(u[~good], fit)
+    return np.moveaxis(values, -1, axis)
+
+broken = values.copy()
+spot, vol, maturity = np.meshgrid(*grid["nodes_per_dim"], indexing="ij")
+broken[(vol < 0.11) & (maturity < 0.5)] = np.nan
+refilled = refill(broken, grid["nodes_per_dim"], domain, axis=1)
+error = np.abs(refilled - values).max()
+print(f"{np.isnan(broken).sum()} prices refilled, off by at most {error:.4f}")
 ```
 
-### Save & Load
-
-```python
-cheb.save("my_proxy.pkl")
-loaded = ChebyshevApproximation.load("my_proxy.pkl")
+```text
+39 prices refilled, off by at most 0.0010
 ```
 
-## Error Handling
+Here is the largest error at 4,000 random points for the model above, when the pricer fails at low volatility
+and a maturity below half a year:
 
-| Error                        | Raised when                                     |
-|------------------------------|--------------------------------------------------|
-| `ValueError` (shape)        | `values` does not have one axis per dimension    |
-| `ValueError` (NaN/Inf)      | `values` contains non-finite values              |
-| `ValueError` (pieces)       | The number of pieces is wrong, or two pieces on the same interval have different node counts |
-| `ValueError` (domain)       | `lo >= hi` for any dimension                     |
-| `RuntimeError` (build)      | Calling `build()` on a `from_values` object (no function) |
+| Volatility nodes lost per line | Outside the corner | Inside it |
+|---|---:|---:|
+| 1, refilled | 0.0003 | 0.0008 |
+| 2, refilled | 0.003 | 0.01 |
+| 3, refilled | 0.02 | 0.02 |
+| 1, filled with zero | 6.7 | 23 |
 
-!!! note "Calling `build()` on a `from_values` result"
-    Objects created via `from_values()` have `function=None`.  To re-build
-    with a different set of values, create a new object via `from_values()`.
-    To re-build from a callable, assign a function first:
-    `cheb.function = my_func`, then `cheb.build()`.
+With no failures the largest error is 0.0005.
 
-## Combining with Other Features
-
-Objects created via `from_values()` support **all** PyChebyshev operations:
-
-- **Evaluation & derivatives** -- `eval()`, `eval_batch()`, `eval_multi()`
-- **Calculus** -- `integrate()`, `roots()`, `minimize()`, `maximize()`
-- **Algebra** -- `+`, `-`, `*`, `/` (including with `build()`-based objects)
-- **Extrusion & slicing** -- `extrude()`, `slice()`
-- **Serialization** -- `save()`, `load()`
-- **Error estimation** -- `error_estimate()`
-
-## API Reference
-
-### `ChebyshevApproximation.nodes()`
-
-| Parameter         | Type                     | Description                    |
-|-------------------|--------------------------|--------------------------------|
-| `domain`          | list of (float, float)   | Bounds per dimension           |
-| `n_nodes`         | list of int              | Nodes per dimension            |
-
-**Returns** `dict` with keys `'nodes_per_dim'`, `'full_grid'`, `'shape'`.
-
-### `ChebyshevApproximation.from_values()`
-
-| Parameter               | Type              | Description                        |
-|-------------------------|-------------------|------------------------------------|
-| `values`                | array             | Function values, one axis per dimension. The shape gives the node counts |
-| `domain`                | list of (float, float) | Bounds per dimension          |
-| `max_derivative_order`  | int (default 2)   | Maximum derivative order           |
-
-**Returns** `ChebyshevApproximation` with `function=None`.
-
-### `ChebyshevSpline.nodes()`
-
-| Parameter         | Type                     | Description                    |
-|-------------------|--------------------------|--------------------------------|
-| `domain`          | list of (float, float)   | Bounds per dimension           |
-| `n_nodes`         | list of int, or list of list of int | Nodes per dimension for every piece, or per sub-interval |
-| `knots`           | list of list of float    | Knot positions per dimension   |
-
-**Returns** `dict` with keys `'pieces'`, `'num_pieces'`, `'piece_shape'`.
-
-### `ChebyshevSpline.from_values()`
-
-| Parameter               | Type                  | Description                        |
-|-------------------------|-----------------------|------------------------------------|
-| `values`                | list of arrays        | One array per piece, in C-order    |
-| `domain`                | list of (float, float)| Bounds per dimension               |
-| `knots`                 | list of list of float | Knot positions per dimension       |
-| `max_derivative_order`  | int (default 2)       | Maximum derivative order           |
-
-**Returns** `ChebyshevSpline` with `function=None`.
-
-## Comparison with MoCaX Extend
-
-PyChebyshev's `nodes()` + `from_values()` is analogous to the MoCaX Extend
-workflow, which also supports decoupled node generation and value loading:
-
-| Step                | PyChebyshev                                | MoCaX Extend                                   |
-|---------------------|--------------------------------------------|-------------------------------------------------|
-| Get nodes           | `ChebyshevApproximation.nodes()`           | `MocaxExtend.cheb_pts_per_dimension`            |
-| Load values         | `ChebyshevApproximation.from_values()`     | `MocaxExtend.set_subgrid_values()`              |
-| Finalize            | (immediate)                                | `MocaxExtend.run_rank_adaptive_algo()`          |
-| Grid type           | Full tensor grid                           | Random subgrid (TT compression)                 |
-| Compression         | None (exact on grid)                       | TT decomposition (lossy)                        |
-
-## See Also
-
-- [Chebyshev Algebra](algebra.md) -- combine from_values interpolants
-- [Chebyshev Calculus](calculus.md) -- integrate, find roots, optimize
-- [Extrusion & Slicing](extrude-slice.md) -- add/fix dimensions
-- [Saving & Loading](serialization.md) -- persist from_values objects
-
-## References
-
-- Trefethen, L. N. (2013). *Approximation Theory and Approximation Practice.*
-  SIAM. Chapter 3.
+Prices inside the corner are guesses. Check a few points just outside it with the real pricer.

@@ -2,43 +2,78 @@ site_name: PyChebyshev
 site_description: Replace slow Python functions with fast Chebyshev polynomials, and get their derivatives too
 site_url: https://0xc000005.github.io/PyChebyshev/
 repo_url: https://github.com/0xC000005/PyChebyshev
-repo_name: PyChebyshev
+repo_name: 0xC000005/PyChebyshev
+edit_uri: edit/main/docs/
+copyright: >-
+  <a href="https://github.com/0xC000005/PyChebyshev/blob/main/LICENSE">MIT License</a> &middot;
+  <a href="https://github.com/0xC000005/PyChebyshev/issues">Report a problem</a>
 
 theme:
   name: material
+  icon:
+    repo: fontawesome/brands/github
   features:
+    - content.action.edit
     - content.code.copy
+    - navigation.footer
     - navigation.sections
+    - navigation.tabs
     - navigation.top
     - search.highlight
+    - toc.follow
   palette:
-    - scheme: default
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
       primary: indigo
       accent: indigo
+      toggle:
+        icon: material/weather-night
+        name: Use dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: Use light mode
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/0xC000005/PyChebyshev
+      name: Source on GitHub
+    - icon: fontawesome/brands/python
+      link: https://pypi.org/project/pychebyshev/
+      name: Package on PyPI
+
+validation:
+  anchors: warn # With --strict, a link to a heading that no longer exists fails the build.
 
 exclude_docs: |
   superpowers/
 
 markdown_extensions:
+  - admonition
+  - attr_list
   - pymdownx.arithmatex:
       generic: true
+  - pymdownx.details
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.snippets:
       check_paths: true
   - pymdownx.superfences
-  - admonition
-  - pymdownx.details
   - toc:
       permalink: true
 
 extra_javascript:
   - javascripts/katex.js
-  - https://unpkg.com/katex@0/dist/katex.min.js
-  - https://unpkg.com/katex@0/dist/contrib/auto-render.min.js
+  - https://unpkg.com/katex@0.19.8/dist/katex.min.js
+  - https://unpkg.com/katex@0.19.8/dist/contrib/auto-render.min.js
 
 extra_css:
-  - https://unpkg.com/katex@0/dist/katex.min.css
+  - stylesheets/extra.css
+  - https://unpkg.com/katex@0.19.8/dist/katex.min.css
 
 plugins:
   - search
@@ -47,6 +82,9 @@ plugins:
         python:
           options:
             show_source: false
+            show_bases: false
+            show_root_heading: true
+            show_root_full_path: false
             docstring_style: numpy
             members_order: source
             filters: ["!^_"]
@@ -54,27 +92,24 @@ plugins:
 
 nav:
   - Home: index.md
-  - Getting Started: getting-started.md
-  - User Guide:
-      - Mathematical Concepts: user-guide/concepts.md
-      - Usage Patterns: user-guide/usage.md
-      - Saving & Loading: user-guide/serialization.md
-      - Binary Format: user-guide/binary-format.md
-      - Computing Greeks: user-guide/greeks.md
-      - Sliding Technique: user-guide/sliding.md
-      - Chebyshev Splines: user-guide/spline.md
-      - Tensor Train: user-guide/tensor-train.md
-      - Tensor Train Algebra: user-guide/tensor-train-algebra.md
-      - Chebyshev Algebra: user-guide/algebra.md
-      - Extrusion & Slicing: user-guide/extrude-slice.md
-      - Chebyshev Calculus: user-guide/calculus.md
-      - Pre-computed Values: user-guide/from-values.md
-      - Error Estimation: user-guide/error-estimation.md
-      - Error-Driven Construction: user-guide/error-driven-construction.md
-      - Special Points: user-guide/special-points.md
-      - Ergonomics: user-guide/ergonomics.md
-      - Build & Diagnostics: user-guide/build-diagnostics.md
-      - Adaptive Refinement: user-guide/adaptive-refinement.md
-  - API Reference: api/reference.md
-  - Benchmarks: benchmarks.md
-  - Roadmap: roadmap.md
+  - Get started: getting-started.md
+  - Guides:
+      - Build a model:
+          - Check the accuracy: user-guide/error-estimation.md
+          - Split at a kink: user-guide/spline.md
+          - "Many inputs: tensor train": user-guide/tensor-train.md
+          - "Many inputs: sliding": user-guide/sliding.md
+          - Prices from another system: user-guide/from-values.md
+          - Speed up a slow build: user-guide/slow-builds.md
+      - Use a model:
+          - Compute Greeks: user-guide/greeks.md
+          - Combine trades: user-guide/algebra.md
+          - Integrals, roots and extremes: user-guide/calculus.md
+          - Which inputs matter: user-guide/adaptive-refinement.md
+          - Save and load: user-guide/serialization.md
+  - How it works: user-guide/concepts.md
+  - Reference:
+      - API: api/reference.md
+      - Binary file format: user-guide/binary-format.md
+      - Benchmarks: benchmarks.md
+  - Release notes: release-notes.md

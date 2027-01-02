@@ -69,7 +69,7 @@ model = ChebyshevApproximation(
     knock_out_call,
     domain=[[90, 120], [0.15, 0.40], [0.00, 0.05]],  # spot, volatility, rate
     n_nodes=[11, 9, 5],
-).build(verbose=False)  # calls knock_out_call 495 times
+).build()  # calls knock_out_call 495 times
 
 market = [100, 0.25, 0.03]
 price, delta, gamma = model.eval_multi(market, [[0, 0, 0], [1, 0, 0], [2, 0, 0]])
@@ -111,7 +111,7 @@ It pays off when **all three** are true:
 - [Compute Greeks](https://0xc000005.github.io/PyChebyshev/user-guide/greeks/), [add trades into one model](https://0xc000005.github.io/PyChebyshev/user-guide/algebra/) or
   [load prices computed in another system](https://0xc000005.github.io/PyChebyshev/user-guide/from-values/).
 - [API reference](https://0xc000005.github.io/PyChebyshev/api/reference/), [benchmarks](https://0xc000005.github.io/PyChebyshev/benchmarks/) and
-  [changelog](https://github.com/0xC000005/PyChebyshev/blob/main/CHANGELOG.md).
+  [release notes](https://0xc000005.github.io/PyChebyshev/release-notes/).
 
 Report problems on the [issue tracker](https://github.com/0xC000005/PyChebyshev/issues). To change the
 code, read [CONTRIBUTING.md](https://github.com/0xC000005/PyChebyshev/blob/main/CONTRIBUTING.md).
