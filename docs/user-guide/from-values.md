@@ -128,6 +128,49 @@ print(f"{later.eval(point, [0, 0, 0]):.4f}")
 9.4134
 ```
 
+## Fit existing results at scattered points { #scattered }
+
+If you already have a file of results and cannot choose the points, use `from_samples()`. It fits a polynomial by least
+squares and returns an ordinary `ChebyshevApproximation`. The file here stands for 500 stored option prices, rounded to
+the cent:
+
+```python
+import numpy as np
+from scipy.special import ndtr
+from pychebyshev import ChebyshevApproximation
+
+rng = np.random.default_rng(0)
+spot, vol = rng.uniform(80, 120, 500), rng.uniform(0.1, 0.4, 500)
+d = (np.log(spot / 100) + 0.03 + vol**2 / 2) / vol
+price = spot * ndtr(d) - 100 * np.exp(-0.03) * ndtr(d - vol)
+np.savetxt("results.csv", np.column_stack([spot, vol, price]), fmt=["%.4f", "%.4f", "%.2f"])
+
+data = np.loadtxt("results.csv")
+points, values = data[:, :2], data[:, 2]
+domain = [[80, 120], [0.1, 0.4]]
+
+# Keep the last 100 rows to measure the error.
+model = ChebyshevApproximation.from_samples(points[:400], values[:400], domain, degree=6)
+errors = model.eval_batch(points[400:]) - values[400:]
+print(f"{np.sqrt(np.mean(errors**2)):.4f}")
+print(f"{model.eval([100, 0.2], [1, 0]):.4f}")  # the exact delta is 0.5987
+```
+
+```text
+0.0076
+0.5995
+```
+
+- **Number of samples.** With `d` inputs, degree `p` has `math.comb(p + d, d)` terms: 28 here. Use at least three times as
+  many samples. With fewer samples than terms you get an error. It is practical up to about 10 inputs, because the model stores
+  `(p + 1)**d` values.
+- **Check with rows you left out.** The error on the rows used for the fit is too low.
+- **Correlated inputs.** The model is only good near the samples. If the inputs move together, parts of the domain are empty and the model
+  can be very wrong there. The left-out rows do not show this, because they lie near the other samples. `integrate()`,
+  `sobol_indices()`, `minimize()` and `maximize()` use the whole domain, so do not trust them in this case. `from_samples()` warns
+  when the fit is badly determined, but weaker correlation also makes the model worse without a warning.
+- **If you can choose the points, use `nodes()` and `from_values()`.** They need far fewer points for the same accuracy.
+
 ## When some points fail
 
 `from_values()` does not accept NaN. `build()` stops if your function returns NaN or raises an error, and the prices so

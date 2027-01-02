@@ -52,6 +52,9 @@ change which input ranked first. To get the old numbers from a model without kno
   [Name the points that matter](https://0xc000005.github.io/PyChebyshev/user-guide/tensor-train/#check-points).
 - **Your own input distributions.** `sobol_indices(distributions)` takes one `scipy.stats` distribution per input. See
   [Which inputs matter](https://0xc000005.github.io/PyChebyshev/user-guide/adaptive-refinement/#distributions).
+- **Fit existing results.** `ChebyshevApproximation.from_samples(points, values, domain, degree)` fits results at scattered
+  points by least squares. See
+  [Fit existing results](https://0xc000005.github.io/PyChebyshev/user-guide/from-values/#scattered).
 
 ### Other changes
 
