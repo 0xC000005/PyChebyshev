@@ -2,8 +2,7 @@
 
 Implements TT-Cross approximation for building Chebyshev interpolants
 of high-dimensional functions from O(d * n * r^2) function evaluations
-instead of O(n^d). Evaluation uses vectorized TT inner products via
-numpy einsum.
+instead of O(n^d).
 
 References
 ----------

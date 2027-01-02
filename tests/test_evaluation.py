@@ -87,6 +87,7 @@ def test_a_batch_takes_several_orders(kind):
     orders = [*exact, (1, 0, 0)]
     expected = np.column_stack([*exact.values(), 3 * x**2 * y])
     assert model.eval_batch(points, orders) == pytest.approx(expected, abs=1e-9)
+    assert model.eval_batch(points, iter(orders)) == pytest.approx(expected, abs=1e-9)
     assert model.eval_batch(points, np.array(orders[:1])).shape == (2102, 1)
     assert model.eval_batch(np.empty((0, 3)), orders).shape == (0, 8)
     for wrong in ([[1, 0]], [[3, 0, 0]], [[1, 0, 0], 0], []):

@@ -424,6 +424,8 @@ class _Interpolant:
             If ``derivative_id`` is not registered.
         """
         self._check_built()
+        if derivative_order is not None:
+            derivative_order = list(derivative_order)  # an iterator can be read only once
         several = derivative_order is not None and any(map(np.iterable, derivative_order))
         if several and derivative_id is None:
             orders = [_check_orders(order, self) for order in derivative_order]

@@ -37,7 +37,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when they are too few or leave parts of the domain empty.
 - `eval_batch(points, [order, ...])` returns one column per derivative order, on all four classes.
   `ChebyshevTT` now shares the work between orders, in `eval_multi()` too: the value and all first
-  derivatives take about two to three times as long as the value alone.
+  derivatives take about three times as long as the value alone.
 
 ### Changed
 

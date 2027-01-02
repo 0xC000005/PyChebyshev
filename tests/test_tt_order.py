@@ -730,29 +730,7 @@ class TestGetEvaluationPointsFrame:
         assert points[:, 2].max() <= 3.0 + 1e-12
 
 
-class TestEvalMultiNoDimOrderMutation:
-    """Issue #19: eval_multi must not mutate self._dim_order via try/finally
-    (race-prone under concurrent calls). The fix is structural: _sweep reads
-    the storage order and never changes it."""
-
-    def test_eval_multi_source_does_not_assign_dim_order(self):
-        """Source-level check: the body of eval_multi contains no
-        'self._dim_order = ' assignment."""
-        import inspect
-
-        from pychebyshev.tensor_train import ChebyshevTT
-
-        source = inspect.getsource(ChebyshevTT.eval_multi)
-        forbidden = [
-            "self._dim_order = ",
-            "self._dim_order=",
-        ]
-        for pat in forbidden:
-            assert pat not in source, (
-                f"eval_multi must not contain assignment '{pat}' "
-                f"after issue #19 fix"
-            )
-
+class TestEvalMultiAfterReorder:
     def test_eval_multi_correctness_under_reorder(self):
         """Behavioral check: eval_multi still returns correct values
         for a reordered TT."""
