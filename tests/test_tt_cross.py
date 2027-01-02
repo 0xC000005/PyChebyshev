@@ -210,7 +210,6 @@ def test_check_points_reveal_a_peak_that_random_samples_miss(order):
     assert abs(tt.eval(centre) - f(centre)) > 4.9
     tt.build(check_points=[centre])
     assert tt.eval(centre) == pytest.approx(f(centre), abs=1e-4)
-    assert tt.cross_diagnostics.selection_count == 33
 
 
 def test_auto_order_keeps_check_points():

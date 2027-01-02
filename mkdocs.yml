@@ -105,6 +105,7 @@ nav:
       - Use a model:
           - Compute Greeks: user-guide/greeks.md
           - Combine trades: user-guide/algebra.md
+          - Solve for an unknown function: user-guide/solve-equations.md
           - Integrals, roots and extremes: user-guide/calculus.md
           - Which inputs matter: user-guide/adaptive-refinement.md
           - Save and load: user-guide/serialization.md

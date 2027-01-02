@@ -125,6 +125,51 @@ print(model.eval_batch(scenarios, [1, 0, 0]).round(4))
 [0.43   0.5968 0.7344]
 ```
 
+## Ladders { #ladders }
+
+`eval_grid()` takes one list per input and returns every combination. This is a spot and volatility
+ladder. The third input, maturity, is held at six months:
+
+```python
+import numpy as np
+from scipy.special import ndtr
+from pychebyshev import ChebyshevApproximation
+
+def call(x):
+    spot, vol, maturity = x.T
+    sd = vol * np.sqrt(maturity)
+    d = (np.log(spot / 100) + (0.05 + vol**2 / 2) * maturity) / sd
+    return spot * ndtr(d) - 100 * np.exp(-0.05 * maturity) * ndtr(d - sd)
+
+model = ChebyshevApproximation(
+    call, [[80, 120], [0.15, 0.35], [0.25, 1]], [15, 15, 15], vectorized=True
+).build()
+spots, vols = [90, 100, 110], [0.18, 0.2, 0.22, 0.25]
+print(model.eval_grid([spots, vols, [0.5]])[:, :, 0].round(3))
+print(model.eval_grid([spots, vols, [0.5]], [1, 0, 0])[:, :, 0].round(3))  # Delta
+```
+
+```text
+[[ 1.909  2.349  2.805  3.507]
+ [ 6.342  6.889  7.437  8.26 ]
+ [13.685 14.075 14.495 15.166]]
+[[0.285 0.309 0.33  0.357]
+ [0.603 0.598 0.594 0.591]
+ [0.843 0.822 0.803 0.779]]
+```
+
+It exists on all four classes. On `ChebyshevApproximation` it is also fast, because it works along one
+input at a time. Times in milliseconds, on models with 15 nodes per input:
+
+| Ladder | Points | `eval_batch()` | `eval_grid()` |
+|---|---|---|---|
+| 21 x 11 | 231 | 0.12 | 0.04 |
+| 200 x 100 | 20,000 | 7.9 | 0.09 |
+| 21 x 11 x 5 | 1,155 | 0.63 | 0.06 |
+| 100 x 20 x 10 | 20,000 | 13.1 | 0.10 |
+
+On the other classes it takes as long as `eval_batch()` and saves you building the list of points.
+
 ## A function with several outputs { #several-outputs }
 
 One pricing run often gives many numbers, such as one price per strike. Return them as a flat array or
@@ -166,6 +211,7 @@ print(round(at_the_money.eval([100, 0.2, 1]), 2))
 - All outputs share one grid. With `error_threshold`, it grows until the worst output meets the threshold, so
   bring outputs of very different size to a similar scale first.
 - With `vectorized=True`, return an array of shape `(m, outputs)`.
+- For an ordinary model, return a plain number. An array of length 1 counts as several outputs.
 - Only `ChebyshevApproximation` takes several outputs. The other classes raise an error.
 
 ## Passing data to your function { #passing-data-to-your-function }
