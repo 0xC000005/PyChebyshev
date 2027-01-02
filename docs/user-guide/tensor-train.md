@@ -182,6 +182,64 @@ values = tt.eval_batch(points)
 deltas = tt.eval_batch(points, [1, 0, 0, 0, 0])
 ```
 
+### Every first derivative of a whole book { #several-derivatives }
+
+To get several derivatives at many points, pass a list of orders to `eval_batch()`. The result has
+one row per point and one column per order:
+
+```python
+import numpy as np
+from scipy.special import ndtr
+from pychebyshev import ChebyshevTT
+
+def black_scholes(x):  # one row per point
+    spot, strike, maturity, vol, rate = x.T
+    sd = vol * np.sqrt(maturity)
+    d = (np.log(spot / strike) + (rate + vol**2 / 2) * maturity) / sd
+    return spot * ndtr(d) - strike * np.exp(-rate * maturity) * ndtr(d - sd)
+
+domain = [[80, 120], [90, 110], [0.25, 1], [0.15, 0.35], [0.01, 0.08]]
+tt = ChebyshevTT(
+    black_scholes, domain, [11] * 5, max_rank=15, tolerance=1e-5, vectorized=True
+).build()
+
+lo, hi = np.transpose(domain)
+trades = np.random.default_rng(0).uniform(lo, hi, (10_000, 5))
+
+orders = np.vstack([np.zeros(5, int), np.eye(5, dtype=int)])  # the value, then each input
+table = tt.eval_batch(trades, orders)
+print(table.shape)
+
+spot, strike, maturity, vol, rate = trades.T
+d = (np.log(spot / strike) + (rate + vol**2 / 2) * maturity) / (vol * np.sqrt(maturity))
+print(f"largest price error {np.abs(table[:, 0] - black_scholes(trades)).max():.4f}")
+print(f"largest delta error {np.abs(table[:, 1] - ndtr(d)).max():.4f}")
+```
+
+```text
+(10000, 6)
+largest price error 0.0008
+largest delta error 0.0002
+```
+
+Ask for everything in one call. A tensor train is a chain of small matrices, one per input. The delta
+of one input changes one link, so the products to its left and right are computed once and shared by
+all the deltas. Microseconds per point, for 20,000 points and 11 nodes per input:
+
+| Inputs | Largest rank | Value only | Value and all deltas, one call per order | In one call |
+|---|---|---|---|---|
+| 5 | 11 | 1.3 | 9.6 | 2.8 |
+| 10 | 13 | 2.3 | 31 | 6.0 |
+| 20 | 15 | 4.1 | 93 | 9.4 |
+
+At a single point, `eval_multi()` shares the work in the same way: 0.55 ms for the value and 20
+deltas, against 4.1 ms for 21 calls of `eval()`. Timings are from one machine.
+
+- Columns follow your list and your input order, also after `reorder()` or `with_auto_order()`.
+- Second derivatives in one input share the work too. A mixed derivative shares only the
+  part of the chain outside its inputs.
+- The answers are the same as from separate calls. Sharing makes them faster, not more accurate.
+
 ## Input order { #input-order }
 
 The order of the inputs matters. Inputs that affect each other should sit next to each other, because that keeps the

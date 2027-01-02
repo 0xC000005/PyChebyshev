@@ -74,6 +74,30 @@ def test_batch_derivatives_of_a_train_and_a_slider_are_exact():
 
 
 @pytest.mark.parametrize("kind", KINDS)
+def test_a_batch_takes_several_orders(kind):
+    model = make(kind, function=lambda x: x[0] ** 3 * x[1] + x[2] ** 2)
+    lo, hi = np.transpose(DOMAIN)
+    # More points than one block of a tensor train. The first two are corners.
+    points = np.vstack([lo, hi, np.random.default_rng(2).uniform(lo, hi, (2100, 3))])
+    x, y, z = points.T
+    exact = {
+        (0, 0, 1): 2 * z, (1, 0, 0): 3 * x**2 * y, (0, 0, 0): x**3 * y + z**2,
+        (1, 1, 0): 3 * x**2, (0, 1, 0): x**3, (2, 0, 0): 6 * x * y, (1, 0, 1): 0 * x,
+    }
+    orders = [*exact, (1, 0, 0)]
+    expected = np.column_stack([*exact.values(), 3 * x**2 * y])
+    assert model.eval_batch(points, orders) == pytest.approx(expected, abs=1e-9)
+    assert model.eval_batch(points, iter(orders)) == pytest.approx(expected, abs=1e-9)
+    assert model.eval_batch(points, np.array(orders[:1])).shape == (2102, 1)
+    assert model.eval_batch(np.empty((0, 3)), orders).shape == (0, 8)
+    for wrong in ([[1, 0]], [[3, 0, 0]], [[1, 0, 0], 0], []):
+        with pytest.raises((ValueError, TypeError)):
+            model.eval_batch(points, wrong)
+    with pytest.raises(ValueError, match="not both"):
+        model.eval_batch(points, orders, derivative_id=0)
+
+
+@pytest.mark.parametrize("kind", KINDS)
 def test_no_order_means_the_value(kind):
     model, point = make(kind), [0.5, 1.0, 2.25]
     value = model.eval(point)
@@ -105,6 +129,7 @@ def test_one_input_accepts_a_flat_batch(kind):
     for order in ([0], [1]):
         flat = model.eval_batch(x, order)
         assert flat.shape == (6,)
+        assert np.array_equal(model.eval_batch(x, [order]), flat[:, None])
         assert np.array_equal(flat, model.eval_batch(x[:, None], order))
     assert model.eval_batch(list(x)) == pytest.approx(np.sin(x), abs=1e-9)
     with pytest.raises(ValueError, match="points must have shape"):

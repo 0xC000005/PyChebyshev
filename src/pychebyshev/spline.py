@@ -518,11 +518,12 @@ class ChebyshevSpline(_Interpolant):
         _, piece = self._find_piece(point)
         return piece._evaluate(point, orders)
 
-    def _evaluate_batch(self, points, order):
+    def _evaluate_batch(self, points, orders):
         """Evaluate at points that have already been checked, piece by piece."""
-        self._check_knot_boundary(points.T, order)
+        for order in orders:
+            self._check_knot_boundary(points.T, order)
         N = points.shape[0]
-        results = np.empty(N)
+        results = np.empty((N, len(orders)))
 
         # Compute piece index for each point (vectorised per dimension)
         multi_indices = np.zeros((N, self.num_dimensions), dtype=int)
@@ -543,7 +544,7 @@ class ChebyshevSpline(_Interpolant):
         # Group by piece and batch-eval
         for piece_idx in np.unique(flat_indices):
             mask = flat_indices == piece_idx
-            results[mask] = self._pieces[piece_idx]._evaluate_batch(points[mask], order)
+            results[mask] = self._pieces[piece_idx]._evaluate_batch(points[mask], orders)
 
         return results
 

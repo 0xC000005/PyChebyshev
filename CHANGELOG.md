@@ -61,6 +61,10 @@ change which input ranked first. To get the old numbers from a model without kno
   [Solve for an unknown function](https://0xc000005.github.io/PyChebyshev/user-guide/solve-equations/).
 - **Ladders.** `eval_grid(axes)` evaluates every combination of the given coordinates. It works on all four classes and is
   fast on `ChebyshevApproximation`. See [Ladders](https://0xc000005.github.io/PyChebyshev/getting-started/#ladders).
+- **Several derivatives in one pass.** `eval_batch()` takes a list of orders and returns one column per order. Tensor
+  trains share the work between them: with 20 inputs, the price and all 20 deltas take 2.3 times as long as the price
+  alone. `eval_multi()` on a tensor train shares it too. See
+  [Every first derivative of a whole book](https://0xc000005.github.io/PyChebyshev/user-guide/tensor-train/#several-derivatives).
 
 ### Other changes
 

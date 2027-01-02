@@ -227,13 +227,16 @@ class ChebyshevSlider(_Interpolant):
             for order in orders
         ]
 
-    def _evaluate_batch(self, points, order):
-        """Evaluate at points that have already been checked."""
-        values = self._combine(
-            order, lambda slide, group, sub: slide._evaluate_batch(points[:, group], sub)
-        )
-        # A derivative across groups is a single zero.
-        return np.full(len(points), values)
+    def _evaluate_batch(self, points, orders):
+        """Evaluate at points that have already been checked, one column per order."""
+        results = np.empty((len(points), len(orders)))
+        for column, order in enumerate(orders):
+            # A derivative across groups is a single zero.
+            results[:, column] = self._combine(
+                order,
+                lambda slide, group, sub: slide._evaluate_batch(points[:, group], [sub])[:, 0],
+            )
+        return results
 
     # ------------------------------------------------------------------
     # Error estimation
