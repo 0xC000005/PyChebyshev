@@ -1140,7 +1140,8 @@ class ChebyshevApproximation(_Interpolant):
         ``ravel()``. The matrix does not depend on the values, so it can be
         used to solve for them, as in a Bellman, Euler or pricing equation. A model made with
         ``defer_build=True`` is enough: it has a grid and no function. Once the values are
-        known, pass them to ``set_original_function_values()``.
+        known, pass them to ``set_original_function_values()``. With several inputs, pass
+        ``values.reshape(model.n_nodes)``.
 
         Parameters
         ----------
