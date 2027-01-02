@@ -60,18 +60,18 @@ cheb = ChebyshevApproximation(g, [[-1, 1]] * 3, [5, 5, 5]).build()
 result = cheb.sobol_indices()
 # Rounded:
 # {
-#   "first_order": {0: 0.0, 1: 0.0, 2: 0.333},
-#   "total_order": {0: 0.667, 1: 0.667, 2: 0.333},
-#   "variance": 0.375,
+#   "first_order": {0: 0.0, 1: 0.0, 2: 0.429},
+#   "total_order": {0: 0.571, 1: 0.571, 2: 0.429},
+#   "variance": 0.194,
 # }
 ```
 
 - `first_order[i]` — fraction of total variance driven by dimension `i` alone
 - `total_order[i]` — fraction including all interactions involving dimension `i`
-- `variance` — probability variance with independent Chebyshev inputs. On each normalized axis, X = cos(U) for U uniform on [0, π]. These inputs fall near the edges of the domain more often than uniform ones, and they do not follow your market data.
+- `variance` — variance of the output
 
 Inputs 0 and 1 act only through their product, so their first-order indices are zero although
-they carry two thirds of the variance. Use the total-order index to decide whether an input
+they carry 57% of the variance. Use the total-order index to decide whether an input
 matters.
 
 For nonconstant functions, first-order indices sum to one for additive models.
@@ -79,11 +79,31 @@ The deficit `1 − Σ S_i` measures interaction effects. Total-order indices
 include every interaction involving the corresponding dimension. These methods
 are available on `ChebyshevApproximation`, `ChebyshevSpline` and `ChebyshevTT`.
 
-For a spline, each axis chooses an interval in proportion to its length and
-uses the local Chebyshev weight within it. The variance includes the variation
-of the piece means. Adding knots can change the input distribution.
-For example, a step from zero to one at 0.5 on [-1, 1] has probability variance 3/16,
-even though each piece is constant. Its first- and total-order indices are one.
+### Use your own input distributions
+
+By default every input is uniform on its domain, so a wider domain gives an input more
+weight. If you know how your inputs vary, pass one `scipy.stats` distribution per
+dimension. `None` keeps an input uniform:
+
+```python
+from scipy import stats
+
+result = cheb.sobol_indices([stats.norm(0, 0.2), None, None])
+# Rounded:
+# {
+#   "first_order": {0: 0.0, 1: 0.0, 2: 0.862},
+#   "total_order": {0: 0.138, 1: 0.138, 2: 0.862},
+#   "variance": 0.097,
+# }
+```
+
+- The inputs are independent. Correlated inputs are not supported.
+- Use continuous distributions. Discrete ones give only two or three correct digits.
+- Each distribution is conditioned on the domain, because the model knows nothing outside it.
+  Build the model on a domain that covers the values you expect.
+- For a sample of past values, pass `stats.rv_histogram(np.histogram(values, 50), density=False)`.
+
+Knots do not change the result, because they do not change the input distributions.
 
 ## Auto dim-reordering for Tensor Train
 
