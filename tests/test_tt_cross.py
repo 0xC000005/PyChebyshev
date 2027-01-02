@@ -192,9 +192,10 @@ def test_check_points_reveal_a_peak_that_random_samples_miss(order):
 def test_auto_order_keeps_check_points():
     centre = [NODES[i] for i in (4, 7, 11, 2)]
     f = peak_at(centre)
-    tt = ChebyshevTT.with_auto_order(
-        f, [[-1, 1]] * 4, [17] * 4, tolerance=1e-5, check_points=[centre]
-    )
+    grid = [[-1, 1]] * 4, [17] * 4
+    missed = ChebyshevTT.with_auto_order(f, *grid, tolerance=1e-5)
+    assert abs(missed.eval(centre) - f(centre)) > 4.9
+    tt = ChebyshevTT.with_auto_order(f, *grid, tolerance=1e-5, check_points=[centre])
     assert tt.eval(centre) == pytest.approx(f(centre), abs=1e-4)
 
 
@@ -213,7 +214,8 @@ def test_warns_when_a_check_point_is_wrong_between_nodes(method):
 def test_check_point_on_a_zero_of_the_function_gives_no_false_warning():
     # Rounding error at a zero is not a miss. The function has size 1 elsewhere.
     tt = ChebyshevTT(lambda x: x[0] * x[1] + x[2], [[-1, 1]] * 3, [5] * 3)
-    calls = tt.build().total_build_evals
-    assert tt.build(check_points=[[0.3, 0.5, -0.15]]).total_build_evals >= calls + 1
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        tt.build(check_points=[[0.3, 0.5, -0.15]])
     with pytest.raises(ValueError, match="outside domain"):
         tt.build(check_points=[[0, 0, 2]])

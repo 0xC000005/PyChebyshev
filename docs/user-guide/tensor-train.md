@@ -287,7 +287,8 @@ The random checks can miss a narrow peak, and the build then reports success.
 If you know where something happens, name the point:
 
 ```python
-tt.build(check_points=[[100.0, 0.02, 0.2]])   # one row per point
+# At the money, at the shortest maturity. One row per point.
+tt.build(check_points=[[100, 100, 0.25, 0.15, 0.05]])
 ```
 
 The sweeps must then fit the grid node nearest to each point. After the build,

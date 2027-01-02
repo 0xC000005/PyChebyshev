@@ -780,23 +780,19 @@ def test_failed_automatic_rebuild_keeps_the_last_fit():
 
 
 def test_check_points_make_an_automatic_grid_grow():
-    centre = [0.44, 0.44]
-
     def f(x):
-        return math.exp(-0.3 * sum(x)) + 5 * math.exp(
-            -1000 * sum((a - b) ** 2 for a, b in zip(x, centre, strict=True))
-        )
+        return math.exp(-0.3 * x[0]) + 5 * math.exp(-5000 * (x[0] - 0.44) ** 2)
 
     def model(**options):
-        return ChebyshevApproximation(f, [[-1, 1]] * 2, error_threshold=1e-5, **options)
+        return ChebyshevApproximation(f, [[-1, 1]], error_threshold=1e-5, **options)
 
-    peak = math.exp(-0.3 * 0.88) + 5
-    assert abs(model().build().eval(centre) - peak) > 4.9
-    fitted = model(max_n=256).build(check_points=[centre])
-    assert fitted.eval(centre) == pytest.approx(peak, abs=1e-5)
+    peak = math.exp(-0.3 * 0.44) + 5
+    assert abs(model().build().eval([0.44]) - peak) > 4.9
+    fitted = model(max_n=1024).build(check_points=[0.44])
+    assert fitted.eval([0.44]) == pytest.approx(peak, abs=1e-5)
     # Too narrow for 64 nodes: say so instead of reporting success.
     with pytest.warns(RuntimeWarning, match="max_n=64"):
-        model().build(check_points=[centre])
+        model().build(check_points=[0.44])
 
 
 def test_check_points_need_automatic_node_counts():
