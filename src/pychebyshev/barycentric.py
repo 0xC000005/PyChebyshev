@@ -170,7 +170,11 @@ def _interpolation_rows(xs, nodes, weights):
 
 def _resample(values, axis, xs, nodes, weights):
     """Evaluate the interpolant at ``xs`` along one axis and leave the others on their nodes."""
-    rows = _interpolation_rows(xs, nodes, weights)
+    return _contract(_interpolation_rows(xs, nodes, weights), values, axis)
+
+
+def _contract(rows, values, axis):
+    """Multiply by a matrix along one axis."""
     return np.moveaxis(np.tensordot(rows, values, (1, axis)), 0, axis)
 
 
@@ -425,6 +429,56 @@ class _Interpolant:
         self._check_built()
         order = self._order(derivative_order, derivative_id)
         return self._evaluate_batch(_validate_points(points, self.domain), order)
+
+    def eval_grid(
+        self,
+        axes: Sequence[ArrayLike],
+        derivative_order: Sequence[int] | None = None,
+        *,
+        derivative_id: int | None = None,
+    ) -> np.ndarray:
+        """Evaluate the value or one derivative at every combination of the given coordinates.
+
+        On a ``ChebyshevApproximation`` this is faster than ``eval_batch()`` on the same
+        points, and much faster with many of them. The other classes take the same time.
+
+        Parameters
+        ----------
+        axes : list of array_like
+            One flat list of coordinates per dimension, in any order. Use a list of
+            one number to hold an input fixed.
+        derivative_order : list of int, optional
+            As in ``eval()``.
+        derivative_id : int, optional
+            As in ``eval()``.
+
+        Returns
+        -------
+        ndarray of shape (len(axes[0]), len(axes[1]), ...)
+            Entry ``[i, j, ...]`` belongs to the point ``(axes[0][i], axes[1][j], ...)``.
+            A model with m outputs adds a last axis of length m.
+
+        Raises
+        ------
+        RuntimeError
+            If the model has not been built.
+        ValueError
+            As in ``eval()``, for any of the points, or if ``axes`` is not one
+            flat list per dimension.
+        KeyError
+            If ``derivative_id`` is not registered.
+        """
+        self._check_built()
+        order = self._order(derivative_order, derivative_id)
+        _validate_length("axes", axes, self.num_dimensions)
+        axes = [np.asarray(xs, dtype=float) for xs in axes]
+        for d, (xs, (lo, hi)) in enumerate(zip(axes, self.domain, strict=True)):
+            if xs.ndim != 1 or not ((lo <= xs) & (xs <= hi)).all():
+                raise ValueError(f"axes[{d}] must be a flat list of numbers in [{lo}, {hi}]")
+        return self._evaluate_grid(axes, order)
+
+    def _evaluate_grid(self, axes, order):
+        return self._evaluate_batch(_grid_points(axes), order).reshape([len(xs) for xs in axes])
 
     def eval_multi(
         self, point: PointLike, derivative_orders: Sequence[Sequence[int]]
@@ -1147,6 +1201,13 @@ class ChebyshevApproximation(_Interpolant):
                 current = row[:, np.newaxis] @ current.reshape(*row.shape, -1)
             results[start : start + chunk] = current.reshape(len(block), *self._output_shape)
         return results
+
+    def _evaluate_grid(self, axes, order):
+        """Evaluate along one axis at a time, those that shrink the array most first."""
+        result = self.tensor_values
+        for d in sorted(range(len(axes)), key=lambda d: len(axes[d]) / self.n_nodes[d]):
+            result = _contract(self._rows(d, axes[d], order[d]), result, d)
+        return result
 
     def _evaluate(self, point, derivative_orders):
         """Evaluate several derivatives at a point that has already been checked."""
