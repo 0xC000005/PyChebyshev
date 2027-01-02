@@ -1348,15 +1348,16 @@ class ChebyshevSpline(_Interpolant):
         pieces = sliced._pieces
         found = np.concatenate([_roots_1d(p.tensor_values, p.domain[0]) for p in pieces])
         for knot, *sides in zip(sliced.knots[0], pieces, pieces[1:], strict=False):
-            left, right = (piece._evaluate([knot], [[0]])[0] for piece in sides)
-            is_root = left < 0 < right or right < 0 < left
-            for value, piece in zip((left, right), sides, strict=True):
-                coeffs = ChebyshevApproximation._chebyshev_coefficients_1d(piece.tensor_values)
-                noise = 1e-13 * np.abs(coeffs).sum()
-                is_root |= abs(value) <= noise and noise > 0  # A piece that is zero everywhere has no roots.
-            if is_root:  # Otherwise roots close to the knot are separate crossings.
-                reach = [1e-10 * (p.domain[0][1] - p.domain[0][0]) for p in sides]
-                near = (found >= knot - reach[0]) & (found <= knot + reach[1])
+            values = [piece._evaluate([knot], [[0]])[0] for piece in sides]
+            noise = [1e-13 * np.abs(ChebyshevApproximation._chebyshev_coefficients_1d(p.tensor_values)).sum() for p in sides]
+            signs = [0 if abs(v) <= e else np.sign(v) for v, e in zip(values, noise, strict=True)]
+            if signs[0] == signs[1] != 0:
+                continue  # Roots close to the knot are separate crossings.
+            # At a sign change they all stand for it. If a value is only rounding, keep them apart as far as possible.
+            widths = [sliced.domain[0]] * 2 if 0 not in signs else [p.domain[0] for p in sides]
+            left, right = (1e-10 * (hi - lo) for lo, hi in widths)
+            near = (found >= knot - left) & (found <= knot + right)
+            if near.any() or np.sign(values[0]) * np.sign(values[1]) < 0:
                 found = np.append(found[~near], knot)
         return np.sort(found)
 

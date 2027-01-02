@@ -1120,6 +1120,14 @@ def test_roots_when_the_value_at_a_knot_is_zero(function, knots, expected):
     assert spline.roots().tolist() == expected
 
 
+def test_one_root_per_crossing_with_many_knots():
+    # Each piece misses the knot by rounding, which is large next to a short piece of a long domain.
+    spline = ChebyshevSpline(
+        lambda p: math.sin(math.pi * p[0]), [[0.5, 20.5]], [11], knots=[list(range(1, 21))]
+    ).build()
+    assert spline.roots() == pytest.approx(range(1, 21), abs=1e-9)
+
+
 def _models_on(domain, function):
     """The same function as every class, with the other input on [0, 1]."""
     domain = [domain, [0, 1]]
