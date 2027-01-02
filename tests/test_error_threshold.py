@@ -653,7 +653,8 @@ def test_mixed_probe_refines_smaller_grid_first():
     assert fit.eval([6, 6], [0, 0]) == pytest.approx(2, abs=1e-9)
     # The fractional parts of sqrt(2) and sqrt(3), stretched from [0, 1] to [2, 6].
     probe = (2 + 4 * 0.414213562373095, 2 + 4 * 0.732050807568877)
-    start = next(i for i, p in enumerate(samples) if np.allclose(p, probe)) + 1
+    # Both irregular points are sent together. The next grid follows them.
+    start = next(i for i, p in enumerate(samples) if np.allclose(p, probe)) + 2
     assert len({y for _, y in samples[start : start + 36]}) == 6
 
 
@@ -822,3 +823,25 @@ def test_change_along_a_one_node_axis_is_still_an_error():
         ChebyshevApproximation(
             lambda p: p[0], [[0, 1]] * 2, [1, None], error_threshold=1e-6, max_n=6
         ).build()
+
+
+def test_check_points_make_an_automatic_grid_grow():
+    def f(x):
+        return math.exp(-0.3 * x[0]) + 5 * math.exp(-5000 * (x[0] - 0.2) ** 2)
+
+    def model(**options):
+        return ChebyshevApproximation(f, [[-1, 1]], error_threshold=1e-5, **options)
+
+    peak = math.exp(-0.3 * 0.2) + 5
+    assert abs(model().build().eval([0.2]) - peak) > 4.9
+    fitted = model(max_n=1024).build(check_points=[0.2])
+    assert fitted.eval([0.2]) == pytest.approx(peak, abs=1e-5)
+    # Too narrow for 64 nodes: say so instead of reporting success.
+    with pytest.warns(RuntimeWarning, match="max_n=64"):
+        model().build(check_points=[0.2])
+
+
+def test_check_points_need_automatic_node_counts():
+    fixed = ChebyshevApproximation(lambda x: x[0], [[-1, 1]], [4])
+    with pytest.raises(ValueError, match="automatic"):
+        fixed.build(check_points=[0.5])

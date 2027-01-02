@@ -215,7 +215,28 @@ print(mixed.n_nodes, mixed.n_evaluations)
 No automatic input gets more than `max_n` nodes, 64 by default. If that is not enough, the build gives a
 `RuntimeWarning` and keeps its last grid. The usual cause is a kink.
 
-`ChebyshevSpline` takes `error_threshold` too. It helps only if the knot is on the kink. With a kink at 0.3 and a
+If you know where a narrow feature is, pass it as `build(check_points=[[...], ...])`. The grid then grows
+until each point meets `error_threshold` too. If `max_n` nodes are not enough, you get a `RuntimeWarning`:
+
+```python
+import math
+from pychebyshev import ChebyshevApproximation
+
+def bump(x):
+    return math.exp(-0.3 * x[0]) + 5 * math.exp(-5000 * (x[0] - 0.2) ** 2)
+
+model = ChebyshevApproximation(bump, [[-1, 1]], error_threshold=1e-5, max_n=1024)
+print(model.build().n_nodes, f"{abs(model.eval([0.2]) - bump([0.2])):.0e}")
+model.build(check_points=[[0.2]])
+print(model.n_nodes, abs(model.eval([0.2]) - bump([0.2])) < 1e-5)
+```
+
+```text
+[6] 5e+00
+[768] True
+```
+
+`ChebyshevSpline` takes `error_threshold` too, but not `check_points`. It helps only if the knot is on the kink. With a kink at 0.3 and a
 knot at 0, one piece runs to 64 nodes and warns.
 
 ## Plots { #plots }

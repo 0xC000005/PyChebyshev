@@ -107,11 +107,12 @@ def test_function_may_change_its_input():
         x[:, 0] = np.exp(x[:, 0])
         return x[:, 0] + x[:, 1]
 
-    domain = [[-1, 1]] * 2
+    domain, named = [[-1, 1]] * 2, np.array([[0.9, 0.5]])
     dense = ChebyshevApproximation(overwrites, domain, error_threshold=1e-6, vectorized=True)
     for model in (dense, ChebyshevTT(overwrites, domain, [12, 3], vectorized=True)):
-        assert model.build().eval([0.9, 0.5]) == pytest.approx(math.exp(0.9) + 0.5, abs=1e-6)
+        assert model.build(check_points=named).eval([0.9, 0.5]) == pytest.approx(math.exp(0.9) + 0.5, abs=1e-6)
     assert max(dense.n_nodes) < 64  # A wrong check would grow the grid to its limit.
+    assert named.tolist() == [[0.9, 0.5]]
 
 
 def test_automatic_sizes():
@@ -124,6 +125,36 @@ def test_automatic_sizes():
     assert len(f.batches) < 30
     expected = math.exp(0.3) * math.sin(4.1) - 2.2
     assert model.eval(POINT) == pytest.approx(expected, abs=1e-7)
+
+
+def test_named_points_are_one_call():
+    def peak(x):
+        return np.exp(-0.3 * x[:, 0]) + 5 * np.exp(-5000 * (x[:, 0] - 0.44) ** 2)
+
+    named = [[0.44], [0.1], [-0.6]]
+    f = Recorder(peak)
+    model = ChebyshevApproximation(
+        f, [[-1, 1]], error_threshold=1e-5, max_n=1024, vectorized=True
+    ).build(check_points=named)
+    assert sum(f.sizes) == model.n_evaluations
+    assert f.batches[-1][-3:].tolist() == named
+    assert model.eval([0.44]) == pytest.approx(math.exp(-0.132) + 5, abs=1e-5)
+
+
+@pytest.mark.parametrize("method", ["cross", "svd"])
+def test_tensor_train_named_points_are_one_call(method):
+    named = [POINT, [0.9, 2.5, -3.7]]
+    f = Recorder(cubic)
+    model = ChebyshevTT(f, DOMAIN, [5, 6, 7], vectorized=True).build(
+        method=method, check_points=named
+    )
+    assert [batch.tolist() for batch in f.batches].count(named) == 1
+    assert sum(f.sizes) == model.total_build_evals
+    assert model.eval(POINT) == pytest.approx(CUBIC, rel=1e-10)
+    ordered = ChebyshevTT.with_auto_order(
+        cubic, DOMAIN, [5, 6, 7], vectorized=True, check_points=named
+    )
+    assert ordered.eval(POINT) == pytest.approx(CUBIC, rel=1e-10)
 
 
 def test_auto_knots():

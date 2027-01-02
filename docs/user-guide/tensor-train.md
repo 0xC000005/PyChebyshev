@@ -119,6 +119,36 @@ tolerance
 `tolerance` means that the build met its target at the grid points it checked. Between the nodes the error can be
 larger. [How it works](concepts.md#tensor-train) lists the other reasons.
 
+## Name the points that matter { #check-points }
+
+A build checks itself at a few points. These can miss a narrow peak, and the build then reports success. If you
+know where something happens, name the point:
+
+```python
+import numpy as np
+from pychebyshev import ChebyshevTT
+
+def smooth_with_peak(x):
+    return np.exp(-0.3 * x.sum(axis=1)) + 5 * np.exp(-40 * ((x - 0.3) ** 2).sum(axis=1))
+
+peak = [0.3] * 5
+exact = smooth_with_peak(np.array([peak]))[0]
+model = ChebyshevTT(smooth_with_peak, [[-1, 1]] * 5, [51] * 5, tolerance=1e-5, vectorized=True)
+
+print(f"{abs(model.build().eval(peak) - exact):.0e}")
+print(f"{abs(model.build(check_points=[peak]).eval(peak) - exact):.0e}")
+```
+
+```text
+5e+00
+2e-07
+```
+
+The first build missed the peak without a warning. With `check_points`, the build must fit the grid node nearest to each
+point. The finished model is then compared with your function at the points themselves. If it is wrong there, you get a
+`RuntimeWarning`: use more nodes or a smaller tolerance. Peaks that you did not name can still be missed.
+`ChebyshevTT.with_auto_order()` takes `check_points` too.
+
 ## Derivatives { #derivatives }
 
 Derivatives work as in the other classes, up to `max_derivative_order` in each input, 2 by default:
