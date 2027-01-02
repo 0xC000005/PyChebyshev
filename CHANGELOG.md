@@ -55,6 +55,12 @@ change which input ranked first. To get the old numbers from a model without kno
 - **Fit existing results.** `ChebyshevApproximation.from_samples(points, values, domain, degree)` fits results at scattered
   points by least squares. See
   [Fit existing results](https://0xc000005.github.io/PyChebyshev/user-guide/from-values/#scattered).
+- **Solve for an unknown function.** `ChebyshevApproximation.basis(points, derivative_order)` returns the matrix that turns
+  values on the grid into values or derivatives at any points. An equation for a function then becomes a linear system.
+  `function` may be `None` with `defer_build=True`. See
+  [Solve for an unknown function](https://0xc000005.github.io/PyChebyshev/user-guide/solve-equations/).
+- **Ladders.** `eval_grid(axes)` evaluates every combination of the given coordinates. It works on all four classes and is
+  fast on `ChebyshevApproximation`. See [Ladders](https://0xc000005.github.io/PyChebyshev/getting-started/#ladders).
 
 ### Other changes
 

@@ -142,6 +142,43 @@ On a knot of a spline, `slice()` uses the piece to the right.
 
 Neither step adds an error of its own. Both work on all four classes.
 
+## A table of trades and scenarios { #trades-scenarios }
+
+Trades and scenarios are two separate lists of points, not ladders. Put the trade terms first in the
+model. Then the whole table is three matrices multiplied:
+
+```python
+import numpy as np
+from scipy.special import ndtr
+from pychebyshev import ChebyshevApproximation
+
+def call(x):
+    strike, maturity, spot, vol = x.T
+    sd = vol * np.sqrt(maturity)
+    d = (np.log(spot / strike) + (0.05 + vol**2 / 2) * maturity) / sd
+    return spot * ndtr(d) - strike * np.exp(-0.05 * maturity) * ndtr(d - sd)
+
+terms, market = [[90, 110], [0.25, 1]], [[80, 120], [0.15, 0.35]]
+model = ChebyshevApproximation(call, terms + market, [11] * 4, vectorized=True).build()
+
+rng = np.random.default_rng(0)
+trades = rng.uniform([90, 0.25], [110, 1], (1000, 2))
+scenarios = rng.uniform([80, 0.15], [120, 0.35], (200, 2))
+
+left = ChebyshevApproximation(None, terms, [11, 11], defer_build=True).basis(trades)
+right = ChebyshevApproximation(None, market, [11, 11], defer_build=True).basis(scenarios)
+table = left @ model.tensor_values.reshape(121, 121) @ right.T
+print(table.shape, abs(table[7, 3] - model.eval([*trades[7], *scenarios[3]])) < 1e-10)
+```
+
+```text
+(1000, 200) True
+```
+
+With five inputs (two trade terms, three market inputs, 11 nodes each), 1,000 trades and 200 scenarios
+took 8 ms this way and 3.0 s with `eval_batch()` on all 200,000 pairs. The Black-Scholes formula itself
+took 6 ms in NumPy, so this only pays when the real pricer is slow.
+
 ## Rules
 
 Both models must have the same:

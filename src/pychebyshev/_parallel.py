@@ -1,4 +1,4 @@
-"""Parallel function evaluation at build time via ProcessPoolExecutor."""
+"""Calls to the user's function at build time."""
 from __future__ import annotations
 
 import math

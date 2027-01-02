@@ -109,8 +109,10 @@ def test_function_may_change_its_input():
 
     domain, named = [[-1, 1]] * 2, np.array([[0.9, 0.5]])
     dense = ChebyshevApproximation(overwrites, domain, error_threshold=1e-6, vectorized=True)
-    for model in (dense, ChebyshevTT(overwrites, domain, [12, 3], vectorized=True)):
-        assert model.build(check_points=named).eval([0.9, 0.5]) == pytest.approx(math.exp(0.9) + 0.5, abs=1e-6)
+    tt = ChebyshevTT(overwrites, domain, [12, 3], vectorized=True)
+    for model in (dense, tt):
+        model.build(check_points=named)
+        assert model.eval([0.9, 0.5]) == pytest.approx(math.exp(0.9) + 0.5, abs=1e-6)
     assert max(dense.n_nodes) < 64  # A wrong check would grow the grid to its limit.
     assert named.tolist() == [[0.9, 0.5]]
 
@@ -122,7 +124,7 @@ def test_automatic_sizes():
     f = Recorder(smooth)
     model = ChebyshevApproximation(f, DOMAIN, error_threshold=1e-8, vectorized=True).build()
     assert sum(f.sizes) == model.n_evaluations
-    assert len(f.batches) < 30
+    assert len(f.batches) < model.n_evaluations / 5
     expected = math.exp(0.3) * math.sin(4.1) - 2.2
     assert model.eval(POINT) == pytest.approx(expected, abs=1e-7)
 

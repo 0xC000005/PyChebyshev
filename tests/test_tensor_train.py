@@ -14,9 +14,7 @@ from conftest import (
     sin_sum_3d,
 )
 
-from pychebyshev import (
-    ChebyshevTT,
-)
+from pychebyshev import ChebyshevTT
 
 # ======================================================================
 # Accuracy tests
